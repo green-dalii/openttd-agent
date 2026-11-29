@@ -28,6 +28,14 @@ interface Args {
 	gameDays?: number;
 	/** S1/G4 scenario; both arms MUST use the same one (comparability). */
 	scenario?: "freeform" | "prebuilt";
+	/**
+	 * Token budget for the conversation (S6 knob). 0 = off.
+	 *
+	 * Why it is a knob and not a constant: it changes **what the model sees** ⇒
+	 * it is part of the run's identity (manifest) ⇒ an A/B over budgets is only
+	 * meaningful when both arms are told which budget they ran with.
+	 */
+	contextBudgetTokens?: number;
 	seed: number;
 	/** 自变量（memory = 记忆注入 / freeze = 决策期冻结）——两臂只差这一个。 */
 	vary: "memory" | "freeze";
@@ -134,6 +142,9 @@ function parseArgs(argv: string[]): Args {
 		mode: (get("--mode") ?? "ab") as "ab" | "sequential",
 		...(get("--sessions") !== undefined ? { sessions: Number(get("--sessions")) } : {}),
 		measureOnly: has("--measure-only"),
+		...(get("--context-budget-tokens") !== undefined
+			? { contextBudgetTokens: Number(get("--context-budget-tokens")) }
+			: {}),
 		armOrder: (get("--arm-order") ?? "ctl-first") as "ctl-first" | "trt-first",
 	};
 }
@@ -162,6 +173,7 @@ function runOne(
 	gameDays: number | undefined,
 	scenario: "freeform" | "prebuilt" | undefined,
 	extra: string[],
+	contextBudgetTokens?: number,
 ): number {
 	console.log(`### ${label} start ${new Date().toISOString()}`);
 	// Per-run log files: the A/B verdict needs post-mortem access to each run's
@@ -170,7 +182,11 @@ function runOne(
 	const fd = openSync(join(dir, `${label}.log`), "a");
 	const r = spawnSync("pnpm", ["run", "cli", "--agent", `--seed`, String(seed), "--demo-seconds", String(seconds),
 		...(gameDays ? ["--game-days", String(gameDays)] : []),
-		...(scenario ? ["--scenario", scenario] : []), ...extra], {
+		...(scenario ? ["--scenario", scenario] : []),
+		...(contextBudgetTokens !== undefined
+			? ["--context-budget-tokens", String(contextBudgetTokens)]
+			: []),
+		...extra], {
 		stdio: ["ignore", fd, fd],
 		env: { ...process.env, OPENTTD_DATA_DIR: dir },
 	});
@@ -192,7 +208,18 @@ if (args.mode === "sequential") {
 	for (let i = 1; i <= sessions; i++) {
 		cleanupGame(args.dir);
 		spawnSync("sleep", ["2"]);
-		seqCodes.push(runOne(`seq${i}`, args.dir, args.seed, args.seconds, args.gameDays, args.scenario, []));
+		seqCodes.push(
+			runOne(
+				`seq${i}`,
+				args.dir,
+				args.seed,
+				args.seconds,
+				args.gameDays,
+				args.scenario,
+				[],
+				args.contextBudgetTokens,
+			),
+		);
 	}
 	cleanupGame(args.dir);
 	const view = evolutionView(args.dir, "memory");
@@ -228,6 +255,7 @@ for (let i = 1; i <= args.n; i++) {
 			args.gameDays,
 			args.scenario,
 			arm === "control" ? controlFlags(args.vary) : treatmentFlags(args.vary),
+			args.contextBudgetTokens,
 		);
 		if (arm === "control") codes.control.push(code);
 		else codes.treatment.push(code);

@@ -11,7 +11,7 @@
  *    Alternating the order per seed cancels it.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -86,5 +86,16 @@ describe("实验 runner 的诚实旗标", () => {
 		// D126：两个口径都在时，比较会自动回落；不披露 ⇒ 读者会把季度计数当交付量。
 		expect(out).toContain("delivered source:");
 		expect(out).toMatch(/run \(whole-run total|raw \(admin quarterly counter/);
+	});
+});
+
+describe("上下文预算旋钮（成本实验用）", () => {
+	it("--context-budget-tokens 被解析并传给每一局（两臂同值 ⇒ 可比）", () => {
+		const src = readFileSync(
+			new URL("../../scripts/run-experiment.ts", import.meta.url).pathname,
+			"utf8",
+		);
+		expect(src).toContain('"--context-budget-tokens"');
+		expect(src).toContain("args.contextBudgetTokens");
 	});
 });
