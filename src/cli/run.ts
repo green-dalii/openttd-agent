@@ -63,6 +63,8 @@ interface CliArgs {
 	thinking?: string;
 	/** D4/S6: per-decision tool-call budget. */
 	toolBudget?: number;
+	/** Token budget for the conversation (0 = off). */
+	contextBudgetTokens?: number;
 	/** P4: stop the run after this many tokens (env LLM_TOKEN_LIMIT). */
 	llmTokenLimit?: number;
 	/** P4: stop the run after this much spend (env LLM_COST_LIMIT). */
@@ -83,6 +85,7 @@ export function parseArgs(argv: string[]): CliArgs {
 	let llmProvider: string | undefined;
 	let thinking: string | undefined;
 	let toolBudget: number | undefined;
+	let contextBudgetTokens: number | undefined;
 	let llmTokenLimit: number | undefined;
 	let llmCostLimit: string | undefined;
 	let timeoutMs = 15_000;
@@ -178,6 +181,7 @@ export function parseArgs(argv: string[]): CliArgs {
 				break;
 			case "--tool-budget":
 				toolBudget = parseIntNum(argv[++i], "--tool-budget");
+				contextBudgetTokens = parseIntNum(argv[++i], "--context-budget-tokens");
 				break;
 			case "--llm-token-limit":
 				llmTokenLimit = parseIntNum(argv[++i], "--llm-token-limit");
@@ -236,7 +240,8 @@ export function parseArgs(argv: string[]): CliArgs {
 		// written, because the change was checked with `tsc` instead of the guard.
 		// Run test/unit/cli-v02.test.ts after touching any flag, not tsc.
 		mode, year, seed, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, addVehicles, shrinkTo, retireJob, secondRoute, freeze, probeGsBuy, probeGsRoute,
-		llmBaseUrl, llmApiKey, llmModel, llmApi, llmProvider, thinking, toolBudget, llmTokenLimit, llmCostLimit,
+		llmBaseUrl, llmApiKey, llmModel, llmApi, llmProvider, thinking, toolBudget, contextBudgetTokens,
+		llmTokenLimit, llmCostLimit,
 		offlineDemo, skipPreflight,
 		injectMemory,
 	};
@@ -283,6 +288,12 @@ Usage:
   --llm-provider P   agent: provider id (pi-ai catalog, e.g. openai)
   --thinking L       agent: thinking level off|minimal|low|medium|high|xhigh|max (default off)
   --tool-budget N    agent: tool calls allowed per decision (default 24)
+  --context-budget-tokens N
+                     agent: token budget for the conversation the model sees
+                     (0 = off: the legacy "last 40 messages" window, which does
+                     NOT bound the cost - one observe payload is thousands of
+                     tokens). The budget changes what the model sees, so it is
+                     recorded in the manifest.
   --llm-token-limit N  agent: stop the run once total tokens reach N (default none)
   --llm-cost-limit C   agent: stop the run once spend reaches C (default none;
                        requires a model with a price table)
@@ -325,6 +336,9 @@ async function main(): Promise<number> {
 	if (args.llmProvider !== undefined) overrides.LLM_PROVIDER = args.llmProvider;
 	if (args.thinking !== undefined) overrides.LLM_THINKING = args.thinking;
 	if (args.toolBudget !== undefined) overrides.LLM_TOOL_BUDGET = String(args.toolBudget);
+	if (args.contextBudgetTokens !== undefined) {
+		overrides.LLM_CONTEXT_BUDGET_TOKENS = String(args.contextBudgetTokens);
+	}
 	// P4: spend caps (resolveRunLimits validates in the runner).
 	if (args.llmTokenLimit !== undefined) overrides.LLM_TOKEN_LIMIT = String(args.llmTokenLimit);
 	if (args.llmCostLimit !== undefined) overrides.LLM_COST_LIMIT = args.llmCostLimit;

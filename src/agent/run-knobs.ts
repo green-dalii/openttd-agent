@@ -109,6 +109,8 @@ export interface RunKnobs {
 	memoryArm: "treatment" | "control";
 	thinkingLevel: ThinkingLevelName;
 	toolBudget: number;
+	/** Token budget for the conversation (0 = no budget). */
+	contextBudgetTokens: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -130,6 +132,8 @@ export interface RunKnobDefaults {
 	memoryArm: "treatment" | "control";
 	thinkingLevel: ThinkingLevelName;
 	toolBudget: number;
+	/** Token budget for the conversation (0 = no budget). */
+	contextBudgetTokens: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -305,6 +309,7 @@ export function resolveRunKnobs(
 		memoryArm,
 		thinkingLevel,
 		toolBudget,
+		contextBudgetTokens: defaults.contextBudgetTokens,
 		tokenLimit,
 		costLimit,
 		backend,

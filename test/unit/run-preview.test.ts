@@ -21,6 +21,7 @@ const DEFAULTS: RunKnobDefaults = {
 	memoryArm: "treatment",
 	thinkingLevel: "off",
 	toolBudget: 12,
+	contextBudgetTokens: 0,
 	tokenLimit: null,
 	costLimit: null,
 	backend: "agent",

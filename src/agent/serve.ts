@@ -136,6 +136,7 @@ export function runKnobDefaults(cfg: Config, opts: ServeOptions): RunKnobDefault
 		memoryArm: opts.runOptions?.injectMemory === false ? "control" : "treatment",
 		thinkingLevel: cfg.llm.scaffold?.thinkingLevel ?? "off",
 		toolBudget: cfg.llm.scaffold?.toolBudget ?? DEFAULT_TOOL_BUDGET,
+		contextBudgetTokens: cfg.llm.scaffold?.contextBudgetTokens ?? 0,
 		tokenLimit: cfg.llm.limits?.tokens ?? null,
 		costLimit: cfg.llm.limits?.cost ?? null,
 		backend: harnessEnabled(process.env) ? "harness" : "agent",
@@ -435,7 +436,11 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 				// The scaffold knobs (thinking level, tool budget) and the spend
 				// caps travel in the config because that is where the runner
 				// reads them from (one source, no second copy).
-				scaffold: { thinkingLevel: knobs.thinkingLevel, toolBudget: knobs.toolBudget },
+				scaffold: {
+					thinkingLevel: knobs.thinkingLevel,
+					toolBudget: knobs.toolBudget,
+					contextBudgetTokens: knobs.contextBudgetTokens,
+				},
 				limits: { tokens: knobs.tokenLimit, cost: knobs.costLimit },
 			},
 		};

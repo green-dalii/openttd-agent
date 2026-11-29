@@ -909,6 +909,7 @@ W2 的目标是让"这局是在**世界冻住**时结束的"成为 run 记录里
    socket close 即结束本轮等待，不空转）。
 4. 症状指纹：`'' () has disconnected`（JOIN 从未被服务端解析）+ `write EPIPE`（对端已关）。
 5. **2026-11-29 真机（同一坑的第二层）**：watch/v02 路径曾用裸 `connect()` ⇒ 自举窗口被 reset（EPIPE）⇒ 观察进程**直接死掉**（`fatal: cannot send 3 while status=closed`）；握手一旦真的完成，又暴露第二层：**client 的回调（`onWelcome`/`onEvent`）在 `connect` 期间就会触发** ⇒ 回调里碰到的对象必须**在 client 之前**建好（`const session` 晚建 ⇒ TDZ `Cannot access 'session' before initialization`）；且**回调抛错不得把连接判死**（状态置 `error` ⇒ 之后每个 poll 都抛 ⇒ 进程死）。⇒ 现在：watch/v02 走 `connectAuthed`，client `autoReconnect`，周期 poll 在 socket 不在时**跳过**且不掀翻进程。守卫：`test/unit/admin-connect-and-poll.test.ts`。
+7. **上下文剪枝按条数算，不是成本上限**（2026-11-29，N1 的账单）：原本只留「最近 40 条消息」⇒ 一条 observe 的载荷是几千 token 的 JSON ⇒ **每次请求 87–108k token** ⇒ 11–17 次决策 ⇒ **一局 65–83 万 token** ⇒ **成本随决策数近似线性地涨**。⇒ 现在：剪枝有 **token 上界**（`LLM_CONTEXT_BUDGET_TOKENS` / `--context-budget-tokens`，默认 0 = 关），切口不许留下孤立的 `toolResult`，**当前这次决策永远可见**，且预算**进 manifest**（它改变了模型看到的东西 ⇒ 两局不可比）。默认值先不翻：量过再翻（翻了旧数据就是改前基线）。
 6. **Providers 页的凭据与模型是两层事实**（2026-11-29 真机）：`minimax-cn` 的内置快照只有 `MiniMax-M2.7`/`MiniMax-M2.7-highspeed`/`MiniMax-M3` ⇒ `MiniMax-M3.1-Flash` 只能靠**联网刷新**看见；而未认证的刷新会被 provider 层跳过 ⇒ ⇒ **刷新前没有 key、存 key 前没有合法模型**（互锁）。⇒ 现在：**key 可单独存**（`POST /api/llm/credentials/:id`）、保存时**先落 key 再验模型**、页面「刷新」**先存输入框里的 key**。⇒ 凭据闸被越过时的指纹是 `endpoint_401`（请求真的发出去了），不再是 `no_credential`。
 
 ### 10.107 P1-1a：执行器搬进 GS（2026-10-08 真机实测）

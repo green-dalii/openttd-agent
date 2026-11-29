@@ -76,7 +76,12 @@ export interface LlmConfig {
 	contextWindow: number;
 	maxTokens: number;
 	/** D4/S6: run-shape knobs (validated; see scaffold-knobs.ts). */
-	scaffold?: { thinkingLevel: import("./agent/scaffold-knobs.js").ThinkingLevelName; toolBudget: number };
+	scaffold?: {
+		thinkingLevel: import("./agent/scaffold-knobs.js").ThinkingLevelName;
+		toolBudget: number;
+		/** Token budget for the conversation (0 = no budget). */
+		contextBudgetTokens: number;
+	};
 	/**
 	 * P4: spend caps (validated; see run-budget.ts). Parsed here so the CLI
 	 * overrides, the settings file and the dry-run view all see the same values.

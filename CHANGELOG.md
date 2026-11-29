@@ -29,6 +29,14 @@ it is left out there rather than counted as zero; a missing reading stays "not m
   A key is now a **provider-level** fact and can be stored on its own (`POST /api/llm/credentials/:id`), a save stores
   the key before validating the model, and the page stores the typed key before it asks the provider for a list.
 
+### Added
+- **`--context-budget-tokens N` (and `LLM_CONTEXT_BUDGET_TOKENS`): a token budget for the conversation the model
+  sees.** The history was pruned by *message count* ("the last 40 messages"), which is not a cost limit: one
+  `observe` payload is thousands of tokens of JSON, so a real run sent 87-108k tokens per request and 650-830k per
+  game - the cost grew with the number of decisions. The budget trims by tokens instead, never leaves an orphaned
+  tool result at the head of the window, and always keeps the current decision visible. It changes what the model
+  sees, so it is recorded in the run manifest. The default is off (0) until the effect is measured.
+
 ### Changed
 - **The experiment runner can run a measurement, and it now says which delivery figure it used.** `--measure-only` makes a
 round that asks "how big would the effect have to be?" explicit instead of shrinking the declared effect to slip past the

@@ -847,7 +847,11 @@ export async function runAgent(cfg: Config, opts: AgentRunOptions = {}): Promise
 	const jobActions: Record<number, string> = {};
 	// D4/S6: the knobs actually applied to this run (validated at config load;
 	// defaults keep the historical behaviour).
-	const scaffold = cfg.llm.scaffold ?? { thinkingLevel: "off" as const, toolBudget: DEFAULT_MAX_TOOL_CALLS_PER_DECISION };
+	const scaffold = cfg.llm.scaffold ?? {
+		thinkingLevel: "off" as const,
+		toolBudget: DEFAULT_MAX_TOOL_CALLS_PER_DECISION,
+		contextBudgetTokens: 0,
+	};
 
 	/**
 	 * One handler for tool results, shared by both brain paths (D6a). Two copies
@@ -881,6 +885,10 @@ export async function runAgent(cfg: Config, opts: AgentRunOptions = {}): Promise
 	// is the independent variable of the M3 "with/without lessons" experiment.
 	const transformContext = pruningTransformContext({
 		keepRecent: 40,
+		// The context budget (S6 knob): 0 = the legacy "last 40 messages" window,
+		// which does **not** bound the cost (one observe payload is thousands of
+		// tokens ⇒ 87-108k per request ⇒ 650-830k per run).
+		maxContextTokens: scaffold.contextBudgetTokens,
 		// C-1: route facts from PREVIOUS games join the injected context
 		// (snapshot taken once at boot - same stable-set semantics as memory,
 		// which is the M3 experiment's independent variable).
@@ -1241,6 +1249,9 @@ export async function runAgent(cfg: Config, opts: AgentRunOptions = {}): Promise
 			backend,
 			thinkingLevel: scaffold.thinkingLevel,
 			toolBudget: scaffold.toolBudget,
+			// The context budget changes **what the model sees** ⇒ it is a scaffold
+			// difference and must be in the manifest (comparability, SPEC §10.120).
+			contextBudgetTokens: scaffold.contextBudgetTokens,
 			scaffoldHash: fingerprint,
 			// The observation surface's **shape** — cross-seed stable, and it
 			// changes exactly when the projection changes (SPEC §10.121).

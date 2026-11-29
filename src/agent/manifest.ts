@@ -35,6 +35,14 @@ export interface RunManifest {
 	/** The model's context window (null = not measured). */
 	contextWindow: number | null;
 	/**
+	 * The token budget for the conversation the model saw (null = not measured).
+	 *
+	 * It changes **what the model sees** ⇒ it is part of the run's identity
+	 * (like the api and the tool budget): two runs with different budgets are
+	 * not like-for-like.
+	 */
+	contextBudgetTokens: number | null;
+	/**
 	 * Whether the model's cost is measurable (it has a price table).
 	 *
 	 * `false` = no price table ⇒ the cost axis of this run is "not measured",
@@ -104,6 +112,7 @@ export function projectManifest(src: Partial<RunManifest> | null | undefined): R
 		model: src?.model ?? null,
 		api: src?.api ?? null,
 		contextWindow: src?.contextWindow ?? null,
+		contextBudgetTokens: src?.contextBudgetTokens ?? null,
 		costKnown: src?.costKnown ?? null,
 		backend: src?.backend ?? null,
 		thinkingLevel: src?.thinkingLevel ?? null,
@@ -125,6 +134,7 @@ export const MANIFEST_FIELDS = [
 	"model",
 	"api",
 	"contextWindow",
+	"contextBudgetTokens",
 	"costKnown",
 	"backend",
 	"thinkingLevel",

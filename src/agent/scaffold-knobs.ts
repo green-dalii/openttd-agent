@@ -28,6 +28,16 @@ export const DEFAULT_TOOL_BUDGET = DEFAULT_MAX_TOOL_CALLS_PER_DECISION;
 export interface ScaffoldKnobs {
 	thinkingLevel: ThinkingLevelName;
 	toolBudget: number;
+	/**
+	 * Token budget for the conversation handed to the model (0 = no budget).
+	 *
+	 * 为什么是旋钮（2026-11-29，N1 的账单）：剪枝原本按**条数**算 ⇒ 一条 observe
+	 * 的 JSON 就是几千 token ⇒ 每次请求 87–108k ⇒ 一局 65–83 万 token ⇒
+	 * **成本随决策数增长**。按 token 剪才有上界。
+	 * 默认 0（关）：改了它模型看到的东西就变了 ⇒ ⇒ **先用旋钮测，再决定默认值**
+	 * （默认值一翻，旧数据就是"改前基线"）。
+	 */
+	contextBudgetTokens: number;
 }
 
 /**
@@ -52,5 +62,16 @@ export function resolveScaffoldKnobs(env: Record<string, string | undefined>): S
 		}
 		toolBudget = n;
 	}
-	return { thinkingLevel, toolBudget };
+	const rawContext = (env.LLM_CONTEXT_BUDGET_TOKENS ?? "").trim();
+	let contextBudgetTokens = 0;
+	if (rawContext !== "") {
+		const n = Number(rawContext);
+		if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
+			throw new Error(
+				`LLM_CONTEXT_BUDGET_TOKENS: expected a non-negative integer, got "${rawContext}"`,
+			);
+		}
+		contextBudgetTokens = n;
+	}
+	return { thinkingLevel, toolBudget, contextBudgetTokens };
 }

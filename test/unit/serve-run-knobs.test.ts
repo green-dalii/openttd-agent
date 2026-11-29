@@ -91,7 +91,10 @@ describe("B2: 页面起一局", () => {
 		// 世界（config）：seed 决定 OpenTTD 起哪张图。
 		expect(cfg.seed).toBe(4242);
 		// 脚手架（config）：thinking level 与工具预算。
-		expect(cfg.llm.scaffold).toEqual({ thinkingLevel: "high", toolBudget: 5 });
+		expect(cfg.llm.scaffold).toEqual({
+		contextBudgetTokens: 0,
+		thinkingLevel: "high",
+		toolBudget: 5 });
 		// 花费上限（config）。
 		expect(cfg.llm.limits).toEqual({ tokens: 120_000, cost: null });
 		// 这一局的形状（options）：游戏日/场景/记忆臂/后端。
