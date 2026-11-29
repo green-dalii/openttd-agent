@@ -173,6 +173,26 @@
           this.modelsNote = "";
           this.refreshProblemsList = [];
           try {
+            // The typed key must be **stored** before the refresh asks the
+            // provider: an unauthenticated refresh is skipped by the provider
+            // layer ("no credential"), and the model the user wants may only
+            // become visible *after* a live refresh (the bundled snapshot has no
+            // MiniMax-M3.1-Flash) => without this step, Save refuses the model
+            // ("unknown model") and the refresh refuses the missing key: the two
+            // refuse each other and the page is stuck.
+            const typedKey = String(this.catalogKey || "").trim();
+            if (typedKey) {
+              const kr = await fetch(`/api/llm/credentials/${encodeURIComponent(id)}`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ apiKey: typedKey }),
+              });
+              if (!kr.ok) {
+                // Not fatal: the key may already be stored. The refresh's own
+                // answer is the authority.
+                console.warn(`[providers] could not store the key for ${id}`);
+              }
+            }
             const r = await fetch(`/api/llm/catalog/${encodeURIComponent(id)}/refresh`);
             const data = await r.json().catch(() => ({}));
             if (data && Array.isArray(data.models)) this.models = data.models;

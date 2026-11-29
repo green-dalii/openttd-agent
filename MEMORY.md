@@ -324,6 +324,7 @@
 | D136 | **换臂序会掏空干预本身**：记忆 A/B 的 treatment 臂的剂量来自**上一局** ⇒ 它必须**第二个**跑 ⇒ 一旦交替（trt-first）⇒ treatment 臂**没有可注入的记忆** ⇒ 那一对**什么都没测**（runner 会警告 `treatment received NO memory`）。规则：① 交替臂序前先问「干预从哪来」——没有底座局就别交替；② 真要消顺序效应 ⇒ **每对加一局底座**（三局设计：底座 → control → treatment，成本 ×1.5）并披露；③ **没到达的干预 = 那一对作废**，不是「差值为 0」 |
 | D137 | **「每游戏日」把「动作了多少」和「动作得多好」混在一起**：N1 实测——seed 44 的 treatment 17 次决策、control 5 次 ⇒ 运营利润/日 **+19.12**（看起来大幅受益）但**每决策**是 **−3.22** ⇒ 每日的读数被**动作预算**抬起来了。规则：① 跨局比较时**决策次数要可比**（或按决策归一）；② 读数里要**同时**给两个分母（/日 与 /决策）；③ 「晋升闸读运营利润/日」是**公司口径**（赚多少），**不是**策略质量口径 ⇒ 两者别混用 |
 | D138 | **回调在 connect 期间就会触发 ⇒ 回调碰到的对象必须先于 client 建好**：watch 模式在真机上**直接死掉**（`fatal: cannot send 3 while status=closed`）⇒ 三层叠加：① admin 端口在自举窗口就监听，裸 `connect()` 会被 reset（EPIPE）⇒ 没等到握手就断；② 握手成功后 `onEvent`/`onWelcome` **在 connect 期间触发** ⇒ `const session`（晚建）撞 TDZ（`Cannot access 'session' before initialization`）⇒ 被①掩盖了很久；③ 回调抛错把 client 状态置 `error` ⇒ 之后每个 poll 都抛 ⇒ 未捕获异常掀翻进程。规则：① 想要**可用**会话就走 `connectAuthed`（等 ServerWelcome），裸 `connect` 只给一次性探针；② 回调里能碰到的东西**先建**；③ 回调抛错 ≠ 连接坏 ⇒ 上报但不判死；④ 周期 poll 在 socket 不在时**跳过**、抛错也不掀翻进程 |
+| D139 | **两个动作可以互相把对方锁死**：Providers 页的「保存」要求**模型在目录里**，「刷新模型列表」要求**先有凭据**（未认证的刷新会被 provider 层跳过）⇒ 而用户要的模型（MiniMax-M3.1-Flash）**不在内置快照里**（快照只有 M2.7 / M2.7-highspeed / M3）⇒ ⇒ **刷新前没有 key，存 key 前没有合法模型** ⇒ 页面死锁，用户无路可走。规则：① **key 是 provider 级事实**，必须**能单独存**（与选哪个模型无关）⇒ `POST /api/llm/credentials/:id`；② 保存时**先落 key 再验模型**（模型不认识只该拒「选择」，不该连 key 一起拒）；③ 页面点「刷新」时**先把输入框里的 key 存下来**再联网；④ 凡是「A 需要 B 的产物，B 需要 A 的产物」，先问「谁先落盘」 |
 | D114 | **「验证过 N 局」的闸必须数局，不能数采样**：一局里模型可以记多条同模式采样 ⇒ 旧实现把**读数个数**当『验证局数』⇒ **单局就能过晋升闸**；且**词表**与**给模型的描述**是两处文本 ⇒ 货运动作没被写进描述 ⇒ 模型把货运模式记成别的动作。规则：① 卡片**一局一个读数**（读数与来源局一一对应）；② 给模型的清单**只有一处**（由词表生成）+ 守卫；③ 真机跑完**看一眼它记了什么** |
 
 **E 提交卫生** · **F 文档一致性**
@@ -497,4 +498,32 @@ seed 的 **preflight** 就被 429 挡住 ⇒ 4 个 data dir 里**一局都没跑
 
 **守卫**：`test/unit/admin-connect-and-poll.test.ts`（静态守卫：调用方一律 `connectAuthed`；
 SessionStore 必须先于 AdminClient）+ `test/unit/admin-client.test.ts`（回调抛错后连接仍可用）。
+**守卫**：`test/unit/admin-connect-and-poll.test.ts`（静态守卫：调用方一律 `connectAuthed`；
+SessionStore 必须先于 AdminClient）+ `test/unit/admin-client.test.ts`（回调抛错后连接仍可用）。
+
+### D139 —— **两个动作可以互相把对方锁死**（2026-11-29，用户在 Providers 页撞上）
+
+**现象**：填好 key、选好 `minimax-cn`，点「刷新模型列表」⇒ 报
+`The provider did not answer with a model list. / no_credential` ⇒ 页面死路。
+
+**根因（两个拒绝彼此）**：
+1. 「保存」会先校验模型 ⇒ 模型不在内置目录里就拒 ⇒ 而 `minimax-cn` 的内置快照只有
+   `MiniMax-M2.7` / `MiniMax-M2.7-highspeed` / `MiniMax-M3` ⇒ **`MiniMax-M3.1-Flash` 不在里面**
+   （它只能靠**联网刷新**才看得见）。
+2. 「刷新」要联网 ⇒ 未认证的刷新被 provider 层跳过 ⇒ **没有存好的 key 就没有刷新** ⇒
+   ⇒ 刷新前没有 key，存 key 前没有合法模型 ⇒ 两条路互相锁死。
+
+⇒ ⇒ 关键的一句：**key 是 provider 级事实**（这个 provider 要认证），**模型是选择级事实**
+（这一局用哪个）⇒ ⇒ 二者不该被绑在一起校验。
+
+**规则**：
+① **key 必须能单独存**（不需要任何模型）⇒ `POST /api/llm/credentials/:id`。
+② 保存时**先落 key，再验模型**：模型不认识只该拒「选择」，不该连 key 一起拒。
+③ 页面点「刷新」时**先把输入框里的 key 存下来**再联网（否则用户填了 key 也没人用）。
+④ 凡是「A 需要 B 的产物，B 需要 A 的产物」，先问「**谁先落盘**」——落盘顺序错了就是死锁。
+
+**守卫**：`test/unit/llm-api.test.ts`（模型不认识时 key 仍然存下来；凭据可单独存）、
+`test/unit/web-api.test.ts`（POST /api/llm/credentials/:id）、
+`test/unit/providers-save.test.ts`（刷新先落 key）。真机验证：存 key 之后刷新**越过凭据闸**
+（换成 401 ⇒ 说明请求真的发出去了）。
 

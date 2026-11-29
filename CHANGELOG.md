@@ -21,6 +21,14 @@ lines a run built - a building strategy, not the model's ability, which is why t
 measured and paired: delivered and operating profit **per line** and **per vehicle**. A run that built no line is **not comparable** on the per-line axis, so
 it is left out there rather than counted as zero; a missing reading stays "not measured".
 
+### Fixed
+- **The Providers page could not be used for a model that only a live refresh can reveal.** Typing a key, picking
+  `minimax-cn` and pressing "refresh model list" failed with `no credential configured`, while saving the key failed
+  with `unknown model` - because the bundled snapshot has no `MiniMax-M3.1-Flash` and an unauthenticated refresh is
+  skipped by the provider layer. The two refused each other: no key before the refresh, no valid model before the key.
+  A key is now a **provider-level** fact and can be stored on its own (`POST /api/llm/credentials/:id`), a save stores
+  the key before validating the model, and the page stores the typed key before it asks the provider for a list.
+
 ### Changed
 - **The experiment runner can run a measurement, and it now says which delivery figure it used.** `--measure-only` makes a
 round that asks "how big would the effect have to be?" explicit instead of shrinking the declared effect to slip past the

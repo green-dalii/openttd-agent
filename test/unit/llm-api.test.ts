@@ -467,3 +467,66 @@ describe("B1: a save is the truth (no restart, no stale view)", () => {
 		}
 	});
 });
+
+describe("Providers 页的死锁：刷新要 key，保存要模型", () => {
+	/** Same as `--serve`: the process merged the file once at boot, then the user edits. */
+	function bootedApi(dir: string) {
+		const boot = applyLlmSettingsFile(loadConfig({ OPENTTD_DATA_DIR: dir }));
+		return createLlmApi({ dataDir: dir, cfg: boot, envLlm: boot.llm });
+	}
+
+	it("模型不在快照里时，key 仍然存下来（否则刷新永远无从下手）", async () => {
+		const dir = tmp();
+		try {
+			const api = bootedApi(dir);
+			// MiniMax-M3.1-Flash 不在内置快照里（快照只有 M2.7 / M2.7-highspeed / M3）
+			// ⇒ 它只能靠**联网刷新**才看得见 ⇒ 而刷新需要 key ⇒
+			// 如果 save 因为「模型不认识」就把 key 一起拒了，用户就被锁死了。
+			let caught: unknown;
+			try {
+				await api.llm.save({
+					source: "catalog",
+					providerId: "minimax-cn",
+					model: "MiniMax-M3.1-Flash",
+					apiKey: "typed-key",
+				});
+			} catch (e) {
+				caught = e;
+			}
+			expect(caught, "模型不认识时，选择仍然要拒绝").toBeInstanceOf(Error);
+			const problems = (caught as { problems?: { code: string; hint: string }[] }).problems;
+			expect(problems?.[0]?.code).toBe("unknown_model");
+			// **key 必须已经存下来**（provider 级事实，与选哪个模型无关）。
+			expect(existsSync(credentialsPath(dir)), "the key must be stored").toBe(true);
+			const creds = JSON.parse(readFileSync(credentialsPath(dir), "utf8")) as Record<
+				string,
+				{ key?: string }
+			>;
+			expect(creds["minimax-cn"]?.key).toBe("typed-key");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("凭据可以单独存（不需要模型）⇒ 刷新按钮能先落 key 再联网", async () => {
+		const dir = tmp();
+		try {
+			const api = apiFor(dir);
+			api.catalog.setCredential?.("minimax-cn", "typed-key");
+			const creds = JSON.parse(readFileSync(credentialsPath(dir), "utf8")) as Record<
+				string,
+				{ key?: string }
+			>;
+			expect(creds["minimax-cn"]?.key).toBe("typed-key");
+			// 目录里那一行的凭据状态要变成「已存」（页面上的徽章读它）。
+			const providers = api.catalog.providers() as {
+				id: string;
+				auth?: { configured?: boolean; source?: string };
+			}[];
+			const mini = providers.find((p) => p.id === "minimax-cn");
+			expect(mini?.auth?.configured, "the provider row must show a stored key").toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});

@@ -227,7 +227,20 @@ export function createLlmApi(deps: LlmApiDeps): LlmApi {
 		let api: string;
 		let contextWindow: number;
 		let maxTokens: number;
+		// Key semantics (contract §3.1): absent/blank keeps, explicit null clears.
+		const cleared = b.apiKey === null;
+		const provided = typeof b.apiKey === "string" && b.apiKey.trim() ? b.apiKey.trim() : "";
+
 		if (source === "catalog") {
+			// The **key is a provider-level fact**: the model list refresh needs it
+			// (an unauthenticated refresh is skipped by the provider layer), and the
+			// model the user wants may only become visible *after* that refresh
+			// (MiniMax-M3.1-Flash is not in the bundled snapshot). Storing the key
+			// only after the model validates therefore locks the user out: save
+			// says "unknown model, refresh first", refresh says "no credential".
+			// ⇒ store the key FIRST; the selection is still refused if the model is
+			// unknown (that half is about the model, not about the key).
+			if (provided) store.set(providerId, { type: "api_key", key: provided });
 			// A3 + A4: the **resolver** decides what this selection really is.
 			// The model object supplies api/ctx/maxTokens (the old code copied
 			// `cur.api`, pinning openai-completions onto an anthropic model), and
@@ -254,15 +267,11 @@ export function createLlmApi(deps: LlmApiDeps): LlmApi {
 			maxTokens = typeof b.maxTokens === "number" ? b.maxTokens : cur.maxTokens;
 		}
 
-		// Key semantics (contract §3.1): absent/blank keeps, explicit null clears.
-		const cleared = b.apiKey === null;
-		const provided = typeof b.apiKey === "string" && b.apiKey.trim() ? b.apiKey.trim() : "";
-
 		if (source === "catalog") {
 			// Catalog keys live in the credential store (that is where pi-ai reads
 			// them). Use the synchronous path so the returned view is not stale.
+			// (The key was already stored above, before the model was validated.)
 			if (cleared) store.remove(providerId);
-			else if (provided) store.set(providerId, { type: "api_key", key: provided });
 			// A catalog selection must never keep a stale custom endpoint/key.
 			saveLlmSettingsFile(deps.dataDir, {
 				...cur,
@@ -309,6 +318,19 @@ export function createLlmApi(deps: LlmApiDeps): LlmApi {
 			refreshModels: (providerId: string, opts) => liveCatalog.refresh(providerId, opts),
 			deleteCredential: (providerId: string) => {
 				store.remove(providerId);
+			},
+			/**
+			 * Store a key **without** a model selection.
+			 *
+			 * Why this exists: the model list refresh authenticates against the
+			 * provider, and the model the user wants may only appear *after* the
+			 * refresh (the bundled snapshot does not have it). If the key could
+			 * only be saved together with a valid model, the page would refuse to
+			 * refresh ("no credential") and refuse to save ("unknown model") — the
+			 * user is locked out of the provider they just typed a key for.
+			 */
+			setCredential: (providerId: string, apiKey: string) => {
+				store.set(providerId, { type: "api_key", key: apiKey });
 			},
 		},
 	};

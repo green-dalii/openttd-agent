@@ -49,6 +49,7 @@ describe("WebServer REST", () => {
 	let server: WebServer | null = null;
 	let port = 0;
 	const deleted: string[] = [];
+	const stored: { id: string; key: string }[] = [];
 	const toggled: { id: string; enabled: boolean }[] = [];
 
 	afterEach(async () => {
@@ -76,6 +77,9 @@ describe("WebServer REST", () => {
 				models: (id) => (id === "openai" ? [{ id: "gpt-5", api: "openai-responses" }] : null),
 				deleteCredential: (id) => {
 					deleted.push(id);
+				},
+				setCredential: (id, key) => {
+					stored.push({ id, key });
 				},
 			},
 			sessions: {
@@ -437,6 +441,17 @@ describe("WebServer REST", () => {
 		const r = await req("DELETE", "/api/llm/credentials/openai");
 		expect(r.status).toBe(200);
 		expect(deleted).toEqual(["openai"]);
+	});
+
+	it("POST /api/llm/credentials/:id stores the key **without** a model (the refresh's first step)", async () => {
+		await start();
+		const r = await req("POST", "/api/llm/credentials/minimax-cn", { apiKey: "typed-key" });
+		expect(r.status).toBe(200);
+		expect(stored).toEqual([{ id: "minimax-cn", key: "typed-key" }]);
+		// 没有 key 就不许说「存好了」。
+		const empty = await req("POST", "/api/llm/credentials/minimax-cn", { apiKey: "  " });
+		expect(empty.status).toBe(400);
+		expect(stored).toHaveLength(1);
 	});
 
 	/* ---- B5: the reasons are structured, and the status says whose fault it is ---- */

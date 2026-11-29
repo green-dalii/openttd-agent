@@ -315,3 +315,30 @@ describe("providers save: 自定义模式不得继承目录 Provider 的 id", ()
 	});
 
 });
+
+describe("刷新模型列表：先把输入框里的 key 存下来（死锁的另一半）", () => {
+	it("点了刷新 ⇒ 先 POST 凭据，再请求刷新", async () => {
+		const { component, fetchLog } = load();
+		component.custom = false;
+		component.providerId = "minimax-cn";
+		component.catalogKey = "typed-key";
+		await (component.refreshModels as () => Promise<void>)();
+		const urls = fetchLog.map((f) => `${f.method} ${f.url}`);
+		expect(urls[0], "the key must be stored before the refresh").toBe(
+			"POST /api/llm/credentials/minimax-cn",
+		);
+		expect(urls.some((u) => u.includes("/refresh"))).toBe(true);
+		const post = fetchLog.find((f) => f.method === "POST");
+		expect(post?.body).toContain("typed-key");
+	});
+
+	it("输入框里没有 key ⇒ 不发那个请求（不打扰服务端）", async () => {
+		const { component, fetchLog } = load();
+		component.custom = false;
+		component.providerId = "minimax-cn";
+		component.catalogKey = "   ";
+		await (component.refreshModels as () => Promise<void>)();
+		expect(fetchLog.some((f) => f.method === "POST")).toBe(false);
+		expect(fetchLog.some((f) => f.url.includes("/refresh"))).toBe(true);
+	});
+});

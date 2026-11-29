@@ -56,6 +56,13 @@ export type WireMessage =
 	) => Promise<{ models: unknown[]; problems: unknown[]; fetchedAt: number | null }>;
 	/** Forget a stored credential (logout). */
 	deleteCredential: (providerId: string) => void;
+	/**
+	 * Store a key **without** a model selection (the Providers page's refresh
+	 * button does this first: an unauthenticated refresh is skipped by the
+	 * provider layer, and the model the user wants may only show up *after* the
+	 * refresh).
+	 */
+	setCredential?: (providerId: string, apiKey: string) => void;
 }
 
 /** Session history access (docs/DASHBOARD-API.md §3.3). */
@@ -753,11 +760,28 @@ export class WebServer {
 			// /api/llm/credentials/:id
 			if (segments[1] === "llm" && segments[2] === "credentials") {
 				if (!this.catalogHooks) return json(404, { error: "catalog disabled" });
-				if (req.method !== "DELETE") return json(405, { error: "method not allowed" });
 				const id = decodeURIComponent(segments[3] ?? "");
 				if (!id) return json(400, { error: "missing provider id" });
-				this.catalogHooks.deleteCredential(id);
-				return json(200, { ok: true });
+				if (req.method === "DELETE") {
+					this.catalogHooks.deleteCredential(id);
+					return json(200, { ok: true });
+				}
+				// POST: store the key on its own. The refresh button uses this so a
+				// model that is only visible *after* a live refresh is reachable
+				// (save refuses an unknown model, refresh refuses an unauthenticated
+				// one — without this the two refuse each other).
+				if (req.method === "POST") {
+					if (!this.catalogHooks.setCredential) {
+						return json(404, { error: "credential storage disabled" });
+					}
+					const raw = await readBody(req);
+					const parsed = raw.length ? (JSON.parse(raw) as { apiKey?: unknown }) : {};
+					const key = typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "";
+					if (!key) return json(400, { error: "missing apiKey" });
+					this.catalogHooks.setCredential(id, key);
+					return json(200, { ok: true, providerId: id });
+				}
+				return json(405, { error: "method not allowed" });
 			}
 
 			// /api/sessions[/:id]
