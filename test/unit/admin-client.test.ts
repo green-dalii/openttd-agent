@@ -293,3 +293,39 @@ describe("AdminClient 握手：协议顺序 + 自举期重试", () => {
 		fake.close();
 	});
 });
+
+describe("回调抛异常时，连接不能被判定为坏掉", () => {
+	it("onEvent 抛错 → 报错被上报，连接仍然可用（不把状态置为 error）", async () => {
+		const fake = new FakeAdminServer();
+		await fake.listen();
+		const cfg = makeCfg(fake.port);
+		const errors: Array<{ kind: string; message: string }> = [];
+		const client = new AdminClient({
+			cfg,
+			callbacks: {
+				onError: (kind, message) => errors.push({ kind, message }),
+				onWelcome: () => {},
+				onEvent: () => {
+					throw new Error("callback blew up");
+				},
+			},
+		});
+		await client.connect();
+		// 等握手完成（Welcome 到达后 client 才会 emit 事件）。
+		const deadline = Date.now() + 2_000;
+		while (!client.isAuthed() && Date.now() < deadline) {
+			await new Promise((r) => setTimeout(r, 20));
+		}
+		expect(client.isAuthed(), "the handshake must complete").toBe(true);
+		// 服务端推一个日期帧 ⇒ 客户端会把它 emit 给 onEvent（回调在这里抛错）。
+		for (const sock of fake.sockets) fake.pushDate(sock, 712223);
+		await new Promise((r) => setTimeout(r, 80));
+		expect(errors.length, "回调的异常必须被上报").toBeGreaterThan(0);
+		expect(errors[0]?.kind).toBe("callback");
+		expect(client.isAuthed(), "回调坏了不等于连接坏了").toBe(true);
+		// 连接仍可发包（状态不能是 error）。
+		expect(() => client.poll(AdminUpdateType.Date, 0)).not.toThrow();
+		client.close();
+		fake.close();
+	});
+});

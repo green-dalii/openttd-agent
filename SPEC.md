@@ -908,6 +908,7 @@ W2 的目标是让"这局是在**世界冻住**时结束的"成为 run 记录里
    `connectAuthed()` 有界重试直到收到 `ServerWelcome`（半开连接丢弃重试；
    socket close 即结束本轮等待，不空转）。
 4. 症状指纹：`'' () has disconnected`（JOIN 从未被服务端解析）+ `write EPIPE`（对端已关）。
+5. **2026-11-29 真机（同一坑的第二层）**：watch/v02 路径曾用裸 `connect()` ⇒ 自举窗口被 reset（EPIPE）⇒ 观察进程**直接死掉**（`fatal: cannot send 3 while status=closed`）；握手一旦真的完成，又暴露第二层：**client 的回调（`onWelcome`/`onEvent`）在 `connect` 期间就会触发** ⇒ 回调里碰到的对象必须**在 client 之前**建好（`const session` 晚建 ⇒ TDZ `Cannot access 'session' before initialization`）；且**回调抛错不得把连接判死**（状态置 `error` ⇒ 之后每个 poll 都抛 ⇒ 进程死）。⇒ 现在：watch/v02 走 `connectAuthed`，client `autoReconnect`，周期 poll 在 socket 不在时**跳过**且不掀翻进程。守卫：`test/unit/admin-connect-and-poll.test.ts`。
 
 ### 10.107 P1-1a：执行器搬进 GS（2026-10-08 真机实测）
 

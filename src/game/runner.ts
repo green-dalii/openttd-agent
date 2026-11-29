@@ -27,7 +27,11 @@ import {
 	readStageFile,
 	reconcileStaleSessions,
 } from "../agent/session-store.js";
-import { AdminUpdateType } from "../game/admin-protocol.js";
+import {
+	startEconomyPoll,
+	type EconomyPollClient,
+	type EconomyPollWorld,
+} from "../game/economy-poll.js";
 import { aiInstalledNames, isAiInstalled } from "./ai-registry.js";
 import { toWireSnapshot } from "./wire-snapshot.js";
 
@@ -123,9 +127,31 @@ export async function runWatch(
 	await mgr.waitForAdminPort(20_000);
 	console.log(`[watch] admin port open.`);
 
+	// --- session record (dashboard: historical sessions page) ---
+	// 必须在 AdminClient **之前**建：client 的回调在 connect 期间就会触发，
+	// 而回调要往 session 里写事件 ⇒ 晚建的 const session 会撞上 TDZ
+	// （2026-11-29 真机：`Cannot access 'session' before initialization`）。
+	const session = new SessionStore(cfg.dataDir);
+	session.create({
+		id: newSessionId(cfg.seed),
+		mode: "watch",
+		status: "running",
+		appVersion: APP_VERSION,
+		startedAt: Date.now(),
+		seed: cfg.seed,
+		startYear: cfg.startYear,
+		mapSize: [cfg.mapSizeX, cfg.mapSizeY],
+		serverName: cfg.serverName,
+		companyName: cfg.companyName,
+		llm: { providerId: "", model: "", api: "", kind: "faux" },
+	});
+	console.log(`[watch] session: ${session.id}`);
+
 	// --- admin client ---
 	client = new AdminClient({
 		cfg,
+		// 断线后自己回来（观察进程不该因为一次 socket 掉线就结束）。
+		autoReconnect: true,
 		callbacks: {
 			onEvent: (ev) => {
 				world.ingest(ev);
@@ -151,25 +177,9 @@ export async function runWatch(
 			},
 		},
 	});
-	await client.connect(10_000);
-
-	// --- web server (dashboard) ---
-	// --- session record (dashboard: historical sessions page) ---
-	const session = new SessionStore(cfg.dataDir);
-	session.create({
-		id: newSessionId(cfg.seed),
-		mode: "watch",
-		status: "running",
-		appVersion: APP_VERSION,
-		startedAt: Date.now(),
-		seed: cfg.seed,
-		startYear: cfg.startYear,
-		mapSize: [cfg.mapSizeX, cfg.mapSizeY],
-		serverName: cfg.serverName,
-		companyName: cfg.companyName,
-		llm: { providerId: "", model: "", api: "", kind: "faux" },
-	});
-	console.log(`[watch] session: ${session.id}`);
+	// 裸 connect 在 OpenTTD 的自举窗口里会被 reset（2026-10-07 / 2026-11-29 真机），
+	// ⇒ 等 ServerWelcome 算数（connectAuthed 会重试半开 socket）。
+	await client.connectAuthed(30_000);
 
 	// Liveness + last-resort finalization (docs/STARTUP-AND-LIFECYCLE.md §5):
 	// without these a killed process leaves the run showing as running forever.
@@ -280,15 +290,11 @@ export async function runWatch(
 	});
 
 	// --- periodic economy poll (keeps curve fresh between quarters) ---
-	const pollTimer = setInterval(() => {
-		const snap = world.snapshot();
-		for (const [id] of snap.companies) {
-			client?.pollCompanyEconomy(id);
-		}
-		// Also poll date to keep "today" current.
-		client?.poll(AdminUpdateType.Date, 0);
-	}, pollIntervalMs);
-	pollTimer.unref();
+	const economyPoll = startEconomyPoll(
+		client as unknown as EconomyPollClient,
+		world as unknown as EconomyPollWorld,
+		pollIntervalMs,
+	);
 
 	console.log(`[watch] observing… (Ctrl-C to stop)`);
 
@@ -304,7 +310,7 @@ export async function runWatch(
 	});
 
 	// --- graceful teardown (normal flow, NOT from a signal callback) ---
-	clearInterval(pollTimer);
+	economyPoll.stop();
 	try {
 		client?.rcon("pause");
 		client?.rcon("save");

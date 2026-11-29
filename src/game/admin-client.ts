@@ -445,7 +445,10 @@ export class AdminClient {
 				this.callbacks.onEvent?.(ev);
 			}
 		} catch (e) {
-			this.handleError(e instanceof Error ? e : new Error(String(e)));
+			// 回调坏了 ≠ 连接坏了：报错上报，但**不**把状态置为 error
+			// （2026-11-29 真机：TDZ 的 ReferenceError 把连接判死 ⇒ 观察进程崩掉）。
+			const err = e instanceof Error ? e : new Error(String(e));
+			this.callbacks.onError?.("callback", err.message);
 		}
 	}
 

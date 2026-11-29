@@ -323,6 +323,7 @@
 | D135 | **配额的 429 不是「这一格的数据」，是「这一格没跑」**：provider 的 Token Plan 窗口额度用尽 ⇒ preflight 拒绝开跑（这是对的）⇒ 4 个 data dir 里**一局都没跑** ⇒ 当成结果读会得到「记忆让 4 局全灭」的假结论。规则：① 配额类失败（429/限流）⇒ **重试**（等窗口恢复），**不记为失败臂**；② 缺口要**具名**披露（「没跑」≠「跑了没交出东西」）；③ 每局的 token 成本要记账（一局 250 游戏日 ≈ **65–83 万 token**，上下文随决策累积 ⇒ 5 对 ≈ 750 万 ⇒ **配额是实验规模的第一约束**，不是统计功效） |
 | D136 | **换臂序会掏空干预本身**：记忆 A/B 的 treatment 臂的剂量来自**上一局** ⇒ 它必须**第二个**跑 ⇒ 一旦交替（trt-first）⇒ treatment 臂**没有可注入的记忆** ⇒ 那一对**什么都没测**（runner 会警告 `treatment received NO memory`）。规则：① 交替臂序前先问「干预从哪来」——没有底座局就别交替；② 真要消顺序效应 ⇒ **每对加一局底座**（三局设计：底座 → control → treatment，成本 ×1.5）并披露；③ **没到达的干预 = 那一对作废**，不是「差值为 0」 |
 | D137 | **「每游戏日」把「动作了多少」和「动作得多好」混在一起**：N1 实测——seed 44 的 treatment 17 次决策、control 5 次 ⇒ 运营利润/日 **+19.12**（看起来大幅受益）但**每决策**是 **−3.22** ⇒ 每日的读数被**动作预算**抬起来了。规则：① 跨局比较时**决策次数要可比**（或按决策归一）；② 读数里要**同时**给两个分母（/日 与 /决策）；③ 「晋升闸读运营利润/日」是**公司口径**（赚多少），**不是**策略质量口径 ⇒ 两者别混用 |
+| D138 | **回调在 connect 期间就会触发 ⇒ 回调碰到的对象必须先于 client 建好**：watch 模式在真机上**直接死掉**（`fatal: cannot send 3 while status=closed`）⇒ 三层叠加：① admin 端口在自举窗口就监听，裸 `connect()` 会被 reset（EPIPE）⇒ 没等到握手就断；② 握手成功后 `onEvent`/`onWelcome` **在 connect 期间触发** ⇒ `const session`（晚建）撞 TDZ（`Cannot access 'session' before initialization`）⇒ 被①掩盖了很久；③ 回调抛错把 client 状态置 `error` ⇒ 之后每个 poll 都抛 ⇒ 未捕获异常掀翻进程。规则：① 想要**可用**会话就走 `connectAuthed`（等 ServerWelcome），裸 `connect` 只给一次性探针；② 回调里能碰到的东西**先建**；③ 回调抛错 ≠ 连接坏 ⇒ 上报但不判死；④ 周期 poll 在 socket 不在时**跳过**、抛错也不掀翻进程 |
 | D114 | **「验证过 N 局」的闸必须数局，不能数采样**：一局里模型可以记多条同模式采样 ⇒ 旧实现把**读数个数**当『验证局数』⇒ **单局就能过晋升闸**；且**词表**与**给模型的描述**是两处文本 ⇒ 货运动作没被写进描述 ⇒ 模型把货运模式记成别的动作。规则：① 卡片**一局一个读数**（读数与来源局一一对应）；② 给模型的清单**只有一处**（由词表生成）+ 守卫；③ 真机跑完**看一眼它记了什么** |
 
 **E 提交卫生** · **F 文档一致性**
@@ -472,4 +473,28 @@ seed 的 **preflight** 就被 429 挡住 ⇒ 4 个 data dir 里**一局都没跑
 ② 读数**同时给两个分母**（/日 与 /决策）⇒ 让读者自己看见分母的影响。
 ③ 「晋升闸读运营利润/日」是**公司口径**（公司赚了多少），**不是**策略质量口径（每一步赚了多少）
 ⇒ 两者别混用；谈"策略更好"时要按决策归一。
+⇒ 两者别混用；谈"策略更好"时要按决策归一。
+
+### D138 —— **回调在 connect 期间就会触发**（2026-11-29，watch 模式真机直接死掉）
+
+**现象**：启动 watch 模式 ⇒ 进程在十几秒后**自己没了**：`admin client error: write EPIPE`
+⇒ `fatal: cannot send 3 while status=closed` ⇒ 页面 404。dashboard 的"看真实数据"这件事直接做不了。
+
+**根因（三层叠在一起，前一层掩盖后一层）**：
+1. OpenTTD 的 admin 端口在**自举窗口**（地图生成期）就监听 ⇒ 裸 `connect()` 会被 reset
+   ⇒ watch 用的是裸 connect（agent 路径用的是 `connectAuthed`）⇒ 观察进程**没等到握手**就断了。
+2. 握手一旦真的完成，**第二层露头**：`onEvent`/`onWelcome` 回调**在 `connect` 期间就会触发**
+   ⇒ watch 里 `const session` 建在 client **之后** ⇒ TDZ（`Cannot access 'session' before
+   initialization`）⇒ 第 1 层的 EPIPE 一直把它盖着，看起来"只是网络抖动"。
+3. 回调抛错 ⇒ client 把状态置成 `error` ⇒ 之后每个 poll 都抛 `cannot send … while status=error`
+   ⇒ 未捕获异常 ⇒ **进程死**（一次回调的 bug 被放大成整条观测链的中断）。
+
+**规则**：
+① 想要**可用**的 admin 会话就走 `connectAuthed`（等 ServerWelcome）；裸 `connect` 只给一次性探针。
+② **回调里能碰到的东西，必须在 client 之前建好**（或提前 `let` 声明）——回调不是"以后才跑"。
+③ **回调抛错 ≠ 连接坏** ⇒ 上报（`onError("callback", …)`）但**不**把状态判死。
+④ 周期 poll 在 socket 不在时**跳过**；一次坏 poll **不掀翻进程**。
+
+**守卫**：`test/unit/admin-connect-and-poll.test.ts`（静态守卫：调用方一律 `connectAuthed`；
+SessionStore 必须先于 AdminClient）+ `test/unit/admin-client.test.ts`（回调抛错后连接仍可用）。
 

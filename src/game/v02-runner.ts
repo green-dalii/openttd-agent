@@ -164,7 +164,9 @@ export async function runV02(cfg: Config, opts: V02Options = {}): Promise<number
 			},
 		},
 	});
-	await client.connect(10_000);
+	// 裸 connect 在 OpenTTD 的自举窗口里会被 reset（2026-10-07 / 2026-11-29 真机）
+	// ⇒ 等 ServerWelcome 算数（connectAuthed 会重试半开 socket）。
+	await client.connectAuthed(30_000);
 
 	// --- 3. wait for GS state heartbeat (proves BridgeV1 attached) ---
 	const gsDeadline = Date.now() + 20_000;
