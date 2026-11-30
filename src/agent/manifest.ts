@@ -58,6 +58,14 @@ export interface RunManifest {
 	thinkingLevel: string | null;
 	/** Per-decision tool-call budget actually applied. */
 	toolBudget: number | null;
+	/**
+	 * The **action budget**: how many times the framework could ask the model
+	 * (null = not recorded / legacy rows).
+	 *
+	 * 为什么进 manifest（D137）：它决定「这一局模型有多少次机会」⇒ 两臂预算
+	 * 不同 ⇒ 读数不可比 ⇒ 必须像工具预算一样记下来。
+	 */
+	decisionBudget: number | null;
 	/** Fingerprint of (system prompt + tool set) computed from source. */
 	scaffoldHash: string | null;
 	/** Fingerprint of the FIRST provider payload actually serialized (harness only). */
@@ -117,6 +125,7 @@ export function projectManifest(src: Partial<RunManifest> | null | undefined): R
 		backend: src?.backend ?? null,
 		thinkingLevel: src?.thinkingLevel ?? null,
 		toolBudget: src?.toolBudget ?? null,
+		decisionBudget: src?.decisionBudget ?? null,
 		scaffoldHash: src?.scaffoldHash ?? null,
 		payloadHash: src?.payloadHash ?? null,
 		payloadShapeHash: src?.payloadShapeHash ?? null,
@@ -139,6 +148,7 @@ export const MANIFEST_FIELDS = [
 	"backend",
 	"thinkingLevel",
 	"toolBudget",
+	"decisionBudget",
 	"scaffoldHash",
 	"payloadHash",
 	"payloadShapeHash",

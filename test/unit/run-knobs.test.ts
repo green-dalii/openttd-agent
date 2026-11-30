@@ -7,6 +7,7 @@
  *   - 思考档/工具预算/花费上限复用 CLI 的同一套校验（不另写一份）
  *   - harness 后端只有进程允许时才可选（不变量：harness 默认关）
  */
+import { DEFAULT_DECISION_BUDGET } from "../../src/agent/scaffold-knobs.js";
 import { describe, expect, it } from "vitest";
 import {
 	knobInputFrom,
@@ -24,6 +25,7 @@ const DEFAULTS: RunKnobDefaults = {
 	thinkingLevel: "off",
 	toolBudget: 12,
 	contextBudgetTokens: 0,
+	decisionBudget: DEFAULT_DECISION_BUDGET,
 	tokenLimit: null,
 	costLimit: null,
 	backend: "agent",
@@ -45,6 +47,7 @@ describe("resolveRunKnobs", () => {
 			thinkingLevel: "off",
 			toolBudget: 12,
 			contextBudgetTokens: 0,
+			decisionBudget: DEFAULT_DECISION_BUDGET,
 			tokenLimit: null,
 			costLimit: null,
 			backend: "agent",

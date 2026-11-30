@@ -62,6 +62,7 @@ export interface NextRunPreview
 		| "costKnown"
 		| "thinkingLevel"
 		| "toolBudget"
+		| "decisionBudget"
 		| "tokenLimit"
 		| "costLimit"
 		| "backend"
@@ -104,6 +105,7 @@ export function buildNextRunPreview(
 		memoryArm: knobs.memoryArm,
 		thinkingLevel: knobs.thinkingLevel,
 		toolBudget: knobs.toolBudget,
+		decisionBudget: knobs.decisionBudget,
 		tokenLimit: knobs.tokenLimit,
 		costLimit: knobs.costLimit,
 		backend: knobs.backend,
@@ -126,6 +128,7 @@ export const PREVIEW_MANIFEST_FIELDS = [
 	"costKnown",
 	"thinkingLevel",
 	"toolBudget",
+	"decisionBudget",
 	"tokenLimit",
 	"costLimit",
 	"backend",

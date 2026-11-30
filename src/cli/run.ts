@@ -188,6 +188,9 @@ export function parseArgs(argv: string[]): CliArgs {
 			case "--context-budget-tokens":
 				contextBudgetTokens = parseIntNum(argv[++i], "--context-budget-tokens");
 				break;
+			case "--decision-budget":
+				decisionBudget = parseIntNum(argv[++i], "--decision-budget");
+				break;
 			case "--llm-token-limit":
 				llmTokenLimit = parseIntNum(argv[++i], "--llm-token-limit");
 				break;

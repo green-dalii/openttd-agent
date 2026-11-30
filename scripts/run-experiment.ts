@@ -36,6 +36,15 @@ interface Args {
 	 * meaningful when both arms are told which budget they ran with.
 	 */
 	contextBudgetTokens?: number;
+	/**
+	 * The **action budget** (how many times the framework may ask the model).
+	 *
+	 * Why it travels to both arms: it decides how much each arm could act ⇒ two
+	 * arms with different budgets are not comparable (D137). Same rule as the
+	 * context budget: the knob is passed to **both** arms, so a comparison can
+	 * say what budget it ran with.
+	 */
+	decisionBudget?: number;
 	seed: number;
 	/** 自变量（memory = 记忆注入 / freeze = 决策期冻结）——两臂只差这一个。 */
 	vary: "memory" | "freeze";
@@ -145,6 +154,9 @@ function parseArgs(argv: string[]): Args {
 		...(get("--context-budget-tokens") !== undefined
 			? { contextBudgetTokens: Number(get("--context-budget-tokens")) }
 			: {}),
+		...(get("--decision-budget") !== undefined
+			? { decisionBudget: Number(get("--decision-budget")) }
+			: {}),
 		armOrder: (get("--arm-order") ?? "ctl-first") as "ctl-first" | "trt-first",
 	};
 }
@@ -174,6 +186,7 @@ function runOne(
 	scenario: "freeform" | "prebuilt" | undefined,
 	extra: string[],
 	contextBudgetTokens?: number,
+	decisionBudget?: number,
 ): number {
 	console.log(`### ${label} start ${new Date().toISOString()}`);
 	// Per-run log files: the A/B verdict needs post-mortem access to each run's
@@ -186,6 +199,7 @@ function runOne(
 		...(contextBudgetTokens !== undefined
 			? ["--context-budget-tokens", String(contextBudgetTokens)]
 			: []),
+		...(decisionBudget !== undefined ? ["--decision-budget", String(decisionBudget)] : []),
 		...extra], {
 		stdio: ["ignore", fd, fd],
 		env: { ...process.env, OPENTTD_DATA_DIR: dir },
@@ -218,6 +232,7 @@ if (args.mode === "sequential") {
 				args.scenario,
 				[],
 				args.contextBudgetTokens,
+				args.decisionBudget,
 			),
 		);
 	}
@@ -256,6 +271,7 @@ for (let i = 1; i <= args.n; i++) {
 			args.scenario,
 			arm === "control" ? controlFlags(args.vary) : treatmentFlags(args.vary),
 			args.contextBudgetTokens,
+			args.decisionBudget,
 		);
 		if (arm === "control") codes.control.push(code);
 		else codes.treatment.push(code);

@@ -40,7 +40,7 @@ import type { AgentOptions } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 /** pi-agent-core's StreamFn, via AgentOptions. */
 type AgentOptionsStreamFn = AgentOptions["streamFn"];
-import { DecisionScheduler } from "./scheduler.js";
+import { DecisionScheduler, DEFAULT_MAX_DECISIONS } from "./scheduler.js";
 import { buildStageView } from "./stage-view.js";
 import { createOperatingProfitLedger } from "../game/operating-profit.js";
 import { captureMinimap, MINIMAP_REL_PATH } from "../game/minimap.js";
@@ -265,11 +265,24 @@ async function runEpisode(
 	await mgr.start();
 	await mgr.waitForAdminPort(25_000);
 
+	// D4/S6: the knobs actually applied to this run (validated at config load;
+	// defaults keep the historical behaviour).
+	const scaffold = cfg.llm.scaffold ?? {
+		thinkingLevel: "off" as const,
+		toolBudget: DEFAULT_MAX_TOOL_CALLS_PER_DECISION,
+		contextBudgetTokens: 0,
+		decisionBudget: DEFAULT_MAX_DECISIONS,
+	};
+
 	// Decision cadence + the causality window handed to the model. The framework
 	// owns *when* to ask; the LLM owns *what* to do (docs/AGENT-LOOP-AND-CONTROL §1).
 	const scheduler = new DecisionScheduler({
 		minGapMs: opts.decisionMinGapMs ?? 5_000,
 		intervalGameDays: opts.decisionIntervalDays ?? 90,
+		// The action budget: how many times the model may be asked in this run.
+		// Fixed ⇒ the run's action count is a budget, not a side effect of how
+		// long the game happened to run (D137).
+		maxDecisions: scaffold.decisionBudget,
 	});
 	// Decision->outcome ledger: which decision ordered which route, and what was
 	// observed afterwards. Reflection used to receive only outcome summaries and
@@ -871,13 +884,6 @@ async function runEpisode(
 	// outlive a decision window (construction spans many decisions), so it
 	// lives at run level, not in the per-window tracker.
 	const jobActions: Record<number, string> = {};
-	// D4/S6: the knobs actually applied to this run (validated at config load;
-	// defaults keep the historical behaviour).
-	const scaffold = cfg.llm.scaffold ?? {
-		thinkingLevel: "off" as const,
-		toolBudget: DEFAULT_MAX_TOOL_CALLS_PER_DECISION,
-		contextBudgetTokens: 0,
-	};
 
 	/**
 	 * One handler for tool results, shared by both brain paths (D6a). Two copies
@@ -1275,6 +1281,9 @@ async function runEpisode(
 			backend,
 			thinkingLevel: scaffold.thinkingLevel,
 			toolBudget: scaffold.toolBudget,
+			// The action budget decides how many chances the model had ⇒ two runs
+			// with different budgets are not comparable (D137).
+			decisionBudget: scaffold.decisionBudget,
 			// The context budget changes **what the model sees** ⇒ it is a scaffold
 			// difference and must be in the manifest (comparability, SPEC §10.120).
 			contextBudgetTokens: scaffold.contextBudgetTokens,

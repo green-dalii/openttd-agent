@@ -19,6 +19,18 @@ export interface SchedulerOptions {
 	minGapMs?: number;
 	/** Game days between periodic decisions when nothing else triggers (SPEC: 30 = monthly). */
 	intervalGameDays?: number;
+	/**
+	 * The **action budget**: how many times the framework may ask the model in
+	 * one run (default 12). Once it is spent, the framework asks no more.
+	 *
+	 * 为什么要有它（D137）：一局里模型被问几次原来取决于「环境走了多久」⇒
+	 * 两臂一个问 1 次、一个问 17 次 ⇒ 「每游戏日」里混着「动作了多少」⇒
+	 * 符号会翻（seed 44：/日 +19.12、/决策 −3.22）⇒ ⇒ **动作预算固定**之后，
+	 * 动作量是**预算**（两臂一样），读数才谈得上比质量。
+	 *
+	 * 用完预算之后框架**不再问**（而不是问得更频繁）：问得更多会让预算失去意义。
+	 */
+	maxDecisions?: number;
 }
 
 const DEFAULT_MIN_GAP_MS = 5_000;
@@ -27,6 +39,14 @@ const DEFAULT_MIN_GAP_MS = 5_000;
  * OpenTTD months are 30 days, so 30 game days = one month.
  */
 const DEFAULT_INTERVAL_DAYS = 30;
+
+/**
+ * The default **action budget** (how many times the model is asked per run).
+ *
+ * 12 = the ROADMAP's decision for the action budget; it pairs with the tool
+ * budget (24 calls per decision) to bound "how much the agent did" per run.
+ */
+export const DEFAULT_MAX_DECISIONS = 12;
 
 /** Triggers ordered by how much they deserve to interrupt (higher wins). */
 const PRIORITY: Record<DecisionTrigger, number> = {
@@ -43,6 +63,7 @@ const PRIORITY: Record<DecisionTrigger, number> = {
 export class DecisionScheduler {
 	private readonly minGapMs: number;
 	private readonly intervalDays: number;
+	private readonly maxDecisions: number;
 	/** Highest-priority trigger waiting for the throttle window to open. */
 	private queued: DecisionTrigger | null = null;
 	private lastDecidedAt = 0;
@@ -54,6 +75,7 @@ export class DecisionScheduler {
 	constructor(opts: SchedulerOptions = {}) {
 		this.minGapMs = opts.minGapMs ?? DEFAULT_MIN_GAP_MS;
 		this.intervalDays = opts.intervalGameDays ?? DEFAULT_INTERVAL_DAYS;
+		this.maxDecisions = opts.maxDecisions ?? DEFAULT_MAX_DECISIONS;
 	}
 
 	/**
@@ -110,6 +132,10 @@ export class DecisionScheduler {
 	 */
 	take(now: number, gameDay: number): { trigger: DecisionTrigger } | null {
 		if (this.paused) return null;
+		// The action budget is spent: the framework asks no more. This is the
+		// whole point of a fixed budget - the run's action count is a budget,
+		// not a side effect of how long the game happened to run.
+		if (this.decisions >= this.maxDecisions) return null;
 
 		const throttleOpen = !this.hasDecided || now - this.lastDecidedAt >= this.minGapMs;
 		if (!throttleOpen) return null;

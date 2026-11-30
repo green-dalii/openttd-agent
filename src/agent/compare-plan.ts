@@ -91,6 +91,8 @@ export interface ComparePlan {
 	thinkingLevel: RunKnobs["thinkingLevel"];
 	/** The tool budget every cell uses. */
 	toolBudget: number;
+	/** The action budget (how many times the model may be asked per cell). */
+	decisionBudget: number;
 	/** The memory arm every cell uses. */
 	memoryArm: RunKnobs["memoryArm"];
 	/** The scenario every cell uses. */
@@ -268,6 +270,7 @@ export function assembleComparePlan(args: {
 		costLimit: args.knobs.costLimit,
 		thinkingLevel: args.knobs.thinkingLevel,
 		toolBudget: args.knobs.toolBudget,
+		decisionBudget: args.knobs.decisionBudget,
 		memoryArm: args.knobs.memoryArm,
 		scenario: args.knobs.scenario,
 		backend: args.knobs.backend,

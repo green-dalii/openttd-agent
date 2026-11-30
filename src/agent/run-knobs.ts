@@ -63,6 +63,8 @@ export interface RunKnobInput {
 	thinkingLevel?: KnobValue;
 	/** Tool calls allowed per decision (integer >= 1). */
 	toolBudget?: KnobValue;
+	/** The action budget (how many times the model may be asked). */
+	decisionBudget?: KnobValue;
 	/** Stop after this many tokens (null = no cap). */
 	tokenLimit?: KnobValue;
 	/** Stop after this much spend in USD (null = no cap). */
@@ -111,6 +113,12 @@ export interface RunKnobs {
 	toolBudget: number;
 	/** Token budget for the conversation (0 = no budget). */
 	contextBudgetTokens: number;
+	/**
+	 * The action budget: how many times the framework may ask the model.
+	 *
+	 * 页面上的旋钮（与工具预算、思考档位同一组）：两臂预算不同 ⇒ 不可比（D137）。
+	 */
+	decisionBudget: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -134,6 +142,8 @@ export interface RunKnobDefaults {
 	toolBudget: number;
 	/** Token budget for the conversation (0 = no budget). */
 	contextBudgetTokens: number;
+	/** The action budget (how many times the model may be asked). */
+	decisionBudget: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -255,20 +265,25 @@ export function resolveRunKnobs(
 	// the CLI uses (fed a synthetic env record) — a second rule set would drift.
 	let thinkingLevel = defaults.thinkingLevel;
 	let toolBudget = defaults.toolBudget;
+	let decisionBudget = defaults.decisionBudget;
 	try {
 		const knobs = resolveScaffoldKnobs({
 			LLM_THINKING: isAbsent(input.thinkingLevel) ? defaults.thinkingLevel : String(input.thinkingLevel),
 			LLM_TOOL_BUDGET: isAbsent(input.toolBudget)
 				? String(defaults.toolBudget)
 				: String(input.toolBudget),
+			LLM_DECISION_BUDGET: isAbsent(input.decisionBudget)
+				? String(defaults.decisionBudget)
+				: String(input.decisionBudget),
 		});
 		thinkingLevel = knobs.thinkingLevel;
 		toolBudget = knobs.toolBudget;
+		decisionBudget = knobs.decisionBudget;
 	} catch (e) {
 		problems.push(
 			bad(
 				e instanceof Error ? e.message : String(e),
-				"thinking level: off|minimal|low|medium|high|xhigh|max; tool budget: a positive integer",
+				"thinking level: off|minimal|low|medium|high|xhigh|max; tool budget: a positive integer; decision budget: a positive integer",
 			),
 		);
 	}
@@ -310,6 +325,7 @@ export function resolveRunKnobs(
 		thinkingLevel,
 		toolBudget,
 		contextBudgetTokens: defaults.contextBudgetTokens,
+		decisionBudget,
 		tokenLimit,
 		costLimit,
 		backend,

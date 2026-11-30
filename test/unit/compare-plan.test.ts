@@ -10,6 +10,7 @@
  *     不能悄悄少跑一格。
  */
 
+import { DEFAULT_DECISION_BUDGET } from "../../src/agent/scaffold-knobs.js";
 import { describe, expect, it } from "vitest";
 import {
 	assembleComparePlan,
@@ -31,6 +32,7 @@ const DEFAULTS: RunKnobDefaults = {
 	thinkingLevel: "off",
 	toolBudget: 12,
 	contextBudgetTokens: 0,
+	decisionBudget: DEFAULT_DECISION_BUDGET,
 	tokenLimit: null,
 	costLimit: null,
 	backend: "agent",
@@ -126,6 +128,7 @@ describe("compare plan: assembly", () => {
 		thinkingLevel: "off" as const,
 		toolBudget: 12,
 		contextBudgetTokens: 0,
+		decisionBudget: DEFAULT_DECISION_BUDGET,
 		tokenLimit: null,
 		costLimit: null,
 		backend: "agent" as const,

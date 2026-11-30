@@ -81,6 +81,8 @@ export interface LlmConfig {
 		toolBudget: number;
 		/** Token budget for the conversation (0 = no budget). */
 		contextBudgetTokens: number;
+		/** The action budget: how many times the framework may ask the model. */
+		decisionBudget: number;
 	};
 	/**
 	 * P4: spend caps (validated; see run-budget.ts). Parsed here so the CLI

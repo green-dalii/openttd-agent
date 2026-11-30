@@ -25,6 +25,19 @@ export type ThinkingLevelName = (typeof THINKING_LEVELS)[number];
  */
 export const DEFAULT_TOOL_BUDGET = DEFAULT_MAX_TOOL_CALLS_PER_DECISION;
 
+/**
+ * Default **action budget**: how many times the framework may ask the model in
+ * one run.
+ *
+ * 为什么是这个旋钮（2026-11-30，D137 的直接推论）：N1 实测同一 seed 的两臂
+ * 决策数 17 vs 5 ⇒ 运营利润/**日** 的差被「动作了多少」抬起来 ⇒ ⇒ 「每游戏日」
+ * 把「动作了多少」和「动作得多好」混在一起。**动作预算固定**之后，一局能问
+ * 几次模型是**预算**（两臂一样），不再是"环境碰巧走了多少天"的副产品。
+ *
+ * 默认 12（ROADMAP 定的动作预算）：与工具预算（24）一起构成「每局的动作量」。
+ */
+export const DEFAULT_DECISION_BUDGET = 12;
+
 export interface ScaffoldKnobs {
 	thinkingLevel: ThinkingLevelName;
 	toolBudget: number;
@@ -38,6 +51,14 @@ export interface ScaffoldKnobs {
 	 * （默认值一翻，旧数据就是"改前基线"）。
 	 */
 	contextBudgetTokens: number;
+	/**
+	 * How many times the framework may ask the model in one run (the **action
+	 * budget**). 0/unset = the default (12).
+	 *
+	 * 为什么进 manifest：它决定了「这一局模型有多少次机会」⇒ 两臂预算不同 ⇒
+	 * 读数不可比 ⇒ 必须像工具预算一样**记下来**（D137）。
+	 */
+	decisionBudget: number;
 }
 
 /**
@@ -73,5 +94,16 @@ export function resolveScaffoldKnobs(env: Record<string, string | undefined>): S
 		}
 		contextBudgetTokens = n;
 	}
-	return { thinkingLevel, toolBudget, contextBudgetTokens };
+	const rawDecisionBudget = (env.LLM_DECISION_BUDGET ?? "").trim();
+	let decisionBudget = DEFAULT_DECISION_BUDGET;
+	if (rawDecisionBudget !== "") {
+		const n = Number(rawDecisionBudget);
+		if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) {
+			throw new Error(
+				`LLM_DECISION_BUDGET: expected a positive integer, got "${rawDecisionBudget}"`,
+			);
+		}
+		decisionBudget = n;
+	}
+	return { thinkingLevel, toolBudget, contextBudgetTokens, decisionBudget };
 }
