@@ -15,6 +15,7 @@
 
 import { constants } from "node:fs";
 import { access, mkdir, unlink, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { createServer } from "node:net";
 import type { Config } from "../config.js";
@@ -112,8 +113,121 @@ function portFree(port: number): Promise<boolean> {
 	});
 }
 
+/**
+ * Who is listening on a TCP port: the pid plus its **full command line**.
+ *
+ * Why: "already in use: 3977" is a symptom without a cause. The user needs to
+ * know **which process** to stop — and often it is *our own* orphan from a run
+ * that failed (the game process outlived the run ⇒ it kept the ports).
+ *
+ * Only the **holder of that exact port** is reported, never a process merely
+ * found by a pattern: a pattern scan also matches the shell that mentions the
+ * path, and killing that is how a probe kills its own parent (2026-11-29).
+ *
+ * Returns an empty list when the platform cannot answer (no lsof/ss): the
+ * caller then says "the holder could not be identified" instead of inventing one.
+ */
+export function portHolders(port: number): Array<{ pid: number; command: string }> {
+	const pids = new Set<number>();
+	// lsof first (macOS + most Linux), then ss (Linux without lsof).
+	const probes: Array<{ cmd: string; args: string[] }> = [
+		{ cmd: "lsof", args: ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"] },
+		{ cmd: "ss", args: ["-lptnH", `sport = :${port}`] },
+	];
+	for (const probe of probes) {
+		let stdout = "";
+		try {
+			const res = spawnSync(probe.cmd, probe.args, { encoding: "utf8" });
+			if (res.status !== 0 || !res.stdout) continue;
+			stdout = res.stdout;
+		} catch {
+			continue;
+		}
+		// lsof -F: one field per line, `p<pid>` starts an entry.
+		for (const line of stdout.split("\n")) {
+			const m = line.match(/^p(\d+)/);
+			if (m) pids.add(Number(m[1]));
+		}
+		// ss: users:(("openttd",pid=1234,fd=6))
+		for (const m of stdout.matchAll(/pid=(\d+)/g)) pids.add(Number(m[1]));
+		if (pids.size) break;
+	}
+	const out: Array<{ pid: number; command: string }> = [];
+	for (const pid of pids) {
+		if (!Number.isFinite(pid) || pid <= 0) continue;
+		out.push({ pid, command: processCommand(pid) });
+	}
+	return out;
+}
+
+/** The full command line of a pid (empty when it is already gone). */
+function processCommand(pid: number): string {
+	try {
+		const res = spawnSync("ps", ["-p", String(pid), "-o", "command="], {
+			encoding: "utf8",
+		});
+		return (res.stdout ?? "").trim().slice(0, 160);
+	} catch {
+		return "";
+	}
+}
+
+/**
+ * Kill the game that **holds the busy port** and belongs to **this data dir**.
+ *
+ * Why this is allowed and a broad `pkill -f openttd` is not (MEMORY §0.4): the
+ * user's own instance must never be terminated. Two filters make it exact:
+ *   1. the pid must be the **holder of the port we wanted** (not a pattern scan);
+ *   2. its command line must name **our data dir** (the game carries `-c <dir>/openttd.cfg`).
+ *
+ * A pid that fails either filter is left alone and only reported.
+ */
+export function reapOwnGameOrphans(
+	dataDir: string,
+	ports: number[],
+): { reaped: number[]; spared: Array<{ pid: number; command: string }> } {
+	const reaped: number[] = [];
+	const spared: Array<{ pid: number; command: string }> = [];
+	for (const port of ports) {
+		for (const holder of portHolders(port)) {
+			const cmd = holder.command;
+			const isGame =
+				cmd.includes("MacOS/openttd") || /(^|[/\s])openttd(\s|$)/.test(cmd);
+			const isOurs = cmd.includes(dataDir);
+			if (!isGame || !isOurs) {
+				spared.push(holder);
+				continue;
+			}
+			try {
+				process.kill(holder.pid, "SIGTERM");
+				reaped.push(holder.pid);
+			} catch {
+				/* already gone */
+			}
+		}
+	}
+	return { reaped, spared };
+}
+
 async function checkPorts(cfg: Config): Promise<PreflightCheck> {
-	const [admin, game] = await Promise.all([portFree(cfg.adminPort), portFree(cfg.gamePort)]);
+	let [admin, game] = await Promise.all([portFree(cfg.adminPort), portFree(cfg.gamePort)]);
+	if (!admin || !game) {
+		// Before telling the user to go hunting: our OWN orphan from a failed
+		// run is the most common holder (the game outlived the run). Reap it and
+		// look again — the user never had to do anything.
+		const busyNow = [
+			...(admin ? [] : [cfg.adminPort]),
+			...(game ? [] : [cfg.gamePort]),
+		];
+		const { reaped } = reapOwnGameOrphans(cfg.dataDir, busyNow);
+		if (reaped.length) {
+			await new Promise((r) => setTimeout(r, 1500));
+			[admin, game] = await Promise.all([
+				portFree(cfg.adminPort),
+				portFree(cfg.gamePort),
+			]);
+		}
+	}
 	if (admin && game) {
 		return {
 			id: "ports",
@@ -123,12 +237,20 @@ async function checkPorts(cfg: Config): Promise<PreflightCheck> {
 		};
 	}
 	const busy = [!admin ? cfg.adminPort : null, !game ? cfg.gamePort : null].filter(Boolean);
+	// Name the holder: "already in use: 3977" is a symptom without a cause.
+	const holders = busy.flatMap((p) => portHolders(p as number));
+	const named = holders.length
+		? holders.map((h) => `pid ${h.pid} (${h.command})`).join("; ")
+		: "the holder could not be identified on this machine";
 	return {
 		id: "ports",
 		label: "Ports",
 		status: "fail",
-		detail: `already in use: ${busy.join(", ")}`,
-		hint: "Stop the process holding the port, or change OPENTTD_ADMIN_PORT / OPENTTD_GAME_PORT.",
+		detail: `already in use: ${busy.join(", ")} — held by ${named}`,
+		hint:
+			"Stop that process, or change OPENTTD_ADMIN_PORT / OPENTTD_GAME_PORT. " +
+			"If it is a game this machine started for an earlier run, it is an orphan: " +
+			"it can also be stopped with `pkill -f <that data dir>`.",
 	};
 }
 

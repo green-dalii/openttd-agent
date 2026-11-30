@@ -225,6 +225,14 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A failed run kept the game running, and the next run blamed the ports.** The agent starts the game before
+  it builds the model client, so a failure in between (an unknown model, for instance) left the OpenTTD process
+  alive and holding the admin and game ports. The next run then failed with `ports: already in use: 3977, 3979`,
+  which points at the user's configuration instead of at the previous run. The process now belongs to the
+  wrapper and is stopped on every exit path, and a port conflict **names the holder** (pid and command line)
+  and reaps the orphan game this machine started for an earlier run - a process the user did not start is left
+  alone.
+
 - **A failed model refresh deleted the models it had found before.** `minimax-cn`'s model-list endpoint
   answers `401` even with a valid key, so every "refresh model list" failed - and the empty result was written
   back as the new complete list, which erased `MiniMax-M3.1-Flash` from the cache. After that, every run

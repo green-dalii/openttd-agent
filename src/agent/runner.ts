@@ -202,7 +202,32 @@ import { savegameName,
 	HEARTBEAT_MS, sendControlCommand } from "./runner-helpers.js";
 
 /** Run one agent-driven session. Returns process exit code. */
+/**
+ * Run one agent-driven session. Returns process exit code.
+ *
+ * **The game process must never outlive the run** — not even when the run
+ * FAILED. A leaked server keeps the admin and game ports, so the NEXT run is
+ * refused with "ports: already in use" — a symptom that points at the wrong
+ * cause entirely (the real cause is the failure that just happened). This
+ * happened for real on 2026-11-29: a run that failed on an unknown model left
+ * its OpenTTD server running, and the user's next e2e could not start.
+ */
 export async function runAgent(cfg: Config, opts: AgentRunOptions = {}): Promise<number> {
+	const mgr = new OpenTTDProcessManager(cfg);
+	try {
+		return await runEpisode(cfg, opts, mgr);
+	} finally {
+		// Idempotent: the normal path already stopped it in `teardown`.
+		await mgr.stop();
+	}
+}
+
+/** The episode itself (the game lifetime). The wrapper owns the cleanup. */
+async function runEpisode(
+	cfg: Config,
+	opts: AgentRunOptions,
+	mgr: OpenTTDProcessManager,
+): Promise<number> {
 	// When this run started: the score history (S5) must not list the current
 	// run's own row as a past run.
 	const runStartedAtMs = Date.now();
@@ -213,10 +238,11 @@ export async function runAgent(cfg: Config, opts: AgentRunOptions = {}): Promise
 	if (reconciled.length) {
 		console.log(`[agent] reconciled ${reconciled.length} abandoned session(s) -> interrupted`);
 	}
-	const mgr = new OpenTTDProcessManager(cfg);
 	const _world = new WorldState();
 	let client: AdminClient | null = null;
 	let stopRequested = false;
+	/** True once `teardown` has done its work (so it runs exactly once). */
+	let tornDown = false;
 	// `stopRequested` alone is enough now that the decision loop checks it every
 	// tick and owns the run length. There used to be a `resolveStop` promise here
 	// purely to break a `Promise.race` that sat AFTER the loop - i.e. a wait that
@@ -1303,7 +1329,12 @@ export async function runAgent(cfg: Config, opts: AgentRunOptions = {}): Promise
 	return exitCode;
 
 	async function teardown() {
-		if (stopRequested && !web) return;
+		// Idempotence is its own flag, NOT `stopRequested`: that one is also set by
+		// Ctrl-C, and reusing it made teardown skip the whole cleanup (including
+		// the game process) exactly when the user asked to stop — the leak that
+		// left the ports held for the next run.
+		if (tornDown) return;
+		tornDown = true;
 		stopRequested = true;
 		try {
 			client?.rcon("pause");

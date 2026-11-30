@@ -31,6 +31,20 @@
 
 `--watch` 是**纯观测**（无 brain），因此**不要求 LLM**——这是刻意的，不是遗漏。
 
+### 2.1 端口冲突：指名道姓 + 收自己的孤儿
+
+`ports` 失败时**只说「端口被占」等于把排查成本推给用户**（真机原话：
+`Could not start: ports: already in use: 3977, 3979`）。因此：
+
+- **指名**：失败详情带**占用者的 pid + 完整命令行**（`lsof -F` / `ss` 拿 pid，
+  `ps -p <pid> -o command=` 拿完整命令行）。平台答不出来就说「无法识别」，**不编**。
+- **收自己的孤儿**：上一局失败时留下的游戏进程（data dir 与本次相同）会一直占着端口。
+  它**由我们启动**，因此**由我们收**：只杀**该端口的持有者**且命令行指向**本次 data dir** 的进程，
+  杀完**重试一次**端口检查（用户什么都不用做）。
+- **绝不按命令行模式扫进程**：`ps | grep openttd` 会把**提到这条路径的父 shell** 一起匹配
+  ⇒ 探针曾**把自己杀掉**。只按**端口持有者**收。
+- **用户的实例绝不能碰**（`MEMORY.md` §0.4）：过滤条件是 data dir，不是进程名。
+
 ## 3. LLM 可用性探测（`probeLlm`）
 
 配置完整（有 provider/model/key）**不等于可用**：key 可能失效、endpoint 可能不可达、
@@ -85,3 +99,21 @@ Web 端于是把**已经死掉的局**显示为 "running"，误导用户。
 | Ctrl-C（SIGINT）、SIGTERM、SIGHUP | `aborted`（优雅，有 `endedAt`） |
 | 未捕获异常 / 未处理 rejection | `error`（带 message） |
 | SIGKILL / 崩溃 / 断电 | 盘上是 `running` → 读取时算 `interrupted`；下次启动写盘固化 |
+
+## 6. 进程所有权：谁启动，谁结束
+
+**契约**：`runAgent` 启动游戏进程 ⇒ **任何**结束路径（正常、异常、抛错）都必须把它停掉。
+⇒ 进程管理器归 **wrapper** 所有：`try { runEpisode(...) } finally { await mgr.stop() }`。
+
+**为什么单独说**：局在 **boot 之后**才可能失败（例如 `buildBrain` 抛
+`unknown model`）⇒ 异常路径若没有 teardown，游戏进程会**活下来** ⇒ 端口被占 ⇒
+下一局只看到一句误导性的「端口被占」（真机：2026-11-29）。
+
+**两条容易写错的**：
+
+- **幂等标志不能复用 `stopRequested`**：Ctrl-C 也会设 `stopRequested` ⇒ 复用它会让
+  **Ctrl-C 之后的清理被跳过**。teardown 用**独立**的 `tornDown` 标志。
+- **清理要能重复调用**：正常路径已经 `stop()` 过，`finally` 里再 `stop()` 必须是安全的。
+
+依据：`src/agent/runner.ts`（`runAgent` 的 `try/finally`）、`src/agent/preflight.ts`
+（§2.1 的端口冲突处理）；教训 `MEMORY.md` D143。
