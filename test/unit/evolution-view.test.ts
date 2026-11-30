@@ -375,6 +375,8 @@ describe("evolution-view: 阶段 D 的新读数（运营利润/日、线路数�
 				METRIC({
 					id: "20261117-092829-seed11",
 					operatingProfitPerDay: 21.34,
+					operatingProfitPerDecision: null,
+					deliveredPerDecision: null,
 					lines: 8,
 					deliveredRun: 1942,
 				}),

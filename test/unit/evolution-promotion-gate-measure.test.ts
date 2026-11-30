@@ -58,6 +58,8 @@ function facts(over: Partial<ReflectionFacts["summary"]> = {}): ReflectionFacts 
 			// …while the lines themselves earned.
 			operatingProfit: 2134,
 			operatingProfitPerDay: 14.13,
+			operatingProfitPerDecision: null,
+			deliveredPerDecision: null,
 			operatingProfitComplete: true,
 			income: -226392,
 			...over,

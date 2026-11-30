@@ -1028,6 +1028,8 @@ describe("测量窗口没打开 ⇒ 不可比", () => {
 		profitPerDay: 0,
 		operatingProfit: 0,
 		operatingProfitPerDay: 0,
+		operatingProfitPerDecision: null,
+		deliveredPerDecision: null,
 		operatingProfitComplete: true,
 		delivered: 0,
 		deliveredRun: 0,

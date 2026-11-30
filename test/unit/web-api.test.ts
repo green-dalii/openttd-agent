@@ -1021,6 +1021,8 @@ function appendMetrics(dir: string, rows: Record<string, unknown>[]): void {
 				deliveredRun: 50,
 				operatingProfit: 600,
 				operatingProfitPerDay: 60,
+				operatingProfitPerDecision: null,
+				deliveredPerDecision: null,
 				...(row as Record<string, never>),
 			},
 		} as never);

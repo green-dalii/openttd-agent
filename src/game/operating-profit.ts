@@ -160,3 +160,37 @@ export function operatingProfitPerGameDay(
 	if (elapsedGameDays === null || !Number.isFinite(elapsedGameDays) || elapsedGameDays <= 0) return null;
 	return operatingProfit / elapsedGameDays;
 }
+
+/**
+ * 每**一次决策**的运营利润（质量口径）。
+ *
+ * 为什么要有它（D137，N1 的实测）：`/日` 的分母是"环境走了多少天" ⇒ 它把
+ * 「动作了多少」和「动作得多好」混在一起 ⇒ 同一对 seed 的两个臂（17 次决策 vs
+ * 5 次决策）在 `/日` 上是 +19.12、在 `/决策` 上是 **−3.22** ⇒ **符号会翻** ⇒
+ * ⇒ 问「策略好不好」要读**每决策**；`/日` 继续作为**公司口径**展示。
+ *
+ * 缺失不折零：分子未知或分母不是正数 ⇒ `null`（不是 0）。
+ */
+export function operatingProfitPerDecision(
+	operatingProfit: number | null,
+	decisions: number | null,
+): number | null {
+	if (operatingProfit === null || !Number.isFinite(operatingProfit)) return null;
+	if (decisions === null || !Number.isFinite(decisions) || decisions <= 0) return null;
+	return operatingProfit / decisions;
+}
+
+/**
+ * 每**一次决策**的交付量（质量口径）。
+ *
+ * 口径与 `operatingProfitPerDecision` 同源：`deliveredRun`（整局累计、跨季度可比）
+ * ÷ 决策次数。缺失不折零。
+ */
+export function deliveredPerDecision(
+	deliveredRun: number | null,
+	decisions: number | null,
+): number | null {
+	if (deliveredRun === null || !Number.isFinite(deliveredRun)) return null;
+	if (decisions === null || !Number.isFinite(decisions) || decisions <= 0) return null;
+	return deliveredRun / decisions;
+}

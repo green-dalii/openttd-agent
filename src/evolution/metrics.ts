@@ -70,6 +70,15 @@ export interface SessionMetaLike {
 		operatingProfit?: number;
 		/** 运营利润的每游戏日速率；absent = 缺读数或分母不是正数。 */
 		operatingProfitPerDay?: number;
+		/**
+		 * 运营利润的**每决策**速率（质量口径，D137）；absent = 没测到。
+		 *
+		 * 为什么两个分母都要：`/日` 的分母是"环境走了多少天" ⇒ 它把「动作了多少」
+		 * 混进来 ⇒ 两臂的 `/日` 差可能只是「问得多」（N1：/日 +19.12、/决策 −3.22）。
+		 */
+		operatingProfitPerDecision?: number;
+		/** 交付量的**每决策**速率（质量口径）；absent = 没测到。 */
+		deliveredPerDecision?: number;
 		/** 累计值是否完整（false = 下界）；absent = 没测到。 */
 		operatingProfitComplete?: boolean;
 		/**
@@ -167,6 +176,15 @@ export interface GameMetric {
 	operatingProfit: number | null;
 	/** 运营利润的每游戏日速率；null = 没测到。 */
 	operatingProfitPerDay: number | null;
+	/**
+	 * 运营利润的**每决策**速率（质量口径，D137）；null = 没测到。
+	 *
+	 * 问「策略好不好」读这个（分母是模型自己的动作数）；`/日` 是**公司口径**
+	 * （这一局赚了多少），两者**不混用**。
+	 */
+	operatingProfitPerDecision: number | null;
+	/** 交付量的**每决策**速率；null = 没测到。 */
+	deliveredPerDecision: number | null;
 	/** 累计值是否完整（false = 下界）；null = 没测到（旧行没记）。 */
 	operatingProfitComplete: boolean | null;
 	/**
@@ -537,6 +555,8 @@ export function toGameMetric(
 		profitPerDay: numOrNull(o && o.profitPerDay),
 		operatingProfit: numOrNull(o && o.operatingProfit),
 		operatingProfitPerDay: numOrNull(o && o.operatingProfitPerDay),
+		operatingProfitPerDecision: numOrNull(o && o.operatingProfitPerDecision),
+		deliveredPerDecision: numOrNull(o && o.deliveredPerDecision),
 		operatingProfitComplete:
 			o && typeof o.operatingProfitComplete === "boolean" ? o.operatingProfitComplete : null,
 		vehicles: num(o && o.vehicles),

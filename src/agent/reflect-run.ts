@@ -17,7 +17,12 @@ import { runReflection } from "../evolution/reflection-run.js";
 import { buildStageSummary } from "./session-store.js";
 import { totalsFromTelemetry, formatGameDate } from "./runner-helpers.js";
 import { profitPerGameDay } from "../game/profit-meter.js";
-import { operatingProfitPerGameDay, type OperatingProfitReading } from "../game/operating-profit.js";
+import {
+	operatingProfitPerGameDay,
+	operatingProfitPerDecision,
+	deliveredPerDecision,
+	type OperatingProfitReading,
+} from "../game/operating-profit.js";
 import type { WorldState } from "../game/world-state.js";
 import type { SessionStore } from "./session-store.js";
 import { projectManifest, type RunManifest } from "./manifest.js";
@@ -156,6 +161,9 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 	);
 
 	const finalTelemetry = telemetry.snapshot();
+	// 每决策读数的分母（决策次数）与分子（整局交付量）。
+	const decisions = finalTelemetry.totals.decisions;
+	const deliveredRunTotal = c0?.deliveredRun?.total ?? null;
 	session.saveTelemetry(finalTelemetry);
 	session.update({ totals: totalsFromTelemetry(session.current().totals, finalTelemetry, snap.totalEvents) });
 	session.addCheckpoint(
@@ -211,6 +219,15 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 							operatingProfitPerGameDay(operatingProfit.operatingProfit, args.episode.simulatedDays) ?? undefined,
 						operatingProfitComplete: operatingProfit.complete,
 					}
+				: {}),
+			// **每决策**读数（质量口径，D137）：`/日` 的分母是"环境走了多少天"
+			// ⇒ 它把「动作了多少」混进来 ⇒ 两臂的 `/日` 差可以是「问得多」而不是
+			// 「做得好」⇒ ⇒ 问「策略好不好」要读**每决策**（`/日` 继续当公司口径）。
+			...(operatingProfitPerDecision(operatingProfit?.operatingProfit ?? null, decisions) !== null
+				? { operatingProfitPerDecision: operatingProfitPerDecision(operatingProfit?.operatingProfit ?? null, decisions)! }
+				: {}),
+			...(deliveredPerDecision(deliveredRunTotal, decisions) !== null
+				? { deliveredPerDecision: deliveredPerDecision(deliveredRunTotal, decisions)! }
 				: {}),
 			// N2-4b: the least confounded outcome - cargo actually moved. `income`
 			// is net of expenses, so every construction run is negative by
@@ -320,6 +337,15 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 							args.episode.simulatedDays,
 						),
 						operatingProfitComplete: operatingProfit?.complete ?? null,
+						// 每决策读数（质量口径）：反射要能看见「每问一次赚了多少」。
+						operatingProfitPerDecision: operatingProfitPerDecision(
+							operatingProfit?.operatingProfit ?? null,
+							finalTelemetry.totals.decisions,
+						),
+						deliveredPerDecision: deliveredPerDecision(
+							c0?.deliveredRun?.total ?? null,
+							finalTelemetry.totals.decisions,
+						),
 						// The game's own yearly profit (raw reading, keeps its meaning).
 						income: c0?.economy && Number.isFinite(Number(c0.economy.income)) ? Number(c0.economy.income) : null,
 						durationMs: Math.max(0, Date.now() - Number(session.current().startedAt || Date.now())),

@@ -33,6 +33,8 @@ function row(over: Partial<GameMetric> = {}): GameMetric {
 		profitPerDay: null,
 		operatingProfit: null,
 		operatingProfitPerDay: null,
+		operatingProfitPerDecision: null,
+		deliveredPerDecision: null,
 		operatingProfitComplete: null,
 		delivered: 10,
 		deliveredRun: 120,

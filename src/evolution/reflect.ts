@@ -84,6 +84,18 @@ export interface ReflectionFacts {
 		 * 该值是**下界**。null = 没测到。
 		 */
 		operatingProfitComplete?: boolean | null;
+		/**
+		 * 每**一次决策**的运营利润（质量口径，D137）。
+		 *
+		 * 为什么要有：`/日` 的分母是"环境走了多少天" ⇒ 它把「动作了多少」混进来 ⇒
+		 * 两臂的 `/日` 差可能只是「问得多」（N1：/日 +19.12、/决策 −3.22 ⇒ 符号翻转）。
+		 * null = 没测到（不是 0）。
+		 */
+		operatingProfitPerDecision?: number | null;
+		/**
+		 * 每**每一次决策**的交付量（质量口径，同上）。null = 没测到。
+		 */
+		deliveredPerDecision?: number | null;
 	};
 	/** Action outcomes / notable events, already reduced to factual statements. */
 	evidence: string[];

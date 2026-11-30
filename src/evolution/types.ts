@@ -97,6 +97,23 @@ export interface StrategyCard {
 	 */
 	operatingProfitPerDayPerRun?: number[];
 	/**
+	 * 每**一次决策**的运营利润（质量口径，D137）。
+	 *
+	 * 为什么要有第三个口径：`/日` 的分母是"环境走了多少天" ⇒ 它把「动作了多少」
+	 * 混进来 ⇒ 同一张卡在两局里的 `/日` 差可能只是「问得多」（N1：/日 +19.12、
+	 * /决策 −3.22 ⇒ 符号翻转）⇒ ⇒ 问「这条策略好不好」要读**每决策**。
+	 *
+	 * 缺这个读数的卡（改口径之前测的）⇒ 按每决策**不可判定**，不是 0。
+	 */
+	operatingProfitPerDecisionPerRun?: number[];
+	/**
+	 * The games `operatingProfitPerDecisionPerRun` belongs to (same order).
+	 *
+	 * **它自己的局列表**：三个口径可能覆盖不同的局（"没测到" ≠ 0）⇒ 不能按下标
+	 * 跨口径配对（MEMORY D126 的同型错误）。
+	 */
+	operatingProfitPerDecisionSessionIds?: string[];
+	/**
 	 * The games `operatingProfitPerDayPerRun` belongs to (same order).
 	 *
 	 * Why a second session list: the two measures are read from the same run but

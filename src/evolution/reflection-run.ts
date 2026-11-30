@@ -247,10 +247,21 @@ export async function runReflection(opts: RunReflectionOptions): Promise<Reflect
 		Number.isFinite(opts.facts.summary.operatingProfitPerDay)
 			? opts.facts.summary.operatingProfitPerDay
 			: null;
+	/**
+	 * 每决策读数（质量口径，D137）：分母是**模型自己的动作数** ⇒ 问「这条策略
+	 * 好不好」要读它（`/日` 的分母是"环境走了多少天" ⇒ 它把「动作了多少」混进来）。
+	 * 缺读数 ⇒ 不盖（不是 0）⇒ 闸按每决策**不可判定**。
+	 */
+	const operatingProfitPerDecision =
+		typeof opts.facts.summary.operatingProfitPerDecision === "number" &&
+		Number.isFinite(opts.facts.summary.operatingProfitPerDecision)
+			? opts.facts.summary.operatingProfitPerDecision
+			: null;
 	const samples = sink.strategies.map((s) => ({
 		...s,
 		...(profitPerDay === null ? {} : { profitPerDay }),
 		...(operatingProfitPerDay === null ? {} : { operatingProfitPerDay }),
+		...(operatingProfitPerDecision === null ? {} : { operatingProfitPerDecision }),
 	}));
 
 	let lessonsSaved = 0;

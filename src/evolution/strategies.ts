@@ -99,6 +99,14 @@ export interface StrategySample {
 	 * 由代码盖上（同上）；模型不能自带。缺读数 ⇒ 不可判定（不是 0）。
 	 */
 	operatingProfitPerDay?: number;
+	/**
+	 * 这一局的**每决策**运营利润（质量口径，D137）。
+	 *
+	 * 为什么并存：`/日` 的分母是"环境走了多少天" ⇒ 它把「动作了多少」混进来 ⇒
+	 * 两臂的 `/日` 差可能只是「问得多」（N1：/日 +19.12、/决策 −3.22 ⇒ 符号翻转）。
+	 * 由代码盖上；缺读数 ⇒ 不可判定（不是 0）。
+	 */
+	operatingProfitPerDecision?: number;
 	/** Game facts backing it; empty evidence means the sample is dropped. */
 	evidence: string[];
 	sessionId: string;
@@ -211,6 +219,20 @@ function operatingReadings(card: StrategyCard): { sessionId: string; value: numb
 }
 
 /**
+ * The **per-decision** operating-profit readings (the quality measure, D137).
+ *
+ * They carry **their own** session list, for the same reason as the per-day
+ * ones: a run may have one measure and not the other, and pairing by index
+ * would attribute a reading to the wrong game.
+ */
+function operatingDecisionReadings(card: StrategyCard): { sessionId: string; value: number }[] {
+	return verifiedReadings(card, (c) => ({
+		values: c.operatingProfitPerDecisionPerRun,
+		sessions: c.operatingProfitPerDecisionSessionIds ?? c.sourceSessionIds,
+	}));
+}
+
+/**
  * Merge new samples into existing cards, accumulating one value sample per game.
  *
  * Cards start `enabled: false`: SPEC §5.3 says the engine only *advises*, and
@@ -232,6 +254,9 @@ export function mergeStrategySamples(
 	 */
 	const readings = new Map<string, Map<string, number>>();
 	const operatingById = new Map<string, Map<string, number>>();
+	// 第三个口径：**每决策**的运营利润（质量口径，D137）。它有**自己的**局列表 ——
+	// 三个口径可能覆盖不同的局（"没测到" ≠ 0）⇒ 不能按下标跨口径配对。
+	const operatingDecisionById = new Map<string, Map<string, number>>();
 
 	const readingsOf = (id: string): Map<string, number> => {
 		let m = readings.get(id);
@@ -249,6 +274,14 @@ export function mergeStrategySamples(
 		}
 		return m;
 	};
+	const operatingDecisionOf = (id: string): Map<string, number> => {
+		let m = operatingDecisionById.get(id);
+		if (!m) {
+			m = new Map();
+			operatingDecisionById.set(id, m);
+		}
+		return m;
+	};
 
 	for (const card of Array.isArray(existing) ? existing : []) {
 		if (card && typeof card.id === "string" && card.id) {
@@ -257,6 +290,8 @@ export function mergeStrategySamples(
 			for (const r of cashFlowReadings(card)) m.set(r.sessionId, r.value);
 			const om = operatingOf(card.id);
 			for (const r of operatingReadings(card)) om.set(r.sessionId, r.value);
+			const odm = operatingDecisionOf(card.id);
+			for (const r of operatingDecisionReadings(card)) odm.set(r.sessionId, r.value);
 		}
 	}
 
@@ -286,6 +321,10 @@ export function mergeStrategySamples(
 		// 运营利润读数**缺失就不写**（不是 0）：“没测到”不能变成“测到 0”。
 		if (Number.isFinite(Number(s.operatingProfitPerDay))) {
 			operatingOf(id).set(s.sessionId, Number(s.operatingProfitPerDay));
+		}
+		// 每决策读数**缺失就不写**（不是 0）："没测到"不能变成"测到 0"。
+		if (Number.isFinite(Number(s.operatingProfitPerDecision))) {
+			operatingDecisionOf(id).set(s.sessionId, Number(s.operatingProfitPerDecision));
 		}
 		if (!prev) {
 			byId.set(id, {
@@ -334,16 +373,40 @@ export function mergeStrategySamples(
 			delete card.operatingProfitPerDayPerRun;
 			delete card.operatingProfitSessionIds;
 		}
+
+		const odm = operatingDecisionById.get(id);
+		if (odm && odm.size > 0) {
+			const odSessions = [...odm.keys()].sort();
+			card.operatingProfitPerDecisionPerRun = odSessions.map((s) => odm.get(s)!);
+			card.operatingProfitPerDecisionSessionIds = odSessions;
+		} else {
+			delete card.operatingProfitPerDecisionPerRun;
+			delete card.operatingProfitPerDecisionSessionIds;
+		}
 	}
 
 	return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/**
+ * Which measure the promotion gate decides on.
+ *
+ * - `per-day`: **运营利润 / 游戏日**。这是**已标定**的口径（阈值 16.67/日 来自
+ *   E3 连跑实验）。但它的分母是"环境走了多少天" ⇒ 它把「动作了多少」混进来 ⇒
+ *   同一张卡在两局里的差可能只是「问得多」（D137：/日 +19.12、/决策 −3.22 ⇒ 符号翻转）。
+ * - `per-decision`: **运营利润 / 决策**。这是**质量口径**（分母是模型自己的动作数）⇒
+ *   问「这条策略好不好」要读它。⚠ **它的阈值必须重新标定**：每决策的阈值与
+ *   「每局多少天、多少次决策」绑在一起 ⇒ 只能用**同样预算、同样视界**的局量出来
+ *   ⇒ ⇒ **不能用旧的日阈值顶替**（那会是"拿每日的数去比每决策的阈"）。
+ */
+export type PromotionMeasure = "per-day" | "per-decision";
+
 export interface PromotionResult {
 	promoted: boolean;
 	/**
-	 * The **gate's** measure: mean **operating profit per game day** across the
-	 * verified games (0 when there are no usable samples).
+	 * The **gate's** measure: the mean operating profit over the verified games,
+	 * in the unit of {@link PromotionResult.measure} (0 when there are no usable
+	 * samples).
 	 *
 	 * Why operating profit and not net cash flow (2026-11-14): the gate asks
 	 * "does this strategy pay". Net cash flow answers "did the company overspend",
@@ -353,6 +416,19 @@ export interface PromotionResult {
 	 * card; only this one gates.
 	 */
 	value: number;
+	/** Which unit `value` is in. The reason text always names it. */
+	measure: PromotionMeasure;
+	/**
+	 * Mean operating profit **per game day** over the verified games; `null` =
+	 * not measured (never folded into 0). Always reported, whichever measure
+	 * the gate decided on (D137: two denominators, two readings).
+	 */
+	valuePerDay: number | null;
+	/**
+	 * Mean operating profit **per decision** over the verified games; `null` =
+	 * not measured.
+	 */
+	valuePerDecision: number | null;
 	/** How many games verified it (counted on the gate's measure). */
 	runs: number;
 	/**
@@ -367,6 +443,12 @@ export interface PromotionResult {
 export interface PromotionOptions {
 	minValue?: number;
 	minRuns?: number;
+	/**
+	 * Which measure the gate decides on (default `per-day` — the calibrated one).
+	 *
+	 * ⚠ 切到 `per-decision` 前必须**重新标定阈值**（见 {@link PromotionMeasure}）。
+	 */
+	measure?: PromotionMeasure;
 }
 
 /**
@@ -394,9 +476,23 @@ export function evaluatePromotion(
 	// 「已验证局数」= **独立局数**，不是读数个数（真机发现 2026-11-10）。
 	//
 	// 闸的度量 = **运营利润**（策略质量）；净现金流只报出（公司健康）。
-	const operating = operatingReadings(card);
+	//
+	// **两个分母都要算**（D137）：`/日` 是公司口径（这一局赚了多少），`/决策` 是
+	// 质量口径（每次动作赚了多少）⇒ 混用会把「动作了多少」当成「做得多好」。
+	const measure: PromotionMeasure = opts.measure === "per-decision" ? "per-decision" : "per-day";
+	const mean = (readings: { value: number }[]): number | null =>
+		readings.length ? readings.reduce((a, r) => a + r.value, 0) / readings.length : null;
+	const perDayReadings = operatingReadings(card);
+	const perDecisionReadings = operatingDecisionReadings(card);
+	const operating = measure === "per-decision" ? perDecisionReadings : perDayReadings;
 	const runs = operating.length;
-	const value = runs ? operating.reduce((a, r) => a + r.value, 0) / runs : 0;
+	const value = runs ? (mean(operating) as number) : 0;
+	const unit = measure === "per-decision" ? "decision" : "game day";
+
+	// **两个口径都要报出来**（D137）：`/日` 是公司口径，`/决策` 是质量口径 ⇒
+	// 混用会把「动作了多少」当成「做得多好」。
+	const valuePerDay = mean(perDayReadings);
+	const valuePerDecision = mean(perDecisionReadings);
 
 	// 净现金流：**同一批已验证局**上的均值；没测到 ⇒ null（不是 0）。
 	const cashFlow = cashFlowReadings(card);
@@ -408,6 +504,9 @@ export function evaluatePromotion(
 		return {
 			promoted: false,
 			value,
+			measure,
+			valuePerDay,
+			valuePerDecision,
 			runs,
 			netCashFlowPerDay,
 			reason:
@@ -420,6 +519,9 @@ export function evaluatePromotion(
 		return {
 			promoted: false,
 			value,
+			measure,
+			valuePerDay,
+			valuePerDecision,
 			runs,
 			netCashFlowPerDay,
 			reason: `verified in ${runs} game(s) with an operating profit reading, needs >= ${minRuns}`,
@@ -429,17 +531,23 @@ export function evaluatePromotion(
 		return {
 			promoted: false,
 			value,
+			measure,
+			valuePerDay,
+			valuePerDecision,
 			runs,
 			netCashFlowPerDay,
-			reason: `operating profit ${value.toFixed(1)}/game day does not exceed ${minValue.toFixed(1)}/day`,
+			reason: `operating profit ${value.toFixed(1)}/${unit} does not exceed ${minValue.toFixed(1)}/${unit}`,
 		};
 	}
 	return {
 		promoted: true,
 		value,
+		measure,
+		valuePerDay,
+		valuePerDecision,
 		runs,
 		netCashFlowPerDay,
-		reason: `+${value.toFixed(1)} operating profit/game day across ${runs} games`,
+		reason: `+${value.toFixed(1)} operating profit/${unit} across ${runs} games`,
 	};
 }
 

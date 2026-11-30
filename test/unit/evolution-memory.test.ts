@@ -96,6 +96,8 @@ const FACTS = {
 		profitPerDay: 40,
 		// The gate's measure (2026-11-14): operating profit per game day.
 		operatingProfitPerDay: 40,
+		operatingProfitPerDecision: null,
+		deliveredPerDecision: null,
 		simulatedDays: 365,
 		income: 365 * 40,
 	},
