@@ -33,6 +33,8 @@
 
         /* ------------------------------ state ------------------------------ */
         saving: false,
+        /** True while the typed key is being stored on its own. */
+        savingKey: false,
         provCbx: null,
         modelCbx: null,
         /** True while asking the provider for its current model list. */
@@ -107,6 +109,9 @@
               options: () => this.modelOptions(),
               value: () => this.model,
               onChange: (id) => { this.model = id; },
+              // The list is fetched with the key: without it the picker is
+              // disabled (and says why), instead of showing a stale snapshot.
+              disabled: () => this.modelSelectDisabled(),
             });
           }
         },
@@ -238,6 +243,61 @@
         },
 
         /* ---------------------------- save / clear ---------------------------- */
+        /**
+         * Store the typed key **on its own**.
+         *
+         * 为什么单独一个动作：key 是 provider 级事实，模型是选择级事实 ——
+         * 让用户先落 key、再挑模型，两件事各管各的。旧流程把两者绑死：保存要先有
+         * 合法模型，刷新要先有 key ⇒ 用户被夹在中间（真事故，见 MEMORY D139）。
+         *
+         * 存完立刻去取模型列表：那份列表正是用这把 key 换来的。
+         */
+        async saveKey() {
+          const id = this.custom ? "" : this.providerId;
+          if (!id) {
+            this.setMsg("Pick a provider first.", "err");
+            return;
+          }
+          const key = String(this.catalogKey || "").trim();
+          if (!key) {
+            this.setMsg("Paste the API key first.", "err");
+            return;
+          }
+          this.savingKey = true;
+          this.setMsg("");
+          try {
+            const r = await fetch(`/api/llm/credentials/${encodeURIComponent(id)}`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ apiKey: key }),
+            });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) {
+              const problems = Array.isArray(out && out.problems) ? out.problems : [];
+              const text = problems.length
+                ? problems.map((p) => `${p.message}${p.hint ? " — " + p.hint : ""}`).join("; ")
+                : String((out && out.error) || r.status);
+              this.setMsg("Could not save the key: " + text, "err");
+              U.toast("Could not save the key", "err");
+              return;
+            }
+            // The secret must not stay in the page once it is stored.
+            this.catalogKey = "";
+            // The provider's auth state changed ⇒ reload the catalog (the header's
+            // "ready now" count is derived from it).
+            await this.loadCatalog();
+            this.setMsg("Key saved. Now pick the model below.", "ok");
+            U.toast("API key saved", "ok");
+            // The model list is fetched with the key ⇒ ask for it right away.
+            await this.refreshModels();
+          } catch (e) {
+            this.setMsg("Could not save the key: " + e, "err");
+            U.toast("Could not save the key: " + e, "err");
+          } finally {
+            this.savingKey = false;
+          }
+        },
+
         async save() {
           this.setMsg("");
           this.saving = true;

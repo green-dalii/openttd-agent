@@ -57,9 +57,34 @@
           <label for="prov-cbx">Provider</label>
           <div id="prov-cbx" x-ref="provBox"></div>
         </div>
+
+        <!-- The key comes FIRST (user report, 2026-11-29): the key is a fact about
+             the provider, and the model list is what the key buys. The old order
+             (model above, key below) read as "a model is needed before a key can
+             be configured" — the opposite of the truth, and it deadlocked. -->
+        <div>
+          <h3>Credentials
+            <span class="badge" :class="authPanel().badgeCls" x-show="authPanel().badge"
+                  x-text="authPanel().badge"></span></h3>
+          <p class="hint" x-text="authPanel().hint"></p>
+          <div class="field">
+            <label for="auth-key">API key</label>
+            <!-- Never echoed back: this field is write-only for the server. -->
+            <input id="auth-key" type="password" autocomplete="off" spellcheck="false"
+                   x-model="catalogKey" :placeholder="authPanel().placeholder" />
+            <div class="actions">
+              <span class="save-why" x-show="!canSaveKey()" x-text="keySaveHint()"></span>
+              <button type="button" id="save-key" class="btn" :disabled="!canSaveKey()"
+                      @click="saveKey()" x-text="savingKey ? 'Saving…' : 'Save key'"></button>
+            </div>
+          </div>
+        </div>
+
         <div class="field">
           <label for="model-cbx">Model</label>
           <div id="model-cbx" x-ref="modelBox"></div>
+          <!-- Why the picker is inert (it needs the key above). Never silent. -->
+          <p class="hint" x-show="modelGateHint()" x-text="modelGateHint()"></p>
           <!-- The bundled list is a snapshot: say so, and let the provider answer. -->
           <p class="hint" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
             <span x-text="modelsFreshness()"></span>
@@ -83,19 +108,6 @@
                 <span class="dim problem-hint" x-text="p.hint"></span>
               </div>
             </template>
-          </div>
-        </div>
-
-        <div>
-          <h3>Credentials
-            <span class="badge" :class="authPanel().badgeCls" x-show="authPanel().badge"
-                  x-text="authPanel().badge"></span></h3>
-          <p class="hint" x-text="authPanel().hint"></p>
-          <div class="field">
-            <label for="auth-key">API key</label>
-            <!-- Never echoed back: this field is write-only for the server. -->
-            <input id="auth-key" type="password" autocomplete="off" spellcheck="false"
-                   x-model="catalogKey" :placeholder="authPanel().placeholder" />
           </div>
         </div>
       </div>

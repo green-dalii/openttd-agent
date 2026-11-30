@@ -527,7 +527,12 @@ function cbxOptionHtml(o) {
 /**
  * Turns `root` into a combobox. Returns { refresh, close, value }.
  * opts: { options, value, onChange, placeholder, search, groups, empty,
- *         render, allowEmpty, className }
+ *         render, allowEmpty, className, disabled }
+ *
+ * `disabled` is a predicate: when it says yes the picker is visibly inert and
+ * cannot be opened. It exists because a picker whose data depends on something
+ * the user has not provided yet (a key) must not look like it is waiting for
+ * a click that will never work.
  */
 function combobox(root, opts) {
   const o = opts || {};
@@ -596,10 +601,20 @@ function combobox(root, opts) {
     return { text: id || o.emptyLabel || "Select…", ready: false };
   }
 
+  /** Is this picker inert right now? */
+  function isDisabled() {
+    return typeof o.disabled === "function" ? !!o.disabled() : false;
+  }
+
   function paintTrigger() {
     const cur = currentLabel();
     labelEl.innerHTML = `${esc(cur.text)}${cur.ready ? ' <span class="badge ok">ready</span>' : ""}`;
     labelEl.classList.toggle("placeholder", !o.value());
+    const off = isDisabled();
+    btn.disabled = off;
+    root.classList.toggle("disabled", off);
+    // A disabled picker must not keep an open popup around.
+    if (off && !pop.hidden) close();
   }
 
   function paintList() {
@@ -667,6 +682,7 @@ function combobox(root, opts) {
   }
 
   function open() {
+    if (isDisabled()) return;
     if (!pop.hidden) return;
     pop.hidden = false;
     btn.setAttribute("aria-expanded", "true");

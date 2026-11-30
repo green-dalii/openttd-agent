@@ -37,6 +37,14 @@ it is left out there rather than counted as zero; a missing reading stays "not m
   tool result at the head of the window, and always keeps the current decision visible. It changes what the model
   sees, so it is recorded in the run manifest. The default is off (0) until the effect is measured.
 
+### Fixed
+- **Providers page: the key comes first, the model below.** The model list is what the API key buys, but the
+  page showed the model picker above the key field, so it read as "a model is needed before a key can be
+  configured" - the opposite of the truth, and it deadlocked the user (MEMORY D139). The order is now
+  provider, then API key, then model; without a key the model picker is disabled **and says why** (a control
+  that looks clickable but does nothing is indistinguishable from a bug); "Save key" stores the credential on
+  its own, fetches the model list right away, and clears the field so no secret stays in the page.
+
 ### Changed
 - **The experiment runner can run a measurement, and it now says which delivery figure it used.** `--measure-only` makes a
 round that asks "how big would the effect have to be?" explicit instead of shrinking the declared effect to slip past the

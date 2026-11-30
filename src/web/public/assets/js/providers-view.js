@@ -138,6 +138,50 @@
         };
       },
 
+      /**
+       * Does this provider still need a key?
+       *
+       * 「key 是 provider 级事实，模型列表是用 key 换来的」⇒ 缺 key 时模型选择器
+       * 不可用（而不是给一个空下拉让用户猜）。
+       */
+      needsKey() {
+        if (this.custom) return false;
+        if (!this.providerId) return false;
+        // authPanel() already separates the branches: "needs a key" (bad) vs
+        // "key stored" / "ready — no action needed" (ok) vs "cloud / OAuth" (warn,
+        // the key is optional there).
+        return this.authPanel().badgeCls === "bad";
+      },
+
+      /** The model picker is gated on the credential. */
+      modelSelectDisabled() {
+        return this.needsKey();
+      },
+
+      /** Why the model picker is disabled — never silent (MEMORY B8). */
+      modelGateHint() {
+        if (!this.modelSelectDisabled()) return "";
+        return (
+          "This provider's model list is fetched with the API key — save the key above first, " +
+          "then the models appear here."
+        );
+      },
+
+      /** "Save key" is meaningful only with a provider and a typed key. */
+      canSaveKey() {
+        if (this.custom) return false;
+        if (!this.providerId) return false;
+        return String(this.catalogKey || "").trim().length > 0;
+      },
+
+      /** Why "Save key" is disabled — never silent. */
+      keySaveHint() {
+        if (this.canSaveKey()) return "";
+        if (this.custom) return "A custom endpoint carries its own key in the form below.";
+        if (!this.providerId) return "Pick a provider first.";
+        return "Paste the API key to enable saving it.";
+      },
+
       /** The solved model object, for the context-window line. */
       currentModel() {
         return this.models.find((x) => x.id === this.model);

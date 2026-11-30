@@ -403,6 +403,10 @@ label.check input { accent-color: var(--accent); }
   border-radius: var(--r-sm); padding: 10px 12px; font-size: 13px; cursor: pointer; text-align: left; }
 .cbx-btn:hover { border-color: #4a5b66; }
 .cbx.open .cbx-btn { border-color: var(--info); }
+/* A disabled picker must LOOK disabled (MEMORY B8: a control that looks
+   enabled but does nothing is indistinguishable from a bug). */
+.cbx.disabled .cbx-btn, .cbx-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cbx.disabled .cbx-btn:hover { border-color: var(--line-strong); }
 .cbx-label { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cbx-label.placeholder { color: var(--muted); }
 .cbx-caret { color: var(--muted); font-size: 10px; }
