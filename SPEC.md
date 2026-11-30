@@ -636,9 +636,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 依据：`src/agent/llm-settings.ts`；教训 `MEMORY.md` D46。
 
 ### 10.94 Live 页面运行期的**滚动失控**与**版面失控**：机制与修法（2026-09-22）
-**⚠️ 部分推翻**：本节曾把「Live 页面纵向伸缩」归因为 uPlot + `aspect-ratio` + `.snap-img { max-height }`。
-- **`max-height` 那条是错的**：它破坏了快照的正方形（叠加层 `preserveAspectRatio="none"` 会拉伸、底图按宽度缩放 → 标记与地图错位），**已回退**； 滚动锚定、列表上限、`sameEventList` 等**仍是有效修复**（见 `docs/DASHBOARD-UI.md` §8 契约）；
-- 但**用户报的「纵向爆炸」另有真因** → §10.95。
+**⚠️ 部分推翻**：本节曾把「Live 页面纵向伸缩」归因为 uPlot + `aspect-ratio` + `.snap-img { max-height }`；**`max-height` 那条是错的**（破坏快照的正方形 ⇒ 标记与地图错位，**已回退**）。滚动锚定、列表上限、`sameEventList` 等**仍是有效修复**（见 `docs/DASHBOARD-UI.md` §8 契约）；但用户报的「纵向爆炸」**另有真因** → §10.95。
 
 ### 10.95 图表渲染路径：三个真因与"图表健康"断言（2026-09-22）
 **⚠️ 纠正后的真因**：
@@ -1115,6 +1113,9 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
 - 修复路径用 pi-ai 自己的机制：`createProvider({fetchModels})` + `Models.refresh()` +
   `ModelsStore` 持久化。实测**有凭据时 `fetchModels` 被调用（`allowNetwork=true`）**；
   **无凭据时 `refresh()` 静默返回**（所以这一层必须自己把"跳过"说出口）。
+- **覆盖层的写策略是「只有拿到更好的才写」**：pi-ai 把 `fetchModels` 的返回值当作**新的完整列表**持久化
+  ⇒ 刷新失败时若返回空数组，**已知的模型会被抹掉**（真机：`minimax-cn` 刷新恒 401 ⇒ 每刷新一次就抹一次
+  ⇒ 保存过的选择变成 `unknown_model`）⇒ 刷新失败必须返回**上一次已知的列表**；「刷新失败」与「没有模型」是两种结果。
 - 新模型只知道 id：`api`/`baseUrl`/上下文/上限**借自同族模型**，价格记 0 且
   `priceKnown=false` ⇒ 效率轴照旧 "not measured"，不会变成免费。
 - **凭据与模型是两层事实**（2026-11-29 真机）：`minimax-cn` 的内置快照只有 `MiniMax-M2.7`/`MiniMax-M2.7-highspeed`/`MiniMax-M3` ⇒ `MiniMax-M3.1-Flash` 只能靠**联网刷新**看见；而未认证的刷新会被 provider 层跳过 ⇒ ⇒ **刷新前没有 key、存 key 前没有合法模型**（互锁）。⇒ 现在：**key 可单独存**（`POST /api/llm/credentials/:id`）、保存时**先落 key 再验模型**、页面「刷新」**先存输入框里的 key**。⇒ 凭据闸被越过时的指纹是 `endpoint_401`（请求真的发出去了），不再是 `no_credential`。**页面顺序 = 依赖顺序**（用户报告）：模型列表是**用 key 换来的** ⇒ 顺序为 **provider → API key（存）→ 模型（选）**；provider 缺 key 时**模型选择器禁用并说明原因**（不给一个看起来能点、点了没反应的下拉）；「Save key」只存凭据、不要求模型，存完立刻取模型列表，且**输入框随即清空**（页面不留明文）。

@@ -153,11 +153,29 @@ export function createLiveCatalog(opts: LiveCatalogOptions = {}): LiveCatalog {
 					streamSimple: base.streamSimple.bind(base),
 				} as unknown as Parameters<typeof createProvider>[0]["api"],
 				fetchModels: async (ctx: unknown) => {
-					const c = ctx as { force?: boolean; credential?: { key?: string; access?: string } };
+					const c = ctx as {
+						force?: boolean;
+						credential?: { key?: string; access?: string };
+						stored?: { models?: Model<string>[] };
+					};
 					const fresh = c;
+					// **The list to KEEP**, not the list we just learned.
+					//
+					// pi-ai's contract: whatever this returns is what gets **persisted**
+					// and becomes the provider's dynamic models. So returning `[]` means
+					// "this provider has no models" — and it **wipes** the overlay a
+					// previous refresh had learned. That is how a *failed* refresh
+					// (401 / 404 / a flaky network) silently deleted
+					// `MiniMax-M3.1-Flash` from the store, and the next run then
+					// refused to start with "unknown model".
+					//
+					// "没问到" ≠ "没有" (D60): keep what we knew.
+					const keep = (c.stored?.models ?? []).filter((m) => m?.provider === providerId);
 					if (!fresh.force) {
 						const at = lastOk.get(providerId);
-						if (at !== undefined && now() - at < ttlMs) return [];
+						// Still fresh ⇒ nothing new to learn ⇒ keep the list as it is
+						// (returning [] here would wipe it — same trap as below).
+						if (at !== undefined && now() - at < ttlMs) return keep;
 					}
 					const credential = c.credential;
 					const result = await fetchLiveModels({
@@ -170,7 +188,7 @@ export function createLiveCatalog(opts: LiveCatalogOptions = {}): LiveCatalog {
 						lastProblems.set(providerId, result.problems);
 						// Keep the previous list: the endpoint told us nothing, which is not
 						// evidence that the models disappeared.
-						return [];
+						return keep;
 					}
 					lastProblems.delete(providerId);
 					lastOk.set(providerId, Date.now());

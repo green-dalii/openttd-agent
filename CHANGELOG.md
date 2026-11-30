@@ -225,6 +225,13 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A failed model refresh deleted the models it had found before.** `minimax-cn`'s model-list endpoint
+  answers `401` even with a valid key, so every "refresh model list" failed - and the empty result was written
+  back as the new complete list, which erased `MiniMax-M3.1-Flash` from the cache. After that, every run
+  refused with `provider "minimax-cn" does not know model "MiniMax-M3.1-Flash"`. A failed refresh now keeps
+  the last known list (both in memory and on disk); "the refresh failed" and "this provider has no models"
+  are no longer the same answer.
+
 - **The Providers page could not be used for a model that only a live refresh can reveal.** Typing a key, picking
   `minimax-cn` and pressing "refresh model list" failed with `no credential configured`, while saving the key failed
   with `unknown model` - because the bundled snapshot has no `MiniMax-M3.1-Flash` and an unauthenticated refresh is
