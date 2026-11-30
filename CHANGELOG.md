@@ -208,6 +208,18 @@ which was untrue. The wording now comes from one place on the server (`DELIVERED
 
 ### Changed
 
+- **The model no longer reads the world twice, and the transcript stops keeping it.** Every decision put the
+  world in front of the model twice - once as the decision context's projection (9.3k characters measured) and
+  once as the `observe()` result in the transcript (8.9k) - and the transcript kept every one of those dumps for
+  the whole game, so each request re-sent the world as it had been a dozen decisions ago: 87-108k tokens per
+  request, 650-830k per game. The transcript now keeps what the agent **did** (its own words, its tool calls,
+  what it did since the previous decision) and lets the current prompt carry what the world **is**; an earlier
+  observation becomes one line, and an earlier decision prompt loses the world-carrying fields. The current
+  decision is untouched, and every tool call keeps its result, so the message shape stays valid. The decision
+  facts are also written as compact JSON now - the indented form was 59% larger for the same information.
+  Measured on a 12-decision transcript, including the system prompt and the tool schemas that every request pays
+  for: the peak request goes from 56,925 to 7,914 tokens and the game from 388,740 to 87,972.
+
 - **The experiment runner can run a measurement, and it now says which delivery figure it used.** `--measure-only` makes a
 round that asks "how big would the effect have to be?" explicit instead of shrinking the declared effect to slip past the
 power gate (the gate still reports how many runs that effect would need, and the output says in as many words that no effect
