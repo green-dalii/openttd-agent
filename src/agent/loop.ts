@@ -24,6 +24,7 @@ import type { ScoreFact } from "./score.js";
 import { formatRouteStats } from "./route-stats.js";
 import { formatScoreFact } from "./score.js";
 import { worldFacts } from "./world-facts.js";
+import { buildDecisionPrompt } from "./decision-prompt.js";
 import {
 	buildDecisionContext,
 	type ActionRecord,
@@ -221,14 +222,7 @@ export async function runDecision(
 	// The framework specifies the *interface* (it must know when to wake the model
 	// again) but never the *content* - filling in goal/plan/wait_until is entirely
 	// the model's job (docs/AGENT-LOOP-AND-CONTROL.md §2.4).
-	const prompt =
-		`Decision point (trigger: ${req.trigger}).\n` +
-		`Facts, nothing else is implied by their order:\n` +
-		`${JSON.stringify(context, null, 1)}\n\n` +
-		`After using any tools you need, state your decision as JSON with these keys:\n` +
-		`{"goal": string, "plan": string[], "immediate_action": string, ` +
-		`"wait_until": {"game_days": number} | {"condition": string} | null, "rationale": string}\n` +
-		`wait_until tells the framework when to ask you again; use null to accept the default beat.`;
+	const prompt = buildDecisionPrompt(context, req.trigger);
 
 	await agent.prompt(prompt);
 	// The plan is parsed from the transcript the agent actually produced, which
