@@ -65,6 +65,8 @@ interface CliArgs {
 	toolBudget?: number;
 	/** Token budget for the conversation (0 = off). */
 	contextBudgetTokens?: number;
+	/** The action budget: how many times the framework may ask the model. */
+	decisionBudget?: number;
 	/** P4: stop the run after this many tokens (env LLM_TOKEN_LIMIT). */
 	llmTokenLimit?: number;
 	/** P4: stop the run after this much spend (env LLM_COST_LIMIT). */
@@ -86,6 +88,7 @@ export function parseArgs(argv: string[]): CliArgs {
 	let thinking: string | undefined;
 	let toolBudget: number | undefined;
 	let contextBudgetTokens: number | undefined;
+	let decisionBudget: number | undefined;
 	let llmTokenLimit: number | undefined;
 	let llmCostLimit: string | undefined;
 	let timeoutMs = 15_000;
@@ -181,6 +184,8 @@ export function parseArgs(argv: string[]): CliArgs {
 				break;
 			case "--tool-budget":
 				toolBudget = parseIntNum(argv[++i], "--tool-budget");
+				break;
+			case "--context-budget-tokens":
 				contextBudgetTokens = parseIntNum(argv[++i], "--context-budget-tokens");
 				break;
 			case "--llm-token-limit":
@@ -241,6 +246,7 @@ export function parseArgs(argv: string[]): CliArgs {
 		// Run test/unit/cli-v02.test.ts after touching any flag, not tsc.
 		mode, year, seed, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, addVehicles, shrinkTo, retireJob, secondRoute, freeze, probeGsBuy, probeGsRoute,
 		llmBaseUrl, llmApiKey, llmModel, llmApi, llmProvider, thinking, toolBudget, contextBudgetTokens,
+		decisionBudget,
 		llmTokenLimit, llmCostLimit,
 		offlineDemo, skipPreflight,
 		injectMemory,
@@ -294,6 +300,12 @@ Usage:
                      NOT bound the cost - one observe payload is thousands of
                      tokens). The budget changes what the model sees, so it is
                      recorded in the manifest.
+  --decision-budget N  agent: how many times the framework may ask the model in
+                     one run (default 12). The ACTION budget: with it fixed, two
+                     runs act the same amount, so a per-run reading compares
+                     quality instead of mixing in "how much did it do". Recorded
+                     in the manifest (runs with different budgets are not
+                     comparable).
   --llm-token-limit N  agent: stop the run once total tokens reach N (default none)
   --llm-cost-limit C   agent: stop the run once spend reaches C (default none;
                        requires a model with a price table)
@@ -338,6 +350,9 @@ async function main(): Promise<number> {
 	if (args.toolBudget !== undefined) overrides.LLM_TOOL_BUDGET = String(args.toolBudget);
 	if (args.contextBudgetTokens !== undefined) {
 		overrides.LLM_CONTEXT_BUDGET_TOKENS = String(args.contextBudgetTokens);
+	}
+	if (args.decisionBudget !== undefined) {
+		overrides.LLM_DECISION_BUDGET = String(args.decisionBudget);
 	}
 	// P4: spend caps (resolveRunLimits validates in the runner).
 	if (args.llmTokenLimit !== undefined) overrides.LLM_TOKEN_LIMIT = String(args.llmTokenLimit);
