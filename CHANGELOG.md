@@ -257,6 +257,33 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A rate-limited provider no longer ends the run, eats the action budget, or hides.** A real run on
+  2026-12-01 showed what a provider that says no does to a run: eleven model calls failed, the run
+  never recovered, and the page only said that the agent had been silent for forty-two minutes. The
+  provider's own words now travel with the step, count as a fault, and show up in the page's runtime
+  issues - so a rate limit, a rejected key and a dead network stop looking the same. A failed call is
+  not an action, so it no longer consumes the action budget (the budget counts answers; the failed
+  calls are counted separately). A failed call re-arms the trigger and is retried with a backoff
+  (15s to 300s, a knob: `LLM_FAILURE_BACKOFF_MS`), so the agent resumes by itself once the provider
+  answers again; a provider that never recovers ends the run and says why. And when the action budget
+  is spent, the page names it instead of telling the user to wait for an action that will never come.
+- **The transcript window no longer breaks the tool calls it keeps.** The window cut the transcript in
+  the middle of a tool call, so a request carried a tool result whose call had been cut away, and the
+  provider refused the whole request (`tool result's tool id ... not found`). One decision with 29
+  tool calls was enough to trigger it, and the run degenerated into one decision and no deliveries.
+  The window now cuts at a decision boundary, so every request starts where the provider requires it
+  to start and every tool call keeps its result. The token budget follows the same rule, and its
+  meaning is now explicit: it trims the history, it cannot trim the decision in progress - the size of
+  a decision is bounded by the tool budget.
+- **The Chinese interface no longer flashes English.** Alpine writes the English source text into
+  every label it re-renders, and the translation used to arrive one task later - a task boundary the
+  browser may paint in between. The translation now happens inside the mutation observer, before the
+  browser can paint. The dashboard smoke check watches for it in a real browser: it re-renders a label
+  and reads the DOM right after each mutation, and it fails if the English is ever observable.
+- **The reachability probe waits long enough for a thinking model.** MiniMax-M3.1-Flash thinks before
+  its first token (2.8-4s measured, more when the provider is busy), and the old 15-second window
+  called a working key unreachable - refusing to start the run at all, with a hint about the key.
+
 - **A failed run kept the game running, and the next run blamed the ports.** The agent starts the game before
   it builds the model client, so a failure in between (an unknown model, for instance) left the OpenTTD process
   alive and holding the admin and game ports. The next run then failed with `ports: already in use: 3977, 3979`,
