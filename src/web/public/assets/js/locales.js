@@ -152,6 +152,12 @@ window.I18nMessages = {
     "Phase": "阶段",
     "Brain": "大脑",
     "Actions": "动作",
+    /* 页面上的小字（2026-12-01：中文界面里这些还是英文） */
+    "not measured yet": "还没测到",
+    "no run is active": "当前没有运行中的局",
+    "no error": "没有错误",
+    "what is it doing right now": "它现在在干什么",
+    "is the company winning?": "公司在赢吗",
     /* D148：agent 沉默的**两个真实原因**（预算用完 / provider 限流）。
        旧文案只会说"再等等"，而这两件事都不是等一等能解决的。 */
     "The action budget is spent ({0} actions) — the framework will not ask the model again, so waiting longer cannot produce another action. Next: Stop this run, or start a new one with a bigger budget.":
