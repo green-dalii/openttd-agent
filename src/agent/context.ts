@@ -58,8 +58,13 @@ export function pruningTransformContext(
 		// world snapshot used to be appended as a `game_observation` message that
 		// never reached the model, while the audit trail recorded the same
 		// snapshot. The prompt carries the facts, and it is in the tail.
+		//
+		// **切点必须落在一次决策的开头**（D149）：否则窗口可能从一个 toolResult
+		// 开始（它的 tool_use 已被切掉）⇒ provider 直接拒绝整个请求（400
+		// "tool result's tool id … not found"）⇒ 那一轮**没有产出计划**。
+		const windowed = windowAtDecisionBoundary(deduped, keepRecent);
 		const recent =
-			deduped.length > keepRecent ? deduped.slice(deduped.length - keepRecent) : deduped;
+			windowed.length === deduped.length ? deduped : windowed;
 		// The token budget is applied **after** the message window: the window says
 		// "how much history", the budget says "how many tokens" — the window alone
 		// does not bound the cost (a single message can carry 5k tokens).
@@ -138,6 +143,92 @@ export function pruneStaleWorldDumps(messages: AgentMessage[]): AgentMessage[] {
 		return message;
 	});
 	return changed ? out : messages;
+}
+
+/**
+ * The last N messages, cut at a **decision boundary**.
+ *
+ * 为什么（2026-12-01 真机，D149）：窗口原来只是 `slice(length - N)` ⇒ 切点可能
+ * 落在一次工具调用的中间 ⇒ 请求里留下一个**没有 tool_use 的 toolResult**
+ * ⇒ provider 拒绝（400 "tool result's tool id … not found"）⇒ **整轮决策作废**
+ * （真机：29 次工具调用的一轮直接死掉，那一局退化成 1 次决策、0 交付）。
+ *
+ * ⇒ 切点只能落在一条 **user 消息**（一次决策的开头）上：那样 tool_use 与
+ * tool_result 要么都在，要么都不在。
+ *
+ * ⇒ 一条 user 都没有时（还没开始决策）就**不切**（保持原样）：宁可多发几条，
+ * 也不发出一个 provider 会拒绝的形状。
+ */
+export function windowAtDecisionBoundary(messages: AgentMessage[], keepRecent: number): AgentMessage[] {
+	if (keepRecent <= 0 || messages.length <= keepRecent) return messages;
+	const start = messages.length - keepRecent;
+	// The cut must land on a **user** message (a decision boundary): Anthropic
+	// 的形状要求第一条消息是 user，而 tool_use / tool_result 必须成对（D149）。
+	// ⇒ 切点 = **不晚于**窗口起点的最后一条 user 消息（窗口因此可能比 keepRecent
+	// 长一点：那一次决策的提示与它的轨迹必须一起留下）。
+	let boundary = -1;
+	for (let i = Math.min(start, messages.length - 1); i >= 0; i--) {
+		if (roleOf(messages[i]!) === "user") {
+			boundary = i;
+			break;
+		}
+	}
+	if (boundary >= 0) return messages.slice(boundary);
+	// No user message at all (a transcript without a decision prompt): cut at a
+	// point the provider will accept (never on an orphan tool result).
+	return messages.slice(safeHeadIndex(messages, start));
+}
+
+/**
+ * The first index at/after `start` whose message can head a request.
+ *
+ * A request is acceptable when every tool_use has its tool_result and every
+ * tool_result has its tool_use:
+ *   - a tool result at the head lost its tool call ⇒ skip it;
+ *   - an assistant message whose tool calls have no results in the window ⇒
+ *     skip it too (its results would be orphans).
+ *
+ * 只有在**整段 transcript 里没有 user 消息**时才会用到（正常运行时总有决策
+ * 提示）⇒ 那时宁可少剪，也不能发出 provider 会拒绝的形状。
+ */
+function safeHeadIndex(messages: AgentMessage[], start: number): number {
+	let i = start;
+	while (i < messages.length) {
+		const m = messages[i]!;
+		const role = roleOf(m);
+		if (role === "toolResult") {
+			i += 1;
+			continue;
+		}
+		if (role === "assistant") {
+			const uses = toolCallIdsOf(m);
+			if (uses.length > 0) {
+				const have = new Set<string>();
+				for (let j = i + 1; j < messages.length; j++) {
+					if (roleOf(messages[j]!) !== "toolResult") continue;
+					const id = (messages[j] as { toolCallId?: string }).toolCallId;
+					if (id) have.add(id);
+				}
+				if (uses.some((id) => !have.has(id))) {
+					i += 1;
+					continue;
+				}
+			}
+		}
+		break;
+	}
+	return i;
+}
+
+/** The tool-call ids an assistant message carries. */
+function toolCallIdsOf(message: AgentMessage): string[] {
+	const content = (message as { content?: unknown }).content;
+	if (!Array.isArray(content)) return [];
+	const ids: string[] = [];
+	for (const part of content as { type?: string; id?: string }[]) {
+		if (part?.type === "toolCall" && part.id) ids.push(part.id);
+	}
+	return ids;
 }
 
 /** Above this size an observe result is a world dump, not a receipt. */
@@ -227,11 +318,17 @@ function roleOf(message: AgentMessage): string {
 /**
  * Keep the newest messages that fit the token budget.
  *
- * 两条硬规则（都是"模型还能不能干活"的问题，不是好看问题）：
+ * 三条硬规则（都是"模型还能不能干活"的问题，不是好看问题）：
  * 1. **窗口不能以孤立的 toolResult 开头**（它的 assistant/toolCall 已被丢掉 ⇒
  *    provider 会拒绝这个形状）。
  * 2. **当前这一次决策必须看得见**：哪怕它自己就超预算，也要把最后一个 user
  *    消息之后的内容全部留着 —— agent 看不见自己这一轮在做什么，等于瞎了。
+ * 3. **切点落在一条 user 消息上**（D149）：Anthropic 的形状要求第一条消息是
+ *    user；而且 tool_use 与 tool_result 必须成对（400 "tool result's tool id …
+ *    not found"）。
+ *
+ * ⇒ 规则 2 与规则 3 合起来：**预算削的是"历史"，削不动"当前这一次决策"** ⇒
+ * 当前决策的大小由**工具预算**（每次决策几次工具调用）决定，不由上下文预算决定。
  *
  * @param messages the tail to trim (already windowed)
  * @param maxTokens budget in tokens; 0 or less = no budget
@@ -246,8 +343,6 @@ export function trimToTokenBudget(messages: AgentMessage[], maxTokens: number): 
 		used += tokens;
 		cut = i;
 	}
-	// Rule 1: no orphan tool result at the head of the window.
-	while (cut < messages.length && roleOf(messages[cut]!) === "toolResult") cut++;
 	// Rule 2: the current decision must survive.
 	let lastUser = -1;
 	for (let i = messages.length - 1; i >= 0; i--) {
@@ -257,5 +352,16 @@ export function trimToTokenBudget(messages: AgentMessage[], maxTokens: number): 
 		}
 	}
 	if (lastUser >= 0 && cut > lastUser) cut = lastUser;
+	// Rule 1 + 3: the head must be a user message (a decision boundary). A cut
+	// that lands on a toolResult would leave it without its tool call.
+	while (cut < messages.length && roleOf(messages[cut]!) !== "user") {
+		// Only move forward while we are still inside the current decision;
+		// the current decision's prompt is the last user message.
+		if (lastUser >= 0 && cut >= lastUser) {
+			cut = lastUser;
+			break;
+		}
+		cut += 1;
+	}
 	return messages.slice(cut);
 }

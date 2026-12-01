@@ -56,7 +56,15 @@ export interface PreflightOptions {
 	probeLlm?: () => Promise<{ ok: boolean; detail: string }>;
 }
 
-const DEFAULT_PROBE_TIMEOUT_MS = 15_000;
+/**
+ * How long the reachability probe may take (ms).
+ *
+ * 30s 而不是 15s（2026-12-01 真机）：MiniMax-M3.1-Flash 是**思考型**模型 ⇒
+ * 第一个 token 要等它想完（实测 2.8–4s，负载高时更久）⇒ 15s 的窗口在 provider
+ * 忙的时候会把**能用的 key 判成"不可达"** ⇒ 这一局根本开不了（用户看到的
+ * 提示是"检查 key"，而 key 是好的）。
+ */
+const DEFAULT_PROBE_TIMEOUT_MS = 30_000;
 
 /** GameScript sources the runner copies into the data dir. */
 const GS_FILES = ["main.nut", "info.nut"];
