@@ -257,6 +257,22 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A spent tool budget now ends the turn.** A real run made 56 tool calls in one decision: 24 ran,
+  32 were refused - and every refusal costs a request, because the model has to be told. The model kept
+  asking (it had a plan to keep the queue full), so half the decision's tokens went into refusals. A
+  refusal now ends the turn: the model gets the same reason as before and then gets to answer. The same
+  run on the same seed wastes four calls instead of thirty-two.
+- **The Live page shows the run's own score.** The Result panel had money, fleet and tokens but not the
+  number the run is measured by. Delivered and delivered per game day are now on the page, computed by
+  the server from the same source as the metric row, so the page and the ledger cannot disagree.
+- **A run now names the two ways it can end by design.** The action budget running out and the provider
+  refusing too many calls were reported as something else - usually the wall-clock cap, which reads like
+  the run was too slow rather than finished or broken. Both are classes of their own now, with the facts
+  that produce them recorded on the session.
+- **The dashboard speaks Chinese in more places.** The outcome badge showed a raw class id, and the Live
+  page's small print ("not measured yet", "no run is active", "no error") stayed English inside a Chinese
+  interface.
+
 - **A rate-limited provider no longer ends the run, eats the action budget, or hides.** A real run on
   2026-12-01 showed what a provider that says no does to a run: eleven model calls failed, the run
   never recovered, and the page only said that the agent had been silent for forty-two minutes. The
