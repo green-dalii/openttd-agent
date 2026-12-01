@@ -208,18 +208,38 @@ which was untrue. The wording now comes from one place on the server (`DELIVERED
 
 ### Changed
 
+- **The dashboard can now show what one decision was worth, next to what one line or one vehicle was worth.**
+  The per-game-day reading mixes "how much did the agent do" with "how well did it do it" - the same pair of
+  runs scored +19.12 per game day but -3.22 per decision. The History page's capability chart now switches
+  between the three denominators, and the Compare page's normalised table does the same (one denominator at a
+  time: they answer different questions). The numbers come from the server, so the page never recomputes a
+  reading.
+- **A chart now says what it is showing.** Switching the capability chart's denominator changed the numbers but
+  left the legend saying "Delivered / line" - the chart's reuse test ignores the series name on purpose (on
+  the Live page that name changes every frame), and the key that was meant to take its place never reached
+  the chart's options. The key is wired through now, so switching what a chart is about rebuilds it and the
+  legend and axis format follow.
+- **`--decision-budget N` (and `LLM_DECISION_BUDGET`): how many times the framework may ask the model in one
+  run** (default 12). How often the model was asked used to depend on how long the game happened to run, so
+  two arms of the same experiment could ask once and seventeen times - and the per-day reading then mixed the
+  two. The budget is a knob like the tool budget, it is recorded in the manifest (runs with different budgets
+  are not comparable), and it travels to both arms of an experiment.
+- **`--context-budget-tokens` now works as a flag.** It had no case of its own in the argument parser, so
+  typing it answered "unknown option" and `--tool-budget` quietly ate the argument after it. The experiment
+  runner passes that flag to both arms, so an A/B over it would have failed at the first run instead of
+  measuring anything.
 - **The model no longer reads the world twice, and the transcript stops keeping it.** Every decision put the
   world in front of the model twice - once as the decision context's projection (9.3k characters measured) and
-  once as the `observe()` result in the transcript (8.9k) - and the transcript kept every one of those dumps for
-  the whole game, so each request re-sent the world as it had been a dozen decisions ago: 87-108k tokens per
-  request, 650-830k per game. The transcript now keeps what the agent **did** (its own words, its tool calls,
-  what it did since the previous decision) and lets the current prompt carry what the world **is**; an earlier
-  observation becomes one line, and an earlier decision prompt loses the world-carrying fields. The current
-  decision is untouched, and every tool call keeps its result, so the message shape stays valid. The decision
-  facts are also written as compact JSON now - the indented form was 59% larger for the same information.
-  Measured on a 12-decision transcript, including the system prompt and the tool schemas that every request pays
-  for: the peak request goes from 56,925 to 7,914 tokens and the game from 388,740 to 87,972.
-
+  once as the `observe()` result in the transcript (8.9k) - and the transcript kept every one of those dumps
+  for the whole game, so each request re-sent the world as it had been a dozen decisions ago: 87-108k tokens
+  per request, 650-830k per game. The transcript now keeps what the agent **did** (its own words, its tool
+  calls, what it did since the previous decision) and lets the current prompt carry what the world **is**; an
+  earlier observation becomes one line, and an earlier decision prompt loses the world-carrying fields. The
+  current decision is untouched, and every tool call keeps its result, so the message shape stays valid. The
+  decision facts are also written as compact JSON now - the indented form was 59% larger for the same
+  information. Measured on a 12-decision transcript, including the system prompt and the tool schemas that
+  every request pays for: the peak request goes from 56,925 to 7,914 tokens and the game from 388,740 to
+  87,972.
 - **The experiment runner can run a measurement, and it now says which delivery figure it used.** `--measure-only` makes a
 round that asks "how big would the effect have to be?" explicit instead of shrinking the declared effect to slip past the
 power gate (the gate still reports how many runs that effect would need, and the output says in as many words that no effect
