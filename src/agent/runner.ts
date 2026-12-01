@@ -595,6 +595,20 @@ async function runEpisode(
 	let runMemory: LoadedMemory = { lessons: [], strategies: [], lines: [] };
 	// 最近一次由 **agent 自己** 发起的暂停/恢复（页面据此区分"agent 停的"与"人按的"）。
 	let agentPause: { paused: boolean; at: number } | null = null;
+	/**
+	 * The run's own score, for the Live page (S1).
+	 *
+	 * 同一个来源（`company.deliveredRun.total` 与本局已历游戏日）⇒ 页面上的数
+	 * 与度量行里的数**不可能对不上**；没测到就是 null（页面显示「—」）。
+	 */
+	const liveScoreFacts = (): { delivered: number | null; deliveredPerGameDay: number | null } => {
+		const company = _world.snapshot().companies.get(0) ?? [..._world.snapshot().companies.values()][0];
+		const delivered = company?.deliveredRun?.total ?? null;
+		const days = gameDaysSinceStart(deps);
+		const perDay =
+			delivered !== null && days !== null && days > 0 ? Math.round((delivered / days) * 10000) / 10000 : null;
+		return { delivered, deliveredPerGameDay: perDay };
+	};
 	const wired = {
 		version: APP_VERSION,
 		getSnapshot: () => ({
@@ -623,6 +637,9 @@ async function runEpisode(
 				townsAvailable: true,
 				industryAvailable: true,
 				companyCargoAvailable: true,
+				// 这一局的**成绩**：交付累计与每游戏日速率（服务端算，与度量行同源）。
+				// null = 没测到（不是 0）。
+				score: liveScoreFacts(),
 			}) as Record<string, unknown>),
 			telemetry: telemetry.snapshot(),
 			sessionId: session.id,

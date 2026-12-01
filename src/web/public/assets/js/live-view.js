@@ -382,6 +382,14 @@
        * this strip, which confused an outcome with an expense.
        */
       resultKpis() {
+        // The run's own score (server-computed; null = not measured).
+        const scoreFact = (key) => {
+          const sc = this.score;
+          if (!sc || typeof sc !== "object") return "—";
+          const v = Number(sc[key]);
+          if (!Number.isFinite(v)) return "—";
+          return key === "delivered" ? U.fmtInt(v) : String(Math.round(v * 100) / 100);
+        };
         const c = this.primaryCompany();
         const e = c.economy || {};
         const s = c.stats || {};
@@ -412,6 +420,14 @@
             hint: `${U.fmtInt(s.stations ?? 0)} stations`,
             // 「车队在哪条线上」就是这里最该能展开的事实——数据已经有了（routes）。
             drawerId: "fleet",
+          },
+          // **这一局被计分的那个数**（S1）：交付累计与每游戏日速率。
+          // 为什么在这里（2026-12-01）：Result 面板此前只有钱与车队 ⇒ 用户看着
+          // 仪表盘却看不到成绩。没测到就是「—」（不是 0）。
+          {
+            k: "Delivered",
+            v: scoreFact("delivered"),
+            hint: scoreFact("deliveredPerGameDay") === "—" ? "not measured yet" : `${scoreFact("deliveredPerGameDay")} / game day`,
           },
         ];
       },

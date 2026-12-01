@@ -164,12 +164,16 @@ export async function createHarnessRuntime(opts: HarnessRuntimeOptions): Promise
 	});
 
 	// 2. Budget + unknown-tool refusal, same text as the bare path.
+	//
+	// `terminate`（2026-12-01 真机）：预算用完后**结束这一轮** —— 只拒绝而不
+	// 结束会让模型一直调工具（真机：32 次连续被拒），而每次被拒都要再发一次
+	// 请求 ⇒ token 被拒绝本身吃掉。两条路径必须一致（否则是两个脚手架）。
 	harness.hooks.on("before_tool", async (event) => {
 		if (!opts.tools.some((t) => t.name === event.toolName)) {
 			return { block: { reason: `unknown tool: ${event.toolName}` } };
 		}
 		const refusal = budget.admit();
-		return refusal === undefined ? undefined : { block: { reason: refusal } };
+		return refusal === undefined ? undefined : { block: { reason: refusal, terminate: true } };
 	});
 
 	// 3. Context hygiene (pruning + lessons/score injection).

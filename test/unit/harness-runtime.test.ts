@@ -131,6 +131,29 @@ describe("createHarnessRuntime", () => {
 		}
 	});
 
+	it("ends the turn when the budget is spent (a refusal must not cost a request)", async () => {
+		// 真机 2026-12-01：预算用完后只"拒绝"不"结束"⇒ 模型连续调了 32 次工具，
+		// 每次都被拒 ⇒ 每次被拒都要再发一次请求 ⇒ token 被拒绝本身吃掉。
+		// ⇒ 拒绝之后这一轮必须收尾（terminate）。
+		const faux = createFauxCore({});
+		const calls: { name: string }[] = [];
+		faux.setResponses([
+			fauxAssistantMessage([fauxToolCall("observe", {})]),
+			fauxAssistantMessage([fauxToolCall("observe", {})]),
+			fauxAssistantMessage([fauxToolCall("observe", {})]),
+			fauxAssistantMessage([fauxText("done")]),
+		]);
+		const rt = await makeRuntime({ faux, calls, budget: 1 });
+		try {
+			await laneDecisionAgent(rt.lane, rt.context).prompt("go");
+			// One call ran; the second was refused and the turn ended there.
+			expect(calls).toHaveLength(1);
+			expect(rt.getBudgetBlocks()).toBe(1);
+		} finally {
+			await rt.close();
+		}
+	});
+
 	it("blocks past the budget with the exact same refusal text and counts it", async () => {
 		const faux = createFauxCore({});
 		const calls: { name: string }[] = [];

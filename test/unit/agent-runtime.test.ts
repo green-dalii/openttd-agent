@@ -95,6 +95,31 @@ describe("createAgent", () => {
 		});
 	});
 
+	it("ends the turn when the tool budget is spent (a refusal must not cost a request)", async () => {
+		// 真机 2026-12-01：预算用完后只"拒绝"不"结束"⇒ 模型连续调了 32 次工具，
+		// 每次被拒都要再发一次请求 ⇒ token 被拒绝本身吃掉。
+		const { deps } = fakeDeps();
+		const faux = createFauxCore({});
+		faux.setResponses([
+			fauxAssistantMessage([fauxToolCall("observe", {})]),
+			fauxAssistantMessage([fauxToolCall("observe", {})]),
+			fauxAssistantMessage([fauxToolCall("observe", {})]),
+			fauxAssistantMessage("done"),
+		]);
+		const { agent } = createAgent({
+			deps,
+			streamFn: faux.streamSimple,
+			model: faux.getModel(),
+			maxToolCallsPerDecision: 1,
+		});
+		await agent.prompt("decide");
+		// One call ran; the second was refused and the turn ended there (the
+		// model's third message was never sent).
+		const toolResults = agent.state.messages.filter((m) => m.role === "toolResult");
+		expect(toolResults.length).toBe(2);
+		expect(JSON.stringify(agent.state.messages)).toContain("tool budget for this decision is exhausted");
+	});
+
 	it("blocks unknown tools via beforeToolCall", async () => {
 		const { deps } = fakeDeps();
 		const { agent } = fauxAgent(deps, [

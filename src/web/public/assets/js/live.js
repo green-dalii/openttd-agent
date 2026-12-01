@@ -38,6 +38,8 @@
         diagData: null,
         diagBusy: null,
         diagError: null,
+        /** The run's own score (delivered + per game day); null = not measured. */
+        score: null,
         /** The causal timeline's page (rows + total + load state). */
         timeline: { rows: [], total: 0, offset: 0, loading: false, error: "" },
         /** The decision count the current timeline page was loaded for. */
@@ -227,6 +229,9 @@
               // 暂停归因（后端记录的事实）："谁让它停的"必须以它为准，
               // 不能只看 run.state（agent 自己停时它可能还是 running）。
               this.control = s.control || null;
+              // The run's own score (server-computed, same source as the metric row):
+              // null = not measured (never zero).
+              this.score = s.score || null;
               // 执行器异常的**完整**文本（2026-09-25）：公司名是执行器唯一已验证的通道、
               // 上限 31 字符，所以它分块上报、由 harness 拼回后放在快照里。
               // `null` = 这个 run 没有执行器错误（不是“空消息”）。

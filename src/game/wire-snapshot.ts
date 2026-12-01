@@ -53,6 +53,17 @@ export interface WireSnapshotExtras {
 	industryAvailable?: boolean;
 	/** 本公司口径运量（`GSCargoMonitor`）是否可得。 */
 	companyCargoAvailable?: boolean;
+	/**
+	 * The run's **own score** (S1): the delivered counter and its rate per game
+	 * day — the numbers the run is measured by.
+	 *
+	 * 为什么上页面（2026-12-01）：Live 页的 “Result” 面板此前只显示钱与车队，
+	 * **不显示这一局被计分的那个数** ⇒ 用户看着仪表盘却看不到成绩。服务端算，
+	 * 页面只显示（同一个来源 ⇒ 与度量行不可能对不上）。
+	 *
+	 * null = **没测到**（不是 0）。
+	 */
+	score?: { delivered: number | null; deliveredPerGameDay: number | null } | null;
 }
 
 export function toWireSnapshot(world: WorldState, extras: WireSnapshotExtras = {}): unknown {
@@ -90,5 +101,7 @@ export function toWireSnapshot(world: WorldState, extras: WireSnapshotExtras = {
 		// 本公司口径：null 表示**未收到**（不是零运量）。
 		companyCargo: snap.companyCargo ?? null,
 		companyCargoAvailable: extras.companyCargoAvailable === true,
+		// 这一局的**成绩**（服务端算，页面只显示）。
+		score: extras.score ?? null,
 	};
 }

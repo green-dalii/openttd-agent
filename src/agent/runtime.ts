@@ -154,8 +154,14 @@ export function createAgent(opts: RuntimeOptions): AgentRuntime {
 			// Per-decision budget. Blocking (not throwing) is the point: the reason
 			// is handed to the model as a tool error, so it can still decide with
 			// the observations it already has. Blocked calls do not consume budget.
+			//
+			// `terminate`（2026-12-01 真机）：预算用完之后**结束这一轮**。
+			// 为什么必须：只“拒绝”而不结束 ⇒ 模型继续调工具 ⇒ 每次都被拒 ⇒
+			// 真机上一次决策里 **32 次连续被拒**（56 次调用里只有 24 次真的执行）
+			// ⇒ 每次被拒都要再发一次请求 ⇒ **token 被拒绝本身吃掉**（该次决策
+			// 545k token 的一半）⇒ ⇒ 拒绝之后这一轮就该收尾（让模型给出答案）。
 			const refusal = budget.admit();
-			return refusal === undefined ? undefined : { block: true, reason: refusal };
+			return refusal === undefined ? undefined : { block: true, reason: refusal, terminate: true };
 		},
 		afterToolCall: async (ctx) => {
 			const details = ctx.result?.details as ActionResult | undefined;
