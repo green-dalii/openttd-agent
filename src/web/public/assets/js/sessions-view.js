@@ -611,11 +611,18 @@
         const id = session && session.id;
         if (!id) return null;
         const row = (Array.isArray(this.metrics) ? this.metrics : []).find((m) => m && m.id === id);
-        const label = row && typeof row.outcomeClass === "string" ? row.outcomeClass : "";
-        if (!label) return null;
-        const bad = label === "refused" || label === "world_frozen";
-        const ok = label === "delivered";
-        const dim = label === "unknown";
+        const cls = row && typeof row.outcomeClass === "string" ? row.outcomeClass : "";
+        if (!cls) return null;
+        // The label is the server's vocabulary, localized **by id** (B5): the
+        // Chinese interface must not show a raw class id.
+        const label = U.term(`outcome.${cls}`, cls);
+        // The tone says what the class means for the run:
+        //   - broken (the provider cut the run short) ⇒ bad;
+        //   - a legitimate end by design (the action budget) ⇒ dim;
+        //   - the run produced something ⇒ ok; unknown ⇒ dim.
+        const bad = cls === "refused" || cls === "world_frozen" || cls === "provider_failed";
+        const ok = cls === "delivered";
+        const dim = cls === "unknown" || cls === "action_budget_spent";
         return { label, tone: bad ? "bad" : ok ? "ok" : dim ? "dim" : "warn" };
       },
 

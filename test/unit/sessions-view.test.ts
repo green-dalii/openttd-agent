@@ -111,6 +111,9 @@ function load(
 		setPref: (k: string, v: unknown) => prefWrites.push([k, v]),
 		$: () => null,
 		renderNav: () => "",
+		// The server's vocabulary, localized by id (B5): the badge shows the
+		// translated class name, not the raw id.
+		term: (id: string, fallback: string) => (id === "outcome.delivered" ? "交付了" : fallback),
 	};
 	const sandbox: Record<string, unknown> = {
 		document: { getElementById: () => null, addEventListener: () => {}, querySelectorAll: () => [] },
@@ -740,6 +743,9 @@ describe("History 的 manifest（B6）：一局能回答三个问题", () => {
 			setPref: () => {},
 			$: () => null,
 			renderNav: () => "",
+			// The server's vocabulary, localized by id (B5): the badge shows the
+			// translated class name, not the raw id.
+			term: (id: string, fallback: string) => (id === "outcome.delivered" ? "交付了" : fallback),
 		};
 		sandbox.window = sandbox;
 		sandbox.globalThis = sandbox;
@@ -961,7 +967,9 @@ describe("History: the selected run opens with a conclusion head", () => {
 		const { model } = load([{ id: "a", status: "completed", mode: "agent" }], { meta });
 		model.metrics = [{ id: "a", excluded: null, deliveredRun: 900, simulatedDays: 300, outcomeClass: "delivered" }];
 		const head = model.conclusionHead()!;
-		expect(head.badge).toEqual({ label: "delivered", tone: "ok" });
+		// The badge shows the **localized** class name (the server's vocabulary,
+		// translated by id - B5), not the raw id.
+		expect(head.badge).toEqual({ label: "交付了", tone: "ok" });
 		const tiles = Object.fromEntries(head.tiles.map((t) => [t.k, t.v]));
 		expect(tiles["Delivered"]).toBe("900");
 		expect(tiles["Game days"]).toBe("300");
