@@ -54,6 +54,12 @@ export interface CompareRun {
 	operatingProfitPerLine: number | null;
 	deliveredPerVehicle: number | null;
 	operatingProfitPerVehicle: number | null;
+	/** 每一次决策的交付量（质量口径，D137）。 */
+	deliveredPerDecision: number | null;
+	/** 每一次决策的运营利润（质量口径）。 */
+	operatingProfitPerDecision: number | null;
+	/** 这一局被问了多少次（分母本身）。 */
+	decisions: number | null;
 	totalTokens: number;
 	/** Whether the cost was measurable (false = no price table). */
 	costKnown: boolean | null;
@@ -334,6 +340,9 @@ export function buildCompareView(
 			operatingProfitPerLine: normalized.operatingProfitPerLine,
 			deliveredPerVehicle: normalized.deliveredPerVehicle,
 			operatingProfitPerVehicle: normalized.operatingProfitPerVehicle,
+			deliveredPerDecision: normalized.deliveredPerDecision,
+			operatingProfitPerDecision: normalized.operatingProfitPerDecision,
+			decisions: normalized.decisions,
 			totalTokens: Number(m.totalTokens ?? 0),
 			costKnown: typeof m.costKnown === "boolean" ? m.costKnown : null,
 			costTotal: typeof m.costTotal === "number" ? m.costTotal : null,

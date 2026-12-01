@@ -113,6 +113,10 @@
               labels,
               // A count and a money rate are different units ⇒ different format.
               format: this.capabilityMetric === "operating" ? U.fmtMoney : U.fmtInt,
+              // **这张图画的是什么**：指标 + 分母。切换它们时 key 变 ⇒ 图重建 ⇒
+              // 图例与坐标轴格式跟着换（否则：per-decision 的数字配着
+              // "Delivered / line" 的图例 —— 数字对、标签撒谎）。
+              key: `${this.capabilityMetric}:${this.capabilityDenom}`,
               area: false,
               height: 200,
             });

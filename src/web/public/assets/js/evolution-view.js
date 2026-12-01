@@ -161,22 +161,35 @@ window.EvolutionView = (function () {
        */
       capabilitySeries(metric, denom) {
         const list = Array.isArray(this.data && this.data.normalizedSeries) ? this.data.normalizedSeries : [];
+        // Three denominators, three different questions (D137):
+        //   line    - what one line the agent built carried and earned
+        //   vehicle - what one vehicle carried and earned
+        //   decision- what ONE ASK of the model was worth (the quality measure:
+        //            the per-day reading mixes "how much did it do" in)
         const key =
           metric === "operating"
             ? denom === "vehicle"
               ? "operatingProfitPerVehicle"
-              : "operatingProfitPerLine"
+              : denom === "decision"
+                ? "operatingProfitPerDecision"
+                : "operatingProfitPerLine"
             : denom === "vehicle"
               ? "deliveredPerVehicle"
-              : "deliveredPerLine";
+              : denom === "decision"
+                ? "deliveredPerDecision"
+                : "deliveredPerLine";
         const name =
           metric === "operating"
             ? denom === "vehicle"
               ? "Operating profit / vehicle"
-              : "Operating profit / line"
+              : denom === "decision"
+                ? "Operating profit / decision"
+                : "Operating profit / line"
             : denom === "vehicle"
               ? "Delivered / vehicle"
-              : "Delivered / line";
+              : denom === "decision"
+                ? "Delivered / decision"
+                : "Delivered / line";
         return [
           {
             name,

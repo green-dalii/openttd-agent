@@ -33,6 +33,21 @@ export interface NormalizedRun {
 	deliveredPerVehicle: number | null;
 	/** 每辆车的运营利润。 */
 	operatingProfitPerVehicle: number | null;
+	/**
+	 * 每**一次决策**的交付量（质量口径，D137）。
+	 *
+	 * 为什么第三个分母：`/日` 的分母是"环境走了多少天"、`/线` 与 `/车` 的分母是
+	 * "建了多少" ⇒ 三者都是**建造/节奏**的量 ⇒ 而"模型被问了几次"同样是**动作
+	 * 量**（N1：同一对 seed 在 /日 上 +19.12、在 /决策 上 −3.22 ⇒ 符号翻转）
+	 * ⇒ ⇒ 问「模型的能力」要读**每决策**。
+	 *
+	 * null = 没测到（缺分子或分母不是正数）—— 绝不是 0。
+	 */
+	deliveredPerDecision: number | null;
+	/** 每一次决策的运营利润（质量口径）。 */
+	operatingProfitPerDecision: number | null;
+	/** 这一局被问了多少次（分母本身）。 */
+	decisions: number | null;
 }
 
 /** 除法，但守住两条纪律：缺读数 ⇒ null；分母为 0 ⇒ null。 */
@@ -54,11 +69,18 @@ export function normalizeRun(m: GameMetric): NormalizedRun {
 	const operating =
 		typeof m.operatingProfit === "number" && Number.isFinite(m.operatingProfit) ? m.operatingProfit : null;
 	const vehicles = typeof m.vehicles === "number" && Number.isFinite(m.vehicles) ? m.vehicles : null;
+	// 决策次数（第三个分母）：模型被问了几次。
+	const decisions = typeof m.decisions === "number" && Number.isFinite(m.decisions) ? m.decisions : null;
 	return {
 		lines,
 		deliveredPerLine: ratio(delivered, lines),
 		operatingProfitPerLine: ratio(operating, lines),
 		deliveredPerVehicle: ratio(delivered, vehicles),
 		operatingProfitPerVehicle: ratio(operating, vehicles),
+		// 每决策：与度量行里的读数**同一份公式**（`operating-profit.ts`）⇒ 两个地方
+		// 不会各算各的（D132 的同一类问题）。
+		deliveredPerDecision: ratio(delivered, decisions),
+		operatingProfitPerDecision: ratio(operating, decisions),
+		decisions,
 	};
 }

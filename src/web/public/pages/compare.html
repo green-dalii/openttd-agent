@@ -238,7 +238,20 @@
            不同 ⇒ 共用一把尺子就是撒谎。一条线都没建的局在这四条轴上**不可比**
            ⇒ 显示 "—"，不是 0。 -->
       <div class="dim cmp-sub" style="margin: 10px 0 4px">
-        Normalised readings — per line and per vehicle (different units from the four axes above, so they get their own table)
+        Normalised readings — what one line, one vehicle or one decision delivered and earned
+        (different units from the four axes above, so they get their own table)
+      </div>
+      <!-- 分母选择：**一次只画一个分母**（三个分母是三个不同的问题，D137）：
+           line = 一条线做了什么 · vehicle = 一辆车做了什么 ·
+           decision = **问模型一次**值多少（质量口径：/日 的读数把「动作了多少」混进来）。
+           页面只选分母，数字仍来自服务端。 -->
+      <div class="group-by">
+        <span class="dim">per</span>
+        <template x-for="d in normalizedDenominators()" :key="'nd-' + d">
+          <button type="button" class="btn sm" :class="{ primary: normalizedDenom === d }"
+                  @click="normalizedDenom = d"
+                  x-text="d"></button>
+        </template>
       </div>
       <!-- 均值 vs 逐局：均值说"平均每条线运多少"，读者要核对的是**均值背后的每一局**
            ⇒ 两种模式共用这块地方（表格宽度是稀缺资源）。 -->
@@ -255,8 +268,8 @@
           <thead>
             <tr>
               <th>Model</th><th>Runs</th><th>Lines/run</th>
-              <th>Delivered/line</th><th>Operating/line</th>
-              <th>Delivered/vehicle</th><th>Operating/vehicle</th>
+              <th x-text="'Delivered/' + denomLabel()"></th>
+              <th x-text="'Operating/' + denomLabel()"></th>
             </tr>
           </thead>
           <tbody>
@@ -266,24 +279,14 @@
                 <td x-text="row.runs"></td>
                 <td x-text="row.lines.text"></td>
                 <td>
-                  <span x-text="row.deliveredPerLine.text"></span>
-                  <div class="dim cmp-sub" x-show="row.deliveredPerLine.known"
-                       x-text="row.deliveredPerLine.medianText"></div>
+                  <span x-text="row[denomField('delivered')].text"></span>
+                  <div class="dim cmp-sub" x-show="row[denomField('delivered')].known"
+                       x-text="row[denomField('delivered')].medianText"></div>
                 </td>
                 <td>
-                  <span x-text="row.operatingProfitPerLine.text"></span>
-                  <div class="dim cmp-sub" x-show="row.operatingProfitPerLine.known"
-                       x-text="row.operatingProfitPerLine.medianText"></div>
-                </td>
-                <td>
-                  <span x-text="row.deliveredPerVehicle.text"></span>
-                  <div class="dim cmp-sub" x-show="row.deliveredPerVehicle.known"
-                       x-text="row.deliveredPerVehicle.medianText"></div>
-                </td>
-                <td>
-                  <span x-text="row.operatingProfitPerVehicle.text"></span>
-                  <div class="dim cmp-sub" x-show="row.operatingProfitPerVehicle.known"
-                       x-text="row.operatingProfitPerVehicle.medianText"></div>
+                  <span x-text="row[denomField('operatingProfit')].text"></span>
+                  <div class="dim cmp-sub" x-show="row[denomField('operatingProfit')].known"
+                       x-text="row[denomField('operatingProfit')].medianText"></div>
                 </td>
               </tr>
             </template>
@@ -296,8 +299,8 @@
           <thead>
             <tr>
               <th>Run</th><th>Model</th><th>Seed</th><th>Lines</th>
-              <th>Delivered/line</th><th>Operating/line</th>
-              <th>Delivered/vehicle</th><th>Operating/vehicle</th>
+              <th x-text="'Delivered/' + denomLabel()"></th>
+              <th x-text="'Operating/' + denomLabel()"></th>
             </tr>
           </thead>
           <tbody>
@@ -307,10 +310,8 @@
                 <td x-text="row.model"></td>
                 <td x-text="row.seed"></td>
                 <td x-text="row.lines.text"></td>
-                <td x-text="row.deliveredPerLine.text"></td>
-                <td x-text="row.operatingProfitPerLine.text"></td>
-                <td x-text="row.deliveredPerVehicle.text"></td>
-                <td x-text="row.operatingProfitPerVehicle.text"></td>
+                <td x-text="row[denomField('delivered')].text"></td>
+                <td x-text="row[denomField('operatingProfit')].text"></td>
               </tr>
             </template>
           </tbody>

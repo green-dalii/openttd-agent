@@ -161,6 +161,22 @@ describe("uPlot adapter", () => {
 			expect(series[1]!.stroke).toBe("#abcdef");
 		});
 
+		it("carries the caller's `key` into the options (形状签名靠它识别「这张图画的是什么」)", () => {
+			const { api } = load();
+			const { opts } = api.toLineData({
+				series: [{ name: "Delivered / decision", data: [1] }],
+				labels: ["a"],
+				key: "delivered:decision",
+			});
+			expect((opts as { key?: string }).key).toBe("delivered:decision");
+		});
+
+		it("没有 key 时是空串（不是 undefined ⇒ 签名稳定）", () => {
+			const { api } = load();
+			const { opts } = api.toLineData({ series: [{ name: "s", data: [1] }], labels: ["a"] });
+			expect((opts as { key?: string }).key).toBe("");
+		});
+
 		it("passes the height through so the layout keeps its size", () => {
 			const { api } = load();
 			const { opts } = api.toLineData({ series: [{ name: "s", data: [1] }], labels: ["a"], height: 260 });
@@ -340,6 +356,11 @@ describe("uPlot adapter", () => {
 		it("**形状变了**（高度 / key / 系列数）必须重建，不能只改数据", () => {
 			// 反风险：把复用做得太粗，会把“换指标”变成“图不动了”——
 			// 用户切到 cost 视图却还看着 token 的图，比抖动更坏。
+			//
+			// ⚠ 这里曾经**钉错了行为**：key 从来没进过 opts ⇒ 换 key 不重建 ⇒
+			// 图被复用（只 setData）⇒ **图例还写着旧单位**（真机 2026-11-30：
+			// per-decision 的数字配着 "Delivered / line" 的图例 —— 数字对、标签撒谎）。
+			// 现在 key 进 opts ⇒ 换 key 真的重建 ⇒ 四次调用 = 四个实例。
 			const { api, calls } = load();
 			const el = { nodeName: "DIV" };
 			const base = { series: [{ name: "s", data: [1, 2] }], labels: ["a", "b"] };
@@ -353,7 +374,15 @@ describe("uPlot adapter", () => {
 				// 系列数变（必须给 data，否则会走"零数据"的空状态而不是重建）
 				series: [{ name: "s", data: [1] }, { name: "t", data: [2] }],
 			});
-			expect(calls.filter((c) => c.el !== null)).toHaveLength(3);
+			expect(calls.filter((c) => c.el !== null)).toHaveLength(4);
+		});
+
+		it("**只改数据**（形状不变）不重建 —— 复用保住读者刚拖出来的缩放", () => {
+			const { api, calls } = load();
+			const el = { nodeName: "DIV" };
+			api.line(el, { series: [{ name: "s", data: [1, 2] }], labels: ["a", "b"], key: "k" });
+			api.line(el, { series: [{ name: "s", data: [3, 4] }], labels: ["a", "b"], key: "k" });
+			expect(calls.filter((c) => c.el !== null)).toHaveLength(1);
 		});
 
 		it("destroy() is safe on an element that was never used", () => {

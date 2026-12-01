@@ -37,6 +37,13 @@
          * 页面**不判断**口径：两条路都读服务端给的读数（均值表与逐局表）。
          */
         normalizedMode: "means",
+        /**
+         * Which denominator the normalised table uses: "line", "vehicle" or
+         * "decision" (the quality measure - D137).
+         *
+         * 页面**只选分母**：数字仍然来自服务端（`ability.normalized`）。
+         */
+        normalizedDenom: "line",
 
         /* ------------------------- the question groups ---------------------- */
 

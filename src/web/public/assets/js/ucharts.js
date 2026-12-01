@@ -310,6 +310,11 @@
     const colours = t.palette;
     const showArea = c.area === true && series.length === 1;
     return {
+      // **这张图画的是什么**（形状签名的一部分）：调用方在切换**意义**时必须换 key
+      // （例如换指标、换分母）⇒ 图会重建，图例与坐标轴格式跟着换。
+      // 不换的后果：图被复用（只 setData）⇒ **图例还写着旧单位**（真机：per-decision
+      // 的数字配着 "Delivered / line" 的图例 —— 数字对、标签撒谎）。
+      key: c.key === undefined ? "" : String(c.key),
       width: 0, // filled in by the caller-visible element width
       height: c.height || 220,
       padding: [10, 10, 0, 0],
@@ -515,6 +520,8 @@
     const axis = axisStyle(t);
     const fmt = fmtOf(c.format);
     return {
+      // 形状签名的一部分（见 lineOpts）：换意义时换 key ⇒ 重建。
+      key: c.key === undefined ? "" : String(c.key),
       height: c.height || 220,
       padding: [10, 10, 0, 0],
       cursor: cursorOpts(),
@@ -539,6 +546,8 @@
     // Bar width: 0.7 of the slot, capped at 30px so a single turn is not a slab.
     const bar = [0.7, 30];
     return {
+      // 形状签名的一部分（见 lineOpts）：换意义时换 key ⇒ 重建。
+      key: c.key === undefined ? "" : String(c.key),
       height: c.height || 220,
       padding: [10, 10, 0, 0],
       cursor: cursorOpts(),

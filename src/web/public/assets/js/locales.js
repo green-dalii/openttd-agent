@@ -114,10 +114,19 @@ window.I18nMessages = {
     "the game could not read: ": "游戏读不到：",
     "Capability — what one line (or one vehicle) delivered and earned":
       "能力 —— 一条线（或一辆车）运了多少、赚了多少",
+    "Capability — what one line, one vehicle, or one decision delivered and earned":
+      "能力 —— 一条线、一辆车、一次决策分别运了多少、赚了多少",
+    "Delivered/decision": "交付量/每次决策",
+    "Operating/decision": "运营利润/每次决策",
+    "line": "每条线",
+    "vehicle": "每辆车",
+    "decision": "每次决策",
     "metric": "度量",
     "per": "每",
     "Normalised readings — per line and per vehicle (different units from the four axes above, so they get their own table)":
       "归一化读数 —— 每条线 / 每辆车（与上面四轴单位不同，故单独一张表）",
+    "Normalised readings — what one line, one vehicle or one decision delivered and earned (different units from the four axes above, so they get their own table)":
+      "归一化读数 —— 一条线、一辆车、一次决策分别运了多少、赚了多少（与上面四轴单位不同，故单独一张表）",
     "Delivered/line": "交付量/每条线",
     "Operating/line": "运营利润/每条线",
     "Delivered/vehicle": "交付量/每辆车",

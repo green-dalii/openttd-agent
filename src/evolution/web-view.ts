@@ -42,6 +42,12 @@ export interface NormalizedSeriesPoint {
 	operatingProfitPerLine: number | null;
 	deliveredPerVehicle: number | null;
 	operatingProfitPerVehicle: number | null;
+	/** 每一次决策的交付量（质量口径，D137）。 */
+	deliveredPerDecision: number | null;
+	/** 每一次决策的运营利润（质量口径）。 */
+	operatingProfitPerDecision: number | null;
+	/** 这一局被问了多少次（分母本身）。 */
+	decisions: number | null;
 }
 
 export interface EvolutionView {
@@ -100,6 +106,9 @@ export function evolutionView(dataDir: string, by: CompareBy = "memory"): Evolut
 				operatingProfitPerLine: n.operatingProfitPerLine,
 				deliveredPerVehicle: n.deliveredPerVehicle,
 				operatingProfitPerVehicle: n.operatingProfitPerVehicle,
+				deliveredPerDecision: n.deliveredPerDecision,
+				operatingProfitPerDecision: n.operatingProfitPerDecision,
+				decisions: n.decisions,
 			};
 		});
 	return { metrics: withClass, lessons, strategies, arms: compareArms(metrics, by), normalizedSeries };

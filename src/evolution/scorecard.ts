@@ -97,6 +97,11 @@ export interface NormalizedAxis {
 	operatingProfitPerLine: NormalizedReading;
 	deliveredPerVehicle: NormalizedReading;
 	operatingProfitPerVehicle: NormalizedReading;
+	/** 每一次决策的读数（质量口径，D137）：分母是"模型被问了几次"。 */
+	deliveredPerDecision: NormalizedReading;
+	operatingProfitPerDecision: NormalizedReading;
+	/** 每局的决策次数（均值）：每决策口径的分母本身。 */
+	decisions: number | null;
 }
 
 export interface EfficiencyAxis {
@@ -275,6 +280,18 @@ export function buildScorecard(
 				mean: mean(normalizedRuns.map((n) => n.operatingProfitPerVehicle)),
 				median: median(normalizedRuns.map((n) => n.operatingProfitPerVehicle)),
 			},
+			// 每决策（质量口径）：分母是"模型被问了几次" ⇒ 它回答的是"模型做的
+			// 每一个动作值多少"⇒ 与 `/日`（公司口径）、`/线`、`/车`（建造口径）
+			// 是**三个不同的分母**（D137）。
+			deliveredPerDecision: {
+				mean: mean(normalizedRuns.map((n) => n.deliveredPerDecision)),
+				median: median(normalizedRuns.map((n) => n.deliveredPerDecision)),
+			},
+			operatingProfitPerDecision: {
+				mean: mean(normalizedRuns.map((n) => n.operatingProfitPerDecision)),
+				median: median(normalizedRuns.map((n) => n.operatingProfitPerDecision)),
+			},
+			decisions: mean(normalizedRuns.map((n) => n.decisions)),
 		};
 		const ability: AbilityAxis = {
 			runs: used.length,

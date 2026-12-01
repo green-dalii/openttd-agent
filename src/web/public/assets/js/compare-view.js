@@ -195,6 +195,10 @@
         operatingProfitPerLine: oneReading(n.operatingProfitPerLine),
         deliveredPerVehicle: oneReading(n.deliveredPerVehicle),
         operatingProfitPerVehicle: oneReading(n.operatingProfitPerVehicle),
+        // 每决策（质量口径，D137）：分母是"模型被问了几次" ⇒ 它回答的是
+        // "模型做的每一个动作值多少"⇒ 与 /日、/线、/车 是三个不同的分母。
+        deliveredPerDecision: oneReading(n.deliveredPerDecision),
+        operatingProfitPerDecision: oneReading(n.operatingProfitPerDecision),
       };
     });
   }
@@ -228,8 +232,38 @@
         operatingProfitPerLine: oneReading(run && run.operatingProfitPerLine),
         deliveredPerVehicle: oneReading(run && run.deliveredPerVehicle),
         operatingProfitPerVehicle: oneReading(run && run.operatingProfitPerVehicle),
+        deliveredPerDecision: oneReading(run && run.deliveredPerDecision),
+        operatingProfitPerDecision: oneReading(run && run.operatingProfitPerDecision),
       };
     });
+  }
+
+  /**
+   * The **denominator** the normalised table is shown with.
+   *
+   * Three denominators, three different questions (D137):
+   *   - `line`     - what one line the agent built carried and earned
+   *   - `vehicle`  - what one vehicle carried and earned
+   *   - `decision` - what ONE ASK of the model was worth (the quality measure:
+   *                  the per-day reading mixes "how much did it do" in)
+   *
+   * The page only picks which one to show; every number still comes from the
+   * server (the page never recomputes a reading).
+   */
+  const DENOMINATORS = ["line", "vehicle", "decision"];
+
+  /** The field name for a reading under a denominator ("delivered" → "deliveredPerLine"). */
+  function denomField(base, denom) {
+    if (denom === "vehicle") return base + "PerVehicle";
+    if (denom === "decision") return base + "PerDecision";
+    return base + "PerLine";
+  }
+
+  /** The heading for a denominator. */
+  function denomLabel(denom) {
+    if (denom === "vehicle") return "vehicle";
+    if (denom === "decision") return "decision";
+    return "line";
   }
 
   /** The runs left out, counted by reason (the server's own reasons). */
@@ -618,6 +652,18 @@
         void this.localeTick;
         return normalizedRunRows(this.payload);
       },
+      /** The denominators the normalised table can be shown with. */
+      normalizedDenominators() {
+        return DENOMINATORS;
+      },
+      /** The field name for a reading under the chosen denominator. */
+      denomField(base) {
+        return denomField(base, this.normalizedDenom);
+      },
+      /** The heading for the chosen denominator. */
+      denomLabel() {
+        return denomLabel(this.normalizedDenom);
+      },
       exclusionRows() {
         return exclusionRows(this.payload);
       },
@@ -656,6 +702,9 @@
     modelRows,
     normalizedRows,
     normalizedRunRows,
+    DENOMINATORS,
+    denomField,
+    denomLabel,
     deliverySplit,
     exclusionRows,
     comparison,
