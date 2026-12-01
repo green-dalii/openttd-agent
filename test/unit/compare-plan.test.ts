@@ -10,7 +10,7 @@
  *     不能悄悄少跑一格。
  */
 
-import { DEFAULT_DECISION_BUDGET } from "../../src/agent/scaffold-knobs.js";
+import { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } from "../../src/agent/scaffold-knobs.js";
 import { describe, expect, it } from "vitest";
 import {
 	assembleComparePlan,
@@ -33,6 +33,7 @@ const DEFAULTS: RunKnobDefaults = {
 	toolBudget: 12,
 	contextBudgetTokens: 0,
 	decisionBudget: DEFAULT_DECISION_BUDGET,
+	failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
 	tokenLimit: null,
 	costLimit: null,
 	backend: "agent",
@@ -129,6 +130,7 @@ describe("compare plan: assembly", () => {
 		toolBudget: 12,
 		contextBudgetTokens: 0,
 		decisionBudget: DEFAULT_DECISION_BUDGET,
+		failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
 		tokenLimit: null,
 		costLimit: null,
 		backend: "agent" as const,

@@ -870,9 +870,9 @@
         <!-- The list scrolls ITSELF (UI.scrollToEnd); scrollIntoView would scroll the page. -->
         <ol class="steps" x-ref="stepList">
           <template x-for="s in visibleSteps()" :key="s.id || (s.turn + '-' + s.kind + '-' + (s.tool || s.model || ''))">
-            <li class="step" :class="s.kind === 'tool' ? (s.ok ? 'tool-ok' : 'tool-bad') : 'msg'">
+            <li class="step" :class="s.kind === 'tool' ? (s.ok ? 'tool-ok' : 'tool-bad') : (s.stopReason === 'error' ? 'tool-bad' : 'msg')">
               <div class="step-head">
-                <span class="badge" :class="s.kind === 'tool' && s.ok === false ? 'bad' : ''"
+                <span class="badge" :class="(s.kind === 'tool' && s.ok === false) || s.stopReason === 'error' ? 'bad' : ''"
                       x-text="s.kind === 'tool' ? 'tool' : 'LLM'"></span>
                 <span class="badge" x-text="'turn ' + s.turn"></span>
                 <span class="step-title" x-text="s.kind === 'tool' ? (s.tool + ' — ' + (s.summary || '')) : (s.model || 'assistant')"></span>
@@ -880,6 +880,8 @@
                 <span class="dim" x-show="s.usage"
                       x-text="s.usage ? $fmt.tok(s.usage.totalTokens) + ' tok · ' + $fmt.costKnown(s.usage.costTotal, s.usage.costKnown) : ''"></span>
               </div>
+              <!-- provider 拒绝时的**原话**（D148）：没有它，限流与程序崩溃长得一样。 -->
+              <div class="step-text" x-show="s.errorMessage" x-text="s.errorMessage"></div>
               <template x-if="s.thinking">
                 <details class="think"><summary>reasoning</summary><pre x-text="s.thinking"></pre></details>
               </template>

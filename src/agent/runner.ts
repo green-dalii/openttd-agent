@@ -41,6 +41,7 @@ import type { Model } from "@earendil-works/pi-ai";
 /** pi-agent-core's StreamFn, via AgentOptions. */
 type AgentOptionsStreamFn = AgentOptions["streamFn"];
 import { DecisionScheduler, DEFAULT_MAX_DECISIONS } from "./scheduler.js";
+import { DEFAULT_FAILURE_BACKOFF_MS } from "./scaffold-knobs.js";
 import { buildStageView } from "./stage-view.js";
 import { createOperatingProfitLedger } from "../game/operating-profit.js";
 import { captureMinimap, MINIMAP_REL_PATH } from "../game/minimap.js";
@@ -272,6 +273,7 @@ async function runEpisode(
 		toolBudget: DEFAULT_MAX_TOOL_CALLS_PER_DECISION,
 		contextBudgetTokens: 0,
 		decisionBudget: DEFAULT_MAX_DECISIONS,
+		failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
 	};
 
 	// Decision cadence + the causality window handed to the model. The framework
@@ -759,12 +761,38 @@ async function runEpisode(
 
 	// Telemetry -> WS (throttled) + session archive. ≥250ms per contract §4.
 	let lastBroadcast = 0;
+	/**
+	 * The telemetry **on disk** (session-store.ts) is written when the run
+	 * starts and when it ends. A run that dies in between (a crash, a kill,
+	 * a machine that sleeps) leaves the file with the numbers from minute
+	 * zero ⇒ the post-hoc analysis has nothing to read (2026-12-01: the
+	 * session's telemetry.json still said "0 decisions" after a 54-minute
+	 * run with twelve decisions and eleven provider failures).
+	 *
+	 * ⇒ 每 10 秒落一次盘：足够便宜（一次 JSON 写），也足够让事后分析看得见。
+	 */
+	let lastTelemetrySave = 0;
+	const TELEMETRY_SAVE_MS = 10_000;
+	const saveTelemetryNow = () => {
+		lastTelemetrySave = Date.now();
+		session.saveTelemetry(telemetry.snapshot());
+	};
 	const broadcast = () => {
 		const now = Date.now();
 		if (now - lastBroadcast < 250) return;
 		lastBroadcast = now;
-		web?.publishTelemetry(telemetry.snapshot());
+		const snap = telemetry.snapshot();
+		web?.publishTelemetry(snap);
+		if (now - lastTelemetrySave >= TELEMETRY_SAVE_MS) saveTelemetryNow();
 	};
+	/**
+	 * The **heartbeat** save: the telemetry on disk must also move while the
+	 * agent is idle (a hung model call, a spent budget, a paused world) — those
+	 * are exactly the moments a post-hoc analysis needs the numbers for, and
+	 * the step-driven save never fires there.
+	 */
+	const telemetryTimer = setInterval(saveTelemetryNow, TELEMETRY_SAVE_MS);
+	telemetryTimer.unref?.();
 	telemetry.onStep = (step) => {
 		const { ts: stepTs, ...rest } = step;
 		session.appendAudit({ type: "step", ts: stepTs, ...rest });
@@ -1169,6 +1197,10 @@ async function runEpisode(
 			episode: episode ?? undefined,
 			limits,
 			costKnown: brainCostKnown,
+			// The provider-failure backoff (D148): a knob, because the right length
+			// depends on the provider's quota, not on our code.
+			failureBackoffMs: (n: number) =>
+				Math.min(scaffold.failureBackoffMs * 2 ** Math.max(0, n - 1), 300_000),
 		},
 		isStopRequested: () => stopRequested,
 		requestStop: () => {
@@ -1239,6 +1271,7 @@ async function runEpisode(
 	clearInterval(obs);
 	clearInterval(fleetTimer);
 	clearInterval(heartbeatTimer);
+	clearInterval(telemetryTimer);
 	process.off("uncaughtException", onCrash);
 	process.off("unhandledRejection", onCrash);
 	finalized = true;
@@ -1287,6 +1320,7 @@ async function runEpisode(
 			// The action budget decides how many chances the model had ⇒ two runs
 			// with different budgets are not comparable (D137).
 			decisionBudget: scaffold.decisionBudget,
+			failureBackoffMs: scaffold.failureBackoffMs,
 			// The context budget changes **what the model sees** ⇒ it is a scaffold
 			// difference and must be in the manifest (comparability, SPEC §10.120).
 			contextBudgetTokens: scaffold.contextBudgetTokens,

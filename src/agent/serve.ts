@@ -23,7 +23,7 @@ import { runAgent } from "./runner.js";
 import { runWatch } from "../game/runner.js";
 import { runPreflight, formatPreflight } from "./preflight.js";
 import { applyLlmSettingsFile } from "./llm-settings.js";
-import { DEFAULT_DECISION_BUDGET } from "./scaffold-knobs.js";
+import { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } from "./scaffold-knobs.js";
 import { APP_VERSION } from "../version.js";
 import { actionCatalog } from "./tools/catalog.js";
 import {
@@ -139,6 +139,7 @@ export function runKnobDefaults(cfg: Config, opts: ServeOptions): RunKnobDefault
 		toolBudget: cfg.llm.scaffold?.toolBudget ?? DEFAULT_TOOL_BUDGET,
 		contextBudgetTokens: cfg.llm.scaffold?.contextBudgetTokens ?? 0,
 		decisionBudget: cfg.llm.scaffold?.decisionBudget ?? DEFAULT_DECISION_BUDGET,
+		failureBackoffMs: cfg.llm.scaffold?.failureBackoffMs ?? DEFAULT_FAILURE_BACKOFF_MS,
 		tokenLimit: cfg.llm.limits?.tokens ?? null,
 		costLimit: cfg.llm.limits?.cost ?? null,
 		backend: harnessEnabled(process.env) ? "harness" : "agent",
@@ -443,6 +444,10 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 					toolBudget: knobs.toolBudget,
 					contextBudgetTokens: knobs.contextBudgetTokens,
 					decisionBudget: knobs.decisionBudget,
+					// The provider-failure backoff (D148): the page's knob travels
+					// with the rest so a rate-limited provider can be retried with
+					// a different patience.
+					failureBackoffMs: knobs.failureBackoffMs,
 				},
 				limits: { tokens: knobs.tokenLimit, cost: knobs.costLimit },
 			},

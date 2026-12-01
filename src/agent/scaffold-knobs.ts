@@ -38,6 +38,13 @@ export const DEFAULT_TOOL_BUDGET = DEFAULT_MAX_TOOL_CALLS_PER_DECISION;
  */
 export const DEFAULT_DECISION_BUDGET = 12;
 
+/**
+ * Default base backoff (ms) before retrying a failed model call (D148).
+ *
+ * 15s 为底、指数退避、上限 300s ⇒ 连续 6 次失败覆盖约 13 分钟。
+ */
+export const DEFAULT_FAILURE_BACKOFF_MS = 15_000;
+
 export interface ScaffoldKnobs {
 	thinkingLevel: ThinkingLevelName;
 	toolBudget: number;
@@ -59,6 +66,15 @@ export interface ScaffoldKnobs {
 	 * 读数不可比 ⇒ 必须像工具预算一样**记下来**（D137）。
 	 */
 	decisionBudget: number;
+	/**
+	 * Base backoff (ms) before retrying after a provider failure (D148).
+	 *
+	 * 为什么要是旋钮：限流是**外部条件**（provider 的配额），而退避的合适长度
+	 * 取决于它 ⇒ 写死一个值就是替 provider 做了决定。默认 15s（指数退避，上限
+	 * 300s）⇒ 连续 6 次失败覆盖约 13 分钟 ⇒ 真机上 8 分钟的限流能等到恢复。
+	 * 测试与短实验用 100ms 级别（真机测试不能睡 15 秒）。
+	 */
+	failureBackoffMs: number;
 }
 
 /**
@@ -105,5 +121,16 @@ export function resolveScaffoldKnobs(env: Record<string, string | undefined>): S
 		}
 		decisionBudget = n;
 	}
-	return { thinkingLevel, toolBudget, contextBudgetTokens, decisionBudget };
+	const rawBackoff = (env.LLM_FAILURE_BACKOFF_MS ?? "").trim();
+	let failureBackoffMs = DEFAULT_FAILURE_BACKOFF_MS;
+	if (rawBackoff !== "") {
+		const n = Number(rawBackoff);
+		if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) {
+			throw new Error(
+				`LLM_FAILURE_BACKOFF_MS: expected a positive integer, got "${rawBackoff}"`,
+			);
+		}
+		failureBackoffMs = n;
+	}
+	return { thinkingLevel, toolBudget, contextBudgetTokens, decisionBudget, failureBackoffMs };
 }

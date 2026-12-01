@@ -316,6 +316,12 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 							message: `action budget spent (${used}/${budget} answers): the agent will not act again`,
 							data: { answers: used, budget },
 						});
+						ctx.session.appendAudit({
+							type: "note",
+							ts: ctx.now(),
+							message: `action budget spent (${used}/${budget} answers): the agent will not act again`,
+							data: { answers: used, budget },
+						});
 					}
 					if (!episode) {
 						console.log("[agent] action budget spent and no episode horizon - stopping");
@@ -442,11 +448,33 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 					message: `the model call failed: ${failure.message}`,
 					data: { error: failure.message, consecutiveFailures, backoffMs: backoff },
 				});
+				// The **session's** audit too: that is the file the dashboard's
+				// timeline reads and the one a post-hoc analysis opens. Writing
+				// only to the global log made the failure invisible to both
+				// (2026-12-01: the session's audit had no trace of the 11 rate
+				// limits that stopped the agent).
+				ctx.session.appendAudit({
+					type: "note",
+					ts: ctx.now(),
+					message: `the model call failed: ${failure.message}`,
+					data: { error: failure.message, consecutiveFailures, backoffMs: backoff },
+				});
+				// **重新挂上这次触发**：失败的那一轮**没有决策** ⇒ 触发器被消费掉了，
+				// 而下一个触发要等 90 个游戏日（默认节拍）⇒ provider 恢复了也没人
+				// 去问它（真机 2026-12-01：限流之后 agent 再也没动过）。
+				// ⇒ 失败 = "这一轮没问成"，不是"这一轮问完了"。
+				ctx.scheduler.request(due.trigger);
 				if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
 					console.log(
 						`[agent] the provider failed ${consecutiveFailures} times in a row (last: ${failure.message}) - stopping`,
 					);
 					ctx.audit.write({
+						type: "note",
+						ts: ctx.now(),
+						message: `the provider failed ${consecutiveFailures} times in a row: ${failure.message}`,
+						data: { error: failure.message, consecutiveFailures },
+					});
+					ctx.session.appendAudit({
 						type: "note",
 						ts: ctx.now(),
 						message: `the provider failed ${consecutiveFailures} times in a row: ${failure.message}`,

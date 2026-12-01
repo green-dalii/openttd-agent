@@ -65,6 +65,8 @@ export interface RunKnobInput {
 	toolBudget?: KnobValue;
 	/** The action budget (how many times the model may be asked). */
 	decisionBudget?: KnobValue;
+	/** Base backoff (ms) before retrying a failed model call. */
+	failureBackoffMs?: KnobValue;
 	/** Stop after this many tokens (null = no cap). */
 	tokenLimit?: KnobValue;
 	/** Stop after this much spend in USD (null = no cap). */
@@ -119,6 +121,8 @@ export interface RunKnobs {
 	 * 页面上的旋钮（与工具预算、思考档位同一组）：两臂预算不同 ⇒ 不可比（D137）。
 	 */
 	decisionBudget: number;
+	/** Base backoff (ms) before retrying a failed model call (D148). */
+	failureBackoffMs: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -144,6 +148,8 @@ export interface RunKnobDefaults {
 	contextBudgetTokens: number;
 	/** The action budget (how many times the model may be asked). */
 	decisionBudget: number;
+	/** Base backoff (ms) before retrying a failed model call (D148). */
+	failureBackoffMs: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -266,6 +272,7 @@ export function resolveRunKnobs(
 	let thinkingLevel = defaults.thinkingLevel;
 	let toolBudget = defaults.toolBudget;
 	let decisionBudget = defaults.decisionBudget;
+	let failureBackoffMs = defaults.failureBackoffMs;
 	try {
 		const knobs = resolveScaffoldKnobs({
 			LLM_THINKING: isAbsent(input.thinkingLevel) ? defaults.thinkingLevel : String(input.thinkingLevel),
@@ -275,10 +282,14 @@ export function resolveRunKnobs(
 			LLM_DECISION_BUDGET: isAbsent(input.decisionBudget)
 				? String(defaults.decisionBudget)
 				: String(input.decisionBudget),
+			LLM_FAILURE_BACKOFF_MS: isAbsent(input.failureBackoffMs)
+				? String(defaults.failureBackoffMs)
+				: String(input.failureBackoffMs),
 		});
 		thinkingLevel = knobs.thinkingLevel;
 		toolBudget = knobs.toolBudget;
 		decisionBudget = knobs.decisionBudget;
+		failureBackoffMs = knobs.failureBackoffMs;
 	} catch (e) {
 		problems.push(
 			bad(
@@ -326,6 +337,7 @@ export function resolveRunKnobs(
 		toolBudget,
 		contextBudgetTokens: defaults.contextBudgetTokens,
 		decisionBudget,
+		failureBackoffMs,
 		tokenLimit,
 		costLimit,
 		backend,

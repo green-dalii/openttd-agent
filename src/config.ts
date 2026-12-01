@@ -83,6 +83,8 @@ export interface LlmConfig {
 		contextBudgetTokens: number;
 		/** The action budget: how many times the framework may ask the model. */
 		decisionBudget: number;
+		/** Base backoff (ms) before retrying a failed model call. */
+		failureBackoffMs: number;
 	};
 	/**
 	 * P4: spend caps (validated; see run-budget.ts). Parsed here so the CLI

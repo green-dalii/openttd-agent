@@ -66,6 +66,13 @@ export interface RunManifest {
 	 * 不同 ⇒ 读数不可比 ⇒ 必须像工具预算一样记下来。
 	 */
 	decisionBudget: number | null;
+	/**
+	 * The provider-failure backoff (ms) this run used (null = not recorded).
+	 *
+	 * 为什么进 manifest（D148）：退避长度决定「provider 坏了这一局会重试多久」
+	 * ⇒ 两臂退避不同 ⇒ 遇到限流时**动作量不同** ⇒ 读数不可比。
+	 */
+	failureBackoffMs: number | null;
 	/** Fingerprint of (system prompt + tool set) computed from source. */
 	scaffoldHash: string | null;
 	/** Fingerprint of the FIRST provider payload actually serialized (harness only). */
@@ -126,6 +133,7 @@ export function projectManifest(src: Partial<RunManifest> | null | undefined): R
 		thinkingLevel: src?.thinkingLevel ?? null,
 		toolBudget: src?.toolBudget ?? null,
 		decisionBudget: src?.decisionBudget ?? null,
+		failureBackoffMs: src?.failureBackoffMs ?? null,
 		scaffoldHash: src?.scaffoldHash ?? null,
 		payloadHash: src?.payloadHash ?? null,
 		payloadShapeHash: src?.payloadShapeHash ?? null,
@@ -149,6 +157,7 @@ export const MANIFEST_FIELDS = [
 	"thinkingLevel",
 	"toolBudget",
 	"decisionBudget",
+	"failureBackoffMs",
 	"scaffoldHash",
 	"payloadHash",
 	"payloadShapeHash",

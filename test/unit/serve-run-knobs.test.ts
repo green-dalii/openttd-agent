@@ -10,7 +10,7 @@
  * 门禁放行、runner 却用旧值，是本仓库反复出现的失败形态（D63/A5）。
  * 只有断言"最终收到什么"才能抓住它。
  */
-import { DEFAULT_DECISION_BUDGET } from "../../src/agent/scaffold-knobs.js";
+import { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } from "../../src/agent/scaffold-knobs.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,6 +95,7 @@ describe("B2: 页面起一局", () => {
 		expect(cfg.llm.scaffold).toEqual({
 		contextBudgetTokens: 0,
 		decisionBudget: DEFAULT_DECISION_BUDGET,
+		failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
 		thinkingLevel: "high",
 		toolBudget: 5 });
 		// 花费上限（config）。

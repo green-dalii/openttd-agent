@@ -1817,7 +1817,10 @@
             : f === "tool"
               ? all.filter((s) => s.kind === "tool")
               : f === "failed"
-                ? all.filter((s) => s.kind === "tool" && s.ok === false)
+                // 「失败」= **工具失败** + **模型调用失败**（限流/网络）。
+                // 旧实现只收工具失败 ⇒ provider 限流时这个筛选器**一条都不显示**，
+                // 而那正是用户最想看的东西（真机 2026-12-01：11 次限流全被藏住）。
+                ? all.filter((s) => (s.kind === "tool" && s.ok === false) || (s.kind === "message" && s.stopReason === "error"))
                 : all;
         return shown.slice(-MAX_STEPS_SHOWN);
       },

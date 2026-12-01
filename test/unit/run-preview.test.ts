@@ -8,7 +8,7 @@
  * 记一遍）。它们会漂移的唯一原因是"同一件事写了两遍"——而这条测试正是那个
  * 漂移的探测器（D74 的第二道防线）。
  */
-import { DEFAULT_DECISION_BUDGET } from "../../src/agent/scaffold-knobs.js";
+import { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } from "../../src/agent/scaffold-knobs.js";
 import { describe, expect, it } from "vitest";
 import { MANIFEST_FIELDS, projectManifest, type RunManifest } from "../../src/agent/manifest.js";
 import { buildNextRunPreview, PREVIEW_MANIFEST_FIELDS } from "../../src/agent/run-preview.js";
@@ -24,6 +24,7 @@ const DEFAULTS: RunKnobDefaults = {
 	toolBudget: 12,
 	contextBudgetTokens: 0,
 	decisionBudget: DEFAULT_DECISION_BUDGET,
+	failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
 	tokenLimit: null,
 	costLimit: null,
 	backend: "agent",
@@ -75,6 +76,7 @@ describe("the preview and the manifest agree", () => {
 			thinkingLevel: knobs.thinkingLevel,
 			toolBudget: knobs.toolBudget,
 			decisionBudget: knobs.decisionBudget,
+			failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
 			scaffoldHash: preview.scaffoldHash,
 			observationShapeHash: preview.observationShapeHash,
 			tokenLimit: knobs.tokenLimit,
