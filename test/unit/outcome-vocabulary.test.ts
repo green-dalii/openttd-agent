@@ -22,7 +22,7 @@ import {
 	type OutcomeClass,
 } from "../../src/evolution/outcome.js";
 
-/** Facts that must produce each of the ten classes. */
+/** Facts that must produce each of the twelve classes. */
 const FACTS: Record<OutcomeClass, Record<string, unknown>> = {
 	delivered: { deliveredRun: 12, constructionDone: true },
 	delivered_nothing: { deliveredRun: 0, constructionDone: true },
@@ -44,11 +44,13 @@ const FACTS: Record<OutcomeClass, Record<string, unknown>> = {
 		costKnown: true,
 		manifest: { costLimit: 1 },
 	},
+	action_budget_spent: { actionBudgetSpent: true, deliveredRun: 0 },
+	provider_failed: { providerFailed: true, deliveredRun: 0 },
 	unknown: {},
 };
 
 describe("the outcome vocabulary", () => {
-	it("names exactly the ten classes the backend knows", () => {
+	it("names exactly the twelve classes the backend knows", () => {
 		expect([...OUTCOME_CLASSES]).toEqual([
 			"delivered",
 			"delivered_nothing",
@@ -59,6 +61,8 @@ describe("the outcome vocabulary", () => {
 			"wall_clock_cap",
 			"token_cap",
 			"cost_cap",
+			"action_budget_spent",
+			"provider_failed",
 			"unknown",
 		]);
 	});

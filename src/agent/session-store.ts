@@ -189,6 +189,16 @@ export interface SessionMeta {
 		/** False when the wall-clock cap fired first: the horizon was NOT reached. */
 		reachedHorizon?: boolean;
 		/**
+		 * The action budget was spent (D137/D148): the model was asked as often
+		 * as it was allowed to be. The run ended **by design**.
+		 */
+		actionBudgetSpent?: boolean;
+		/**
+		 * The provider failed too many times in a row and the run stopped (D148).
+		 * The run's actions were cut short by the provider, not by the model.
+		 */
+		providerFailed?: boolean;
+		/**
 		 * S1/G4 scenario: "freeform" = the agent builds the route inside the window;
 		 * "prebuilt" = the route already existed when the window opened.
 		 */
@@ -783,6 +793,8 @@ function withOutcomeClass(meta: SessionMeta): SessionMeta["outcome"] & {
 			toolFailures: t?.toolFailures ?? null,
 			gsErrors: o.gsErrors ?? null,
 			reachedHorizon: o.reachedHorizon ?? null,
+			actionBudgetSpent: o.actionBudgetSpent ?? null,
+			providerFailed: o.providerFailed ?? null,
 			blockedByPause: o.blockedByPause ?? null,
 			worldFrozen: o.worldFrozen ?? null,
 			totalTokens: t?.usage?.totalTokens ?? null,

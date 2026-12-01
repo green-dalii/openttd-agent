@@ -323,6 +323,9 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 							data: { answers: used, budget },
 						});
 					}
+					// The session must say **why** it ended (the outcome class is
+					// derived from these facts, so it cannot drift from them).
+					ctx.session.update({ outcome: { ...(ctx.session.current().outcome ?? {}), actionBudgetSpent: true } });
 					if (!episode) {
 						console.log("[agent] action budget spent and no episode horizon - stopping");
 						break;
@@ -480,6 +483,9 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 						message: `the provider failed ${consecutiveFailures} times in a row: ${failure.message}`,
 						data: { error: failure.message, consecutiveFailures },
 					});
+					// This run says **nothing about the model**: its actions were cut
+					// short by the provider (D148) ⇒ the outcome must name that.
+					ctx.session.update({ outcome: { ...(ctx.session.current().outcome ?? {}), providerFailed: true } });
 					break;
 				}
 				await sleep(backoff);

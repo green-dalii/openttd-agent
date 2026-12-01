@@ -42,6 +42,10 @@ window.I18nTerms = {
 	"outcome.token_cap.hint": "这一局在到视界之前就用完了 token —— 把上限调高才能跑完",
 	"outcome.cost_cap": "到了花费上限",
 	"outcome.cost_cap.hint": "这一局在到视界之前就用完了花费 —— 把上限调高才能跑完",
+	"outcome.action_budget_spent": "动作预算用完了",
+	"outcome.action_budget_spent.hint": "模型被问的次数已经到达动作预算的上限 —— 这一局是按设计结束的，它的动作量就是预算，而不是模型的选择",
+	"outcome.provider_failed": "provider 连续失败",
+	"outcome.provider_failed.hint": "provider 连续拒绝调用，这一局的动作被截断了 —— 它说明不了模型的能力",
 	"outcome.unknown": "未知",
 	"outcome.unknown.hint": "读数不够，说不出是哪一类 —— 不等于「什么都没发生」",
 

@@ -25,6 +25,8 @@ export type OutcomeClass =
 	| "wall_clock_cap"
 	| "token_cap"
 	| "cost_cap"
+	| "action_budget_spent"
+	| "provider_failed"
 	| "unknown";
 
 /**
@@ -45,6 +47,8 @@ export const OUTCOME_CLASSES: readonly OutcomeClass[] = [
 	"wall_clock_cap",
 	"token_cap",
 	"cost_cap",
+	"action_budget_spent",
+	"provider_failed",
 	"unknown",
 ];
 
@@ -106,6 +110,14 @@ const DESCRIPTIONS: Record<OutcomeClass, { label: string; hint: string }> = {
 		label: "Cost cap",
 		hint: "the run hit the cost limit before the horizon - raise the limit to let it finish",
 	},
+	action_budget_spent: {
+		label: "Action budget spent",
+		hint: "the model was asked as often as the action budget allowed - the run ended by design, and its action count is the budget, not a choice",
+	},
+	provider_failed: {
+		label: "The provider failed",
+		hint: "the provider refused too many calls in a row, so the run's actions were cut short - this run says nothing about the model",
+	},
 	unknown: {
 		label: "Unknown",
 		hint: "not enough readings to name the outcome - not the same as 'nothing happened'",
@@ -128,6 +140,21 @@ export interface OutcomeFacts {
 	reachedHorizon?: boolean | null;
 	blockedByPause?: boolean | null;
 	worldFrozen?: boolean | null;
+	/**
+	 * The action budget was spent: the model was asked as often as it was
+	 * allowed to be (D137/D148).
+	 *
+	 * 为什么要有这一类：预算用完的局**不是**"墙钟用完"，也不是"什么都没做" ——
+	 * 它做完了被允许的全部动作 ⇒ 它是一个**合法结束**，而且**不可与别的局比较**
+	 * （动作量由预算决定）。
+	 */
+	actionBudgetSpent?: boolean | null;
+	/**
+	 * The provider failed too many times in a row and the run stopped (D148).
+	 *
+	 * 这一局**不是**模型的成绩：动作量被 provider 的故障截断了 ⇒ 不可比。
+	 */
+	providerFailed?: boolean | null;
 	/** Spend readings, used only to name a cap that ended the run. */
 	totalTokens?: number | null;
 	costTotal?: number | null;
@@ -146,6 +173,12 @@ export function classifyOutcome(m: OutcomeFacts | GameMetric | null | undefined)
 	const f = m as OutcomeFacts;
 	if (f.blockedByPause === true) return "paused_by_agent";
 	if (f.worldFrozen === true) return "world_frozen";
+	// The provider's failure wins over the caps: it cut the run's actions
+	// short, so the run says nothing about the model (D148).
+	if (f.providerFailed === true) return "provider_failed";
+	// The action budget spent is a legitimate end, but a fixed one: the run
+	// did everything it was allowed to do (D137).
+	if (f.actionBudgetSpent === true) return "action_budget_spent";
 	if (f.reachedHorizon === false) {
 		// A cap is only the reason when the horizon was NOT reached: a run that
 		// finished its horizon produced a valid result even if it also spent a lot.
