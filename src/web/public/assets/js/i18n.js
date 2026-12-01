@@ -320,22 +320,21 @@
   /**
    * DOM 变了（Alpine 渲染出新的文字）⇒ 再翻一次。
    *
-   * **必须用 `setTimeout`，不能用 `requestAnimationFrame`**（2026-11 实测）：
-   * rAF 只在页面**正在渲染**时才会跑 ⇒ 标签页切到后台、或者无头浏览器里
-   * 页面不渲染时，它**永远不触发** ⇒ `queued` 永远为 true ⇒ 观察器**从此
-   * 死掉**（后面渲染出来的文字全是英文，而控制台干干净净）。
-   * `setTimeout(0)` 没有这个依赖，还能把一串突变合并成一次翻译。
+   * **必须同步翻**（D148，真机 2026-12-01）：Alpine 的 `x-text` 写进去的是
+   * **英文源文**（页面的文案在标记里，翻译在运行时）⇒ 每次重渲染，标签都会先
+   * 变成英文，再被翻回中文。旧的实现把翻译排进 `setTimeout(0)`（**宏任务**）
+   * ⇒ 浏览器可以在两者之间**绘制** ⇒ 用户看到标签在英文与中文之间来回闪。
+   *
+   * MutationObserver 的回调在**微任务检查点**末尾运行 ⇒ 浏览器还没走到绘制
+   * ⇒ 同步翻译 ⇒ 英文状态**从来不会被画出来**。
+   *
+   * 为什么不用 `requestAnimationFrame`：后台标签页里 rAF 不会触发 ⇒ 观察器会
+   * 死掉（后来那批文字永远是英文，而控制台干干净净）。同步调用没有这个依赖。
    */
   function observe() {
     if (typeof MutationObserver === "undefined") return;
-    let queued = false;
     const observer = new MutationObserver(() => {
-      if (queued) return;
-      queued = true;
-      setTimeout(() => {
-        queued = false;
-        translateTree(document.body);
-      }, 0);
+      translateTree(document.body);
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   }

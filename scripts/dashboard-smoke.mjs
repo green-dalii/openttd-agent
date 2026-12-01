@@ -185,6 +185,10 @@ ws.addEventListener("message", (ev) => {
 await new Promise((r) => ws.addEventListener("open", r));
 await send("Runtime.enable");
 await send("Page.enable");
+// **关掉缓存**：这个 Chrome profile 是复用的 ⇒ 浏览器会拿**上一轮的旧文件**
+// ⇒ 冒烟检查测的不是当前代码（2026-12-01 实测：i18n.js 改了，页面还在用旧的）。
+await send("Network.enable");
+await send("Network.setCacheDisabled", { cacheDisabled: true });
 // **设备像素比必须是 2**（Retina，用户机器的真实条件）。
 // 为什么（2026-09-22，四轮误报的根因）：KPI 迷你图的高度曾每帧乘一次 `devicePixelRatio`，
 // dpr=1 时增益恰好为 1 → 永远稳定 → 探针每次都报"修好了"；dpr=2 时 26→52→104→…
@@ -197,6 +201,16 @@ await send("Emulation.setDeviceMetricsOverride", {
 });
 await send("Page.navigate", { url: URL });
 await sleep(4000); // Alpine boots + fetch /api/capabilities resolves
+
+// **语言从英文开始**（下面的断言按英文文案找元素）。
+// 为什么必须显式设置：语言选择存在浏览器存储里，而这个 profile 是**复用**的
+// ⇒ 上一轮跑过中文界面，这一轮就会带着中文开始 ⇒ 断言全错，而且看起来
+// 像"页面坏了"（2026-12-01 实测：一次改动把后续检查全带偏了）。
+await send("Runtime.evaluate", {
+  expression: `(async () => { window.I18n && window.I18n.setLocale('en'); await new Promise(r => setTimeout(r, 300)); return window.I18n && window.I18n.locale(); })()`,
+  awaitPromise: true,
+  returnByValue: true,
+});
 
 // 图表健康：每个宿主里必须真的有 uPlot 的 DOM，且尺寸合理。
 // 为什么单独查（2026-09-22 血泪）：图表渲染失败时**页面不报错就不明显**——
@@ -594,6 +608,76 @@ for (const path of PAGE_URLS) {
   }
 }
 console.log("I18N: 每个页面都查过「中文界面无英文静态文案」与「切回英文无残留中文」");
+
+/* ======================================================================
+ * 中文界面的**闪烁**（D148，真机 2026-12-01）
+ * ----------------------------------------------------------------------
+ * 用户报告：中文界面下部分标签在英文与中文之间不断切换。
+ *
+ * 机制：Alpine 的 `x-text` 写进去的是**英文源文** ⇒ 每次重渲染标签先变英文，
+ * 再被 i18n 翻回中文 ⇒ 若翻译被排进**宏任务**（setTimeout），浏览器可以在
+ * 两者之间绘制 ⇒ 用户看到英文闪一下。
+ *
+ * 断言方式：**逐帧采样**（rAF）一个被重渲染的标签 —— 采样到的就是会被画出来的
+ * 内容 ⇒ 中文界面下**一次英文都不能出现**。
+ * （单帧快照对"往复"天然免疫；AGENTS §5.2.6 的同一个教训。）
+ * ====================================================================== */
+await send("Page.navigate", { url: new global.URL("/", URL).toString() });
+await sleep(2000);
+const flicker = await send("Runtime.evaluate", {
+  expression: `(async () => {
+    if (!window.I18n) return { error: 'the i18n runtime is not loaded' };
+    window.I18n.setLocale('zh');
+    await new Promise(r => setTimeout(r, 400));
+    const el = document.querySelector('[x-text="nowSummary().turns"]') || document.querySelector('[x-text]');
+    if (!el) return { error: 'no x-text element found' };
+    // **DOM 在每次重渲染后的那一刻是什么**（而不是某一帧）。
+    // 观察者回调在突变后的微任务检查点里跑 ⇒ 拿到的是"浏览器还没来得及画"
+    // 的那个状态 ⇒ 英文一旦出现在这里，就说明它**可能被画出来**（闪烁）。
+    // （逐帧采样太粗：英文窗口只有 1ms，16ms 一帧根本抓不到。）
+    const seen = [];
+    const obs = new MutationObserver(() => { seen.push(el.textContent); });
+    obs.observe(el, { childList: true, characterData: true, subtree: true });
+    const frames = [];
+    let stop = false;
+    const tick = () => { frames.push(el.textContent); if (!stop) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    // Alpine 重渲染时写的就是英文源文；这里模拟它。
+    const timer = setInterval(() => { el.textContent = '12 active / 12 total'; }, 50);
+    await new Promise(r => setTimeout(r, 400));
+    clearInterval(timer);
+    stop = true;
+    obs.disconnect();
+    // **等一帧**：还有一帧 rAF 已经排好了，它会在下一帧再采样一次 ⇒ 必须在
+    // 切回英文**之前**让它采完，否则会把"我们自己切回英文"读成一次闪烁。
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const collected = Array.from(new Set(seen));
+    const collectedFrames = Array.from(new Set(frames));
+    // 回到英文：后面的检查按英文文案找按钮（语言选择是**存着的**，会留给下一页）。
+    window.I18n.setLocale('en');
+    await new Promise(r => setTimeout(r, 200));
+    return { locale: 'zh', samples: collected, frames: collectedFrames };
+  })()`,
+  awaitPromise: true,
+  returnByValue: true,
+});
+const flickerSamples = flicker.result?.value?.samples;
+if (!Array.isArray(flickerSamples)) {
+  pageProblems.push(`i18n 闪烁检查没有跑起来（${flicker.result?.value?.error ?? "no samples"}）`);
+} else {
+  const englishSeen = flickerSamples.filter((s) => /[A-Za-z]{3}/.test(String(s)) && !/[一-龥]/.test(String(s)));
+  if (englishSeen.length) {
+    pageProblems.push(
+      `中文界面下被重渲染的标签闪出了英文（例：${englishSeen.slice(0, 3).map((s) => String(s).slice(0, 40)).join(" | ")}）`,
+    );
+  }
+  const frames = flicker.result?.value?.frames ?? [];
+  const englishFrames = frames.filter((s) => /[A-Za-z]{3}/.test(String(s)) && !/[一-龥]/.test(String(s)));
+  if (englishFrames.length) {
+    pageProblems.push(`中文界面下被重渲染的标签在**画出来的那一帧**是英文（例：${englishFrames[0]}）`);
+  }
+  console.log(`I18N 闪烁：重渲染后 DOM 里的取值 ${flickerSamples.length} 个、画出来的帧 ${frames.length} 个，英文出现 ${englishSeen.length}/${englishFrames.length} 次`);
+}
 
 /* ======================================================================
  * 比较计划（Issue #48）：Compare 页上的计划区必须**存在**且是**诚实的空态**
