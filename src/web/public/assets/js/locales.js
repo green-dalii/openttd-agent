@@ -151,6 +151,13 @@ window.I18nMessages = {
     "Turns": "轮次",
     "Phase": "阶段",
     "Brain": "大脑",
+    "Actions": "动作",
+    /* D148：agent 沉默的**两个真实原因**（预算用完 / provider 限流）。
+       旧文案只会说"再等等"，而这两件事都不是等一等能解决的。 */
+    "The action budget is spent ({0} actions) — the framework will not ask the model again, so waiting longer cannot produce another action. Next: Stop this run, or start a new one with a bigger budget.":
+      "动作预算已用完（{0} 个动作）—— 框架不会再问模型了，再等也不会有下一个动作。下一步：停掉这一局，或者用更大的预算重开一局。",
+    "The provider refused the last model call ({0} min ago): {1} — the framework backs off and retries, so the agent resumes by itself once the provider answers again. Next: wait a little; if it keeps failing ({2} so far), Stop and check the provider's quota.":
+      "provider 拒绝了上一次模型调用（{0} 分钟前）：{1} —— 框架会退避后重试，provider 恢复后 agent 会自己继续。下一步：稍等；若一直失败（已失败 {2} 次），停掉并检查 provider 的配额。",
     "Cash": "现金",
     "Fleet": "车队",
     "Loan": "贷款",

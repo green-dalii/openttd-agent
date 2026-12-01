@@ -47,6 +47,18 @@ export interface DecisionLoopResult {
 	lastState: Record<string, unknown>;
 }
 
+/**
+ * A model call that did not produce an answer (D148).
+ *
+ * 两类 provider 失败长得一样（`stopReason: "error"`）：限流（429）、鉴权（401）、
+ * 网络断。**失败不是动作**：这一轮没有决策、没有工具调用 ⇒ 动作预算不消耗它
+ * （D137 的可比性前提），但**它必须留下 provider 的原话**。
+ */
+export interface DecisionFailure {
+	/** The provider's own words (never invented). */
+	message: string;
+}
+
 /** Everything the loop needs to phrase one decision without steering. */
 export interface DecisionRequest {
 	trigger: DecisionTrigger;
@@ -87,7 +99,7 @@ export async function runDecision(
 	agent: DecisionAgent,
 	deps: AgentDeps,
 	req: DecisionRequest,
-): Promise<{ state: Record<string, unknown>; plan: DecisionPlan | null }> {
+): Promise<{ state: Record<string, unknown>; plan: DecisionPlan | null; failure?: DecisionFailure }> {
 	// D2/S2: the world is projected ONCE, canonically (same fields, same order as
 	// observe()) - the model used to see the towns twice in two shapes.
 	const facts = worldFacts(deps.state.snapshot());
@@ -224,10 +236,57 @@ export async function runDecision(
 	// the model's job (docs/AGENT-LOOP-AND-CONTROL.md §2.4).
 	const prompt = buildDecisionPrompt(context, req.trigger);
 
-	await agent.prompt(prompt);
+	// A provider that refuses (429 / 401 / network) must not take the run down
+	// (D148): the harness lane throws, the bare Agent records an error message.
+	// Either way the decision produced **no answer** ⇒ the caller refunds the
+	// action budget and retries later, and the reason is kept verbatim.
+	let failure: DecisionFailure | undefined;
+	try {
+		await agent.prompt(prompt);
+	} catch (e) {
+		failure = { message: describeFailure(e) };
+	}
 	// The plan is parsed from the transcript the agent actually produced, which
 	// is the same data on both paths (bare Agent state vs harness entries).
-	return { state: facts as unknown as Record<string, unknown>, plan: extractPlanFromMessages(await agent.planMessages()) };
+	const messages = await agent.planMessages();
+	if (!failure) {
+		const failed = lastFailedAssistant(messages);
+		if (failed) failure = failed;
+	}
+	return {
+		state: facts as unknown as Record<string, unknown>,
+		plan: failure ? null : extractPlanFromMessages(messages),
+		...(failure ? { failure } : {}),
+	};
+}
+
+/**
+ * The last assistant message that failed, if the newest answer failed.
+ *
+ * 只看**最后一条** assistant 消息：更早的失败属于上一轮决策（消息都留在
+ * transcript 里），把它们算到这一轮头上会把"这一轮成功了"说成"这一轮失败了"。
+ */
+function lastFailedAssistant(messages: readonly unknown[]): DecisionFailure | null {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i] as { role?: string; stopReason?: string; errorMessage?: string } | null;
+		if (!m || m.role !== "assistant") continue;
+		if (m.stopReason === "error") {
+			return { message: m.errorMessage ?? "the model call failed" };
+		}
+		return null;
+	}
+	return null;
+}
+
+/** A failure's own words, never invented. */
+function describeFailure(e: unknown): string {
+	if (e && typeof e === "object") {
+		const err = e as { message?: unknown; reason?: unknown; type?: unknown };
+		if (typeof err.message === "string" && err.message !== "") return err.message;
+		if (typeof err.reason === "string" && err.reason !== "") return err.reason;
+		if (typeof err.type === "string" && err.type !== "") return err.type;
+	}
+	return String(e);
 }
 
 /** A structured decision as defined by SPEC §4.2 step 2. */

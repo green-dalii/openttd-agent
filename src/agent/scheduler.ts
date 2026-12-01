@@ -70,7 +70,17 @@ export class DecisionScheduler {
 	private lastDecidedDay = 0;
 	private hasDecided = false;
 	private paused = false;
+	/** Attempts (monotonic; the turn label in the audit). */
 	private decisions = 0;
+	/**
+	 * **Answered** decisions — the ones the action budget counts (D148).
+	 *
+	 * 为什么分开：provider 限流时，模型调用会失败 ⇒ 那一轮**没有动作** ⇒
+	 * 若它照样吃掉预算，限流就等于"这一局只准做 5 个动作"（真机 2026-12-01：
+	 * 12 次预算里 7 次被限流吃掉 ⇒ 有效动作只有 5 次）⇒ **两臂的动作量不再可比**
+	 * ⇒ ⇒ 失败不消耗预算，预算数的是**模型给出的答案**。
+	 */
+	private answered = 0;
 
 	constructor(opts: SchedulerOptions = {}) {
 		this.minGapMs = opts.minGapMs ?? DEFAULT_MIN_GAP_MS;
@@ -99,6 +109,37 @@ export class DecisionScheduler {
 		return this.decisions;
 	}
 
+	/**
+	 * How many decisions the model actually answered (the budget's unit).
+	 *
+	 * 页面与结算都用它说话：「这一局做了 N 个动作」说的是**动作**，不是**尝试**。
+	 */
+	answeredCount(): number {
+		return this.answered;
+	}
+
+	/** The action budget of this run (how many answers it may take). */
+	budget(): number {
+		return this.maxDecisions;
+	}
+
+	/**
+	 * True when the action budget is spent: the model has answered as often as
+	 * it is allowed to, and the framework will not ask again.
+	 */
+	budgetSpent(): boolean {
+		return this.answered >= this.maxDecisions;
+	}
+
+	/**
+	 * Count one **answered** decision (the budget's unit).
+	 *
+	 * 失败的那一次**不调**它 —— 见 `answered` 的说明（D148）。
+	 */
+	markAnswered(): void {
+		this.answered += 1;
+	}
+
 	/** Stop firing until resume() (the run is paused). */
 	pause(): void {
 		this.paused = true;
@@ -121,6 +162,7 @@ export class DecisionScheduler {
 		this.hasDecided = false;
 		this.paused = false;
 		this.decisions = 0;
+		this.answered = 0;
 	}
 
 	/**
@@ -135,7 +177,10 @@ export class DecisionScheduler {
 		// The action budget is spent: the framework asks no more. This is the
 		// whole point of a fixed budget - the run's action count is a budget,
 		// not a side effect of how long the game happened to run.
-		if (this.decisions >= this.maxDecisions) return null;
+		//
+		// 预算数的是**答案**（answered），不是尝试（D148）：provider 限流导致的那次
+		// 失败没有动作 ⇒ 不该吃掉预算（否则限流直接改变了这一局的动作量）。
+		if (this.answered >= this.maxDecisions) return null;
 
 		const throttleOpen = !this.hasDecided || now - this.lastDecidedAt >= this.minGapMs;
 		if (!throttleOpen) return null;

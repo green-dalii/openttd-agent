@@ -36,6 +36,14 @@ export interface StepRecord {
 	model?: string;
 	provider?: string;
 	stopReason?: string;
+	/**
+	 * The provider's own words when the call failed (D148).
+	 *
+	 * 为什么必须有：限流（429）、鉴权（401）、网络断——在 step 里**长得一模一样**
+	 * （`stopReason: "error"`）⇒ 没有这句话，事后分析分不出"被限流"和"程序坏了"，
+	 * 页面上也只能说"agent 不动了"而说不出**为什么**。
+	 */
+	errorMessage?: string;
 	usage?: UsageView;
 	tool?: string;
 	args?: unknown;
@@ -81,6 +89,15 @@ export interface TelemetrySnapshot {
 		retries: number;
 		faults: number;
 	};
+	/**
+	 * The run's action budget and how it was spent (D137/D148).
+	 *
+	 * `answers` = the model's answers (the **actions**); `failures` = the calls
+	 * that produced nothing (rate limit, network). A failure is **not** an
+	 * action, but it must be visible - otherwise "the agent did nothing" has
+	 * no reason attached.
+	 */
+	action: { budget: number | null; answers: number; failures: number };
 	/** Most recent retries/faults, newest last (bounded; messages only, no payloads). */
 	recentRuntimeIssues: { ts: number; kind: "retry" | "fault"; message: string }[];
 	recentThinking: { turn: number; ts: number; text: string }[];
@@ -203,6 +220,12 @@ export class Telemetry {
 	private toolFailures = 0;
 	private totalsRetries = 0;
 	private totalsFaults = 0;
+	/** The action budget of this run (null = unknown). */
+	private actionBudget: number | null = null;
+	/** Model answers so far (the budget's unit). */
+	private actionAnswers = 0;
+	/** Attempts that produced no answer (rate limit, network, ...). */
+	private actionFailures = 0;
 	/** Bounded list of retries/faults: the dashboard shows the last few, not all. */
 	private runtimeIssues: { ts: number; kind: "retry" | "fault"; message: string }[] = [];
 	private lastActivityAt = Date.now();
@@ -251,6 +274,26 @@ export class Telemetry {
 	/** Count one decision point (call right before prompting the agent). */
 	decisionPoint(): void {
 		this.decisions++;
+		this.touch();
+	}
+
+	/**
+	 * The run's **action budget** (D137): how many model answers it may take.
+	 */
+	setActionBudget(budget: number): void {
+		this.actionBudget = Number.isFinite(budget) && budget > 0 ? budget : null;
+		this.touch();
+	}
+
+	/**
+	 * One decision's outcome: did the model **answer** (the budget's unit)?
+	 *
+	 * 失败（限流/网络）**不是动作** ⇒ 不消耗预算（D148）；但它要被数出来，
+	 * 否则"这一局做了 12 个动作"会掩盖"其中 7 次是限流"。
+	 */
+	noteActionOutcome(answered: boolean): void {
+		if (answered) this.actionAnswers += 1;
+		else this.actionFailures += 1;
 		this.touch();
 	}
 
@@ -373,6 +416,18 @@ export class Telemetry {
 				retries: this.totalsRetries,
 				faults: this.totalsFaults,
 			},
+			/**
+			 * The action budget and how it was spent (D137/D148).
+			 *
+			 * `answers` 是**模型给出答案的次数**（动作量）；
+			 * `failures` 是**问���失败**的次数（限流/网络）——它们不是动作，
+			 * 但必须看得见，否则"agent 不动了"没有原因。
+			 */
+			action: {
+				budget: this.actionBudget,
+				answers: this.actionAnswers,
+				failures: this.actionFailures,
+			},
 			recentRuntimeIssues: this.runtimeIssues.map((i) => ({ ...i })),
 			recentThinking: this.recentThinking.map((r) => ({ ...r })),
 			brain: { ...this.brain },
@@ -400,10 +455,18 @@ export class Telemetry {
 			model: msg.model,
 			provider: msg.provider,
 			stopReason: msg.stopReason,
+			errorMessage: typeof msg.errorMessage === "string" && msg.errorMessage !== "" ? msg.errorMessage : undefined,
 			usage,
 		};
 		this.messages++;
 		this.push(rec);
+		// A failed model call is a **fact about the provider**, not a step the
+		// agent took: count it as a fault so "the agent did nothing" can be told
+		// apart from "the provider refused to answer" (D148).
+		if (msg.stopReason === "error") {
+			this.totalsFaults += 1;
+			this.pushRuntimeIssue("fault", rec.errorMessage ?? "the model call failed");
+		}
 		if (usage) {
 			this.totalUsage = addUsage(this.totalUsage, usage);
 			// 峰值 = 本次请求送进模型的 prompt 大小（输入侧三字段之和；reasoning 属于 output）。

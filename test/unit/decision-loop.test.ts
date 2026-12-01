@@ -10,16 +10,33 @@ import { createEpisode } from "../../src/agent/episode.js";
  */
 
 function makeCtx(over: Partial<DecisionLoopCtx> = {}): DecisionLoopCtx & {
-	schedulerFake: { take: ReturnType<typeof vi.fn>; count: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn> };
+	schedulerFake: {
+		take: ReturnType<typeof vi.fn>;
+		count: ReturnType<typeof vi.fn>;
+		request: ReturnType<typeof vi.fn>;
+		markAnswered: ReturnType<typeof vi.fn>;
+		answeredCount: ReturnType<typeof vi.fn>;
+		budget: ReturnType<typeof vi.fn>;
+		budgetSpent: ReturnType<typeof vi.fn>;
+	};
 	runDecisionFake: ReturnType<typeof vi.fn>;
 	auditFake: { write: ReturnType<typeof vi.fn> };
 	sessionFake: { appendAudit: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; addCheckpoint: ReturnType<typeof vi.fn>; current: () => unknown };
 	pendingActions: { tool: string; ok: boolean; summary: string }[];
 } {
+	let answered = 0;
 	const schedulerFake = {
 		take: vi.fn(() => null),
 		count: vi.fn(() => 1),
 		request: vi.fn(),
+		// The action budget counts ANSWERS (D148); the fake keeps the same shape
+		// as the real scheduler.
+		markAnswered: vi.fn(() => {
+			answered += 1;
+		}),
+		answeredCount: vi.fn(() => answered),
+		budget: vi.fn(() => 12),
+		budgetSpent: vi.fn(() => answered >= 12),
 	};
 	const runDecisionFake = vi.fn(async () => ({ plan: null }));
 	const auditFake = { write: vi.fn() };

@@ -548,6 +548,9 @@ async function runEpisode(
 		kind: brainKind,
 		costKnown: brainCostKnown,
 	});
+	// The action budget of this run (D137): the page shows "N of M actions",
+	// so "the agent stopped" can be told apart from "the budget ran out".
+	telemetry.setActionBudget(scaffold.decisionBudget);
 	session.saveTelemetry(telemetry.snapshot());
 	// Provenance: which OpenTTD build is producing this world. Same seed on a
 	// different build is a different world, and nothing else records it.

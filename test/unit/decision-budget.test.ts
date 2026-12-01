@@ -24,12 +24,33 @@ describe("PR-2 ① 决策预算（动作预算）", () => {
 		const s = new DecisionScheduler({ maxDecisions: 2 });
 		s.request("start");
 		expect(s.take(1_000, 10)?.trigger).toBe("start");
+		s.markAnswered();
 		s.request("phase_change");
 		expect(s.take(20_000, 20)?.trigger).toBe("phase_change");
+		s.markAnswered();
 		// 第三次：预算没了 ⇒ 不问。
 		s.request("phase_change");
 		expect(s.take(40_000, 30)).toBeNull();
 		expect(s.count()).toBe(2);
+		expect(s.answeredCount()).toBe(2);
+		expect(s.budgetSpent()).toBe(true);
+	});
+
+	it("问失败的那一次不消耗预算（D148：失败不是动作）", () => {
+		const s = new DecisionScheduler({ maxDecisions: 2 });
+		s.request("start");
+		expect(s.take(1_000, 10)?.trigger).toBe("start");
+		// provider 限流 ⇒ 这次没有答案 ⇒ **不** markAnswered。
+		s.request("phase_change");
+		expect(s.take(20_000, 20)?.trigger).toBe("phase_change");
+		expect(s.answeredCount()).toBe(0);
+		expect(s.budgetSpent()).toBe(false);
+		// 预算还在 ⇒ 还能再问一次。
+		s.request("phase_change");
+		expect(s.take(40_000, 30)?.trigger).toBe("phase_change");
+		s.markAnswered();
+		s.markAnswered();
+		expect(s.budgetSpent()).toBe(true);
 	});
 
 	it("预算没到就照常问", () => {

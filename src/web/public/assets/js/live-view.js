@@ -36,8 +36,22 @@
     return n === 0 ? "clean" : `${n} issue(s)`;
   }
 
-  /** Last retry/fault message, or the fact that there was none / no data. */
-  function wireHint(t) {
+  /**
+   * The action budget line: "5 / 12" plus the failed calls (D137/D148).
+   *
+   * 没测到就写"没测到"（backend 不报就说没报），不写 0。
+   */
+  function actionText(action) {
+    if (!action || typeof action !== "object") return "not measured";
+    const budget = Number(action.budget);
+    const answers = Number(action.answers);
+    if (!Number.isFinite(budget) || !Number.isFinite(answers)) return "not measured";
+    const failures = Number(action.failures) || 0;
+    const base = `${answers} / ${budget}`;
+    return failures > 0 ? `${base} (${failures} failed)` : base;
+  }
+
+  /** Last retry/fault message, or the fact that there was none / no data. */  function wireHint(t) {
     const issues = (t && t.recentRuntimeIssues) || [];
     if (issues.length) {
       const last = issues[issues.length - 1];
@@ -914,6 +928,47 @@
 
       /** 汇总条：几条线、几辆在跑、多少人在等。 */
       /**
+       * Why the agent has gone quiet — **only when we know** (D148).
+       *
+       * 两个真机上真出现过的原因：
+       *   - **动作预算用完了**：框架不会再问模型 ⇒ 等多久都不会再有动作；
+       *   - **provider 在限流**：调用失败 ⇒ 框架退避后重试（provider 恢复就继续）。
+       *
+       * 不知道就返回 null（不猜）——旧文案只会说"再等等"，而那两件事都不是
+       * "等一等"能解决的（真机 2026-12-01：用户对着"42 分钟没动作"等了半小时）。
+       */
+      silenceReason() {
+        const t = this.telemetry || {};
+        const action = t.action || {};
+        const budget = Number(action.budget);
+        const answers = Number(action.answers);
+        const failures = Number(action.failures);
+
+        // ① 动作预算用完：框架不会再问模型了。
+        if (Number.isFinite(budget) && budget > 0 && answers >= budget) {
+          return (
+            `The action budget is spent (${answers}/${budget} actions) — the framework will not ask the model again, ` +
+            "so waiting longer cannot produce another action. Next: Stop this run, or start a new one with a bigger budget."
+          );
+        }
+
+        // ② provider 刚失败过（限流 / 网络）：框架在退避后重试。
+        const issues = (t && t.recentRuntimeIssues) || [];
+        const lastFault = [...issues].reverse().find((i) => i && i.kind === "fault");
+        if (lastFault && Number.isFinite(Number(lastFault.ts))) {
+          const agoMin = Math.max(0, Math.round((Date.now() - Number(lastFault.ts)) / 60000));
+          if (agoMin <= 30) {
+            return (
+              `The provider refused the last model call (${agoMin} min ago): ${lastFault.message} — ` +
+              "the framework backs off and retries, so the agent resumes by itself once the provider answers again. " +
+              `Next: wait a little; if it keeps failing (${failures} so far), Stop and check the provider's quota.`
+            );
+          }
+        }
+        return null;
+      },
+
+      /**
        * **为什么没有进展**——暂停归因与停滞告警。
        *
        * 为什么需要（2026-09-23 真机事故）：一个长跑的最后一次决策就是 agent 自己的
@@ -968,6 +1023,11 @@
         // ④ 世界还在推进（**有 date 证据**）→ 正常在跑；agent 长时间不动则提示在等决策窗口
         if (hasDateEvidence && this.worldAdvancing(now)) {
           if (agentIdleMin > 10) {
+            // **先说原因，再说建议**（D148）：真机 2026-12-01 的"42 分钟没动作"
+            // 有两个完全不同的原因（预算用完了 / provider 在限流），而旧文案
+            // 只会说"再等等，不行就 Stop"⇒ 用户等到了一个永远不会到来的动作。
+            const reason = this.silenceReason();
+            if (reason) return reason;
             return (
               `The world is still advancing, but the agent has not acted for ${Math.round(agentIdleMin)} min — ` +
               "it is waiting for the next decision window (or a model call is hung). " +
@@ -1881,6 +1941,12 @@
             ? `${lastTool.tool || "tool"}${lastTool.ok === false ? " (failed)" : ""} — ${lastTool.summary || ""}`
             : "—",
           turns: `${U.fmtInt(t.activeTurn || 0)} active / ${U.fmtInt(t.turns || 0)} total`,
+          /**
+           * The action budget (D137/D148): how many actions the model has
+           * produced, out of the budget, plus the calls that failed (a failure
+           * is **not** an action, but it must be visible).
+           */
+          actions: actionText(t.action),
         };
       },
 

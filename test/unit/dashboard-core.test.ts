@@ -260,6 +260,7 @@ describe("session store", () => {
 				sessionId: "sess-t",
 				startedAt: 1,
 				lastActivityAt: 2,
+				action: { budget: null, answers: 0, failures: 0 },
 				turns: 3,
 				activeTurn: 3,
 				steps: [],

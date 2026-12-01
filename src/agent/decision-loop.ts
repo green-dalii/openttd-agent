@@ -72,6 +72,15 @@ export interface DecisionLoopCtx {
 		limits?: RunLimits;
 		/** Whether the model has a price table; a cost cap cannot fire without one. */
 		costKnown?: boolean;
+		/**
+		 * Backoff before the next attempt after a provider failure (ms).
+		 *
+		 * 可注入是为了**测试**：真机的退避是 15s→300s，测试里必须是 0，
+		 * 否则一个用例要跑几分钟（测试不该睡 15 秒）。
+		 */
+		failureBackoffMs?: (consecutiveFailures: number) => number;
+		/** How many consecutive provider failures end the run (default 6). */
+		maxConsecutiveFailures?: number;
 	};
 	isStopRequested(): boolean;
 	/** Ask the run to stop (used by the horizon watcher, G1). */
@@ -169,6 +178,29 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 	const decisionTickMs = ctx.opts.decisionTickMs ?? 1_000;
 	const maxDecisions = ctx.opts.maxDecisions ?? 0; // 0 = bounded only by run length
 
+	/**
+	 * Consecutive provider failures (D148).
+	 *
+	 * 限流不是"这一局失败"，而是"现在问不了" ⇒ 框架**退避后重试**（provider
+	 * 恢复了就继续干）。但 provider 一直坏时不能无限重试 ⇒ 连续失败到上限就
+	 * **结束这一局并说明原因**（而不是挂着让人以为还在跑）。
+	 */
+	let consecutiveFailures = 0;
+	/** The action budget has been announced (once). */
+	let budgetAnnounced = false;
+
+	/** Backoff before the next attempt after a provider failure (ms). */
+	const failureBackoffMs = (n: number): number =>
+		ctx.opts.failureBackoffMs?.(n) ?? Math.min(15_000 * 2 ** Math.max(0, n - 1), 300_000);
+
+	/**
+	 * How many consecutive provider failures end the run.
+	 *
+	 * 6 次退避（15/30/60/120/240/300 秒）覆盖约 13 分钟 ⇒ 真机上 8 分钟的限流
+	 * 能等到恢复；再久就是 provider 坏了，这一局没有意义。
+	 */
+	const MAX_CONSECUTIVE_FAILURES = ctx.opts.maxConsecutiveFailures ?? 6;
+
 	function handlePhase(phase: string): void {
 		recordPhase(tracker, phase);
 		// One snapshot per construction phase: the "阶段性游戏画面"
@@ -263,6 +295,33 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 			}
 			const due = ctx.scheduler.take(ctx.now(), nowDay);
 			if (!due) {
+				// 动作预算用完了：框架不再问模型（D137）。
+				//
+				// 但"不再问"**不等于"这一局永远挂着"**（真机 2026-12-01：没有视界
+				// 时，预算用完后循环空转了 42 分钟，页面上只说"agent 不动了"）⇒
+				//   - 有视界：世界继续跑到视界（分数在整段窗口上量，两臂可比），
+				//     agent 不再动作这件事**要说出来**；
+				//   - 没视界：这一局**就此结束**（否则永远不结束）。
+				if (ctx.scheduler.budgetSpent()) {
+					if (!budgetAnnounced) {
+						budgetAnnounced = true;
+						const used = ctx.scheduler.answeredCount();
+						const budget = ctx.scheduler.budget();
+						console.log(
+							`[agent] action budget spent (${used}/${budget} answers) - the agent will not ask the model again`,
+						);
+						ctx.audit.write({
+							type: "note",
+							ts: ctx.now(),
+							message: `action budget spent (${used}/${budget} answers): the agent will not act again`,
+							data: { answers: used, budget },
+						});
+					}
+					if (!episode) {
+						console.log("[agent] action budget spent and no episode horizon - stopping");
+						break;
+					}
+				}
 				await sleep(decisionTickMs);
 				continue;
 			}
@@ -321,6 +380,8 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 			// only as the VERIFIED kind implemented in freeze.ts, and only when asked
 			// for (it trades wall-clock for a snapshot the model can trust).
 			let plan: DecisionPlan | null = null;
+			/** Set when the provider refused to answer (D148). */
+			let failure: { message: string } | null = null;
 			// 已验证的冻结（可选，SPEC §10.59）：把"模型思考 + 工具执行"整段包在
 			// pause/unpause 里，使动作落在模型真正见过的世界上。release 在 finally
 			// 里（§10.26 的永久冻结就是漏了 finally）；控制器本身还有看门狗。
@@ -355,11 +416,51 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 					jobActions: Object.fromEntries(ctx.routeActions().map((r) => [r.job, r.command])),
 				});
 				plan = out.plan;
+				failure = out.failure ?? null;
 				ctx.telemetry.onActivity?.();
 			} finally {
 				if (horizonWatch) clearInterval(horizonWatch);
 				await lease?.release();
 			}
+
+			// A provider that refused: this decision produced **no answer** (D148).
+			// ⇒ 动作预算不消耗它（预算数的是答案）；
+			// ⇒ 原因原样记下（audit + telemetry 已经记了 provider 的原话）；
+			// ⇒ 退避后重试（provider 恢复了就继续干）；
+			// ⇒ 一直坏 ⇒ 结束这一局并说明原因（而不是空转到天荒地老）。
+			if (failure) {
+				consecutiveFailures += 1;
+				ctx.telemetry.noteActionOutcome?.(false);
+				const backoff = failureBackoffMs(consecutiveFailures);
+				console.log(
+					`[agent] the model call failed (${consecutiveFailures}/${MAX_CONSECUTIVE_FAILURES}): ` +
+						`${failure.message} - retrying in ${Math.round(backoff / 1000)}s`,
+				);
+				ctx.audit.write({
+					type: "note",
+					ts: ctx.now(),
+					message: `the model call failed: ${failure.message}`,
+					data: { error: failure.message, consecutiveFailures, backoffMs: backoff },
+				});
+				if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+					console.log(
+						`[agent] the provider failed ${consecutiveFailures} times in a row (last: ${failure.message}) - stopping`,
+					);
+					ctx.audit.write({
+						type: "note",
+						ts: ctx.now(),
+						message: `the provider failed ${consecutiveFailures} times in a row: ${failure.message}`,
+						data: { error: failure.message, consecutiveFailures },
+					});
+					break;
+				}
+				await sleep(backoff);
+				continue;
+			}
+			consecutiveFailures = 0;
+			// The model answered: this is one action of the budget (D137/D148).
+			ctx.scheduler.markAnswered();
+			ctx.telemetry.noteActionOutcome?.(true);
 
 			// SPEC §4.2 step 5: honour the model's own wake-up ("或等待条件满足").
 			// The framework only parses it; the content is the model's call.
