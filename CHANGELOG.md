@@ -11,6 +11,14 @@
 
 ### Added
 
+- **`--decision-cadence-days N`: two decisions are at least N game days apart.** The decision loop was
+  triggered by events, so how long the model thought decided where the next decision landed: two runs on
+  the same seed covered **711 game days and 400** - two different lengths of work, compared as if they were
+  the same one. The knob pins the gap between two decisions to N game days, and turns on the verified
+  freeze while it is on (the world stands still while the model thinks, otherwise the cadence only hides
+  the window difference). A run that declares a cadence but did not freeze for every decision is excluded
+  by name ("cadence not honoured"). Default 0 = off, so old runs keep their meaning.
+
 - **The dashboard now shows the evidence behind the numbers, not just the verdict.** The History page gained a **capability trend** (delivered or operating profit, per line or per vehicle) on its own chart - one axis at a time, because the units differ and a shared scale would be a lie. The Compare page's normalised table has **two modes**: the model means and the **per-run rows behind them**, so every average can be checked against the runs that produced it. The Live page gained a **"why?" button per line**, which opens the **route diagnosis** - the same server-side reason the agent's `diagnose_route` tool gets, with the facts split into loading end and unloading end, and "not measured" shown as such instead of 0.
 
 - **The dashboard now shows what the last experiments measured.** The History page lists each run's **operating profit per game
@@ -208,6 +216,16 @@ which was untrue. The wording now comes from one place on the server (`DELIVERED
 
 ### Changed
 
+- **The tool catalogue is smaller, and says the same things.** Every request re-sends the schema and
+  description of all 17 tools (about 2,710 tokens of the roughly 3,200-token fixed cost per request). The
+  fact "commands are applied in order, each construction job runs to completion before the next one starts"
+  had been written out in six tool descriptions while the system prompt already said that actions are
+  asynchronous. It now lives in the system prompt once, and each description keeps only its own contract:
+  10,840 -> 9,641 characters (about 2,410 tokens, -11%), with no fact dropped. A test now pins the budget,
+  because every "let me add one clarifying sentence" quietly raises the price of every request. Honest
+  accounting: this is about 2% of a run's tokens - the bill is dominated by the conversation history that
+  is re-sent, not by the catalogue.
+
 - **The dashboard can now show what one decision was worth, next to what one line or one vehicle was worth.**
   The per-game-day reading mixes "how much did the agent do" with "how well did it do it" - the same pair of
   runs scored +19.12 per game day but -3.22 per decision. The History page's capability chart now switches
@@ -256,6 +274,13 @@ blocked calls were `build_freight_route`, `build_bus_route` and `set_route_vehic
 operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and the tokens per delivered unit **halved**. The default is now 24.
 
 ### Fixed
+
+- **A tool call refused by the framework is no longer counted as a tool failure.** The budget stops the
+  agent on purpose and the tool never runs; counting that as "the model used the tools badly" blames the
+  model for the harness's decision. A real check on the same seed found 27 "failures" of which **0** were
+  budget refusals and **27** were real tool errors - the two can now be told apart in the audit, in the
+  telemetry and on the Live page (a separate "Budget refusals" count). Older runs, which have no such
+  field, keep the old reading.
 
 - **A spent tool budget now ends the turn.** A real run made 56 tool calls in one decision: 24 ran,
   32 were refused - and every refusal costs a request, because the model has to be told. The model kept
