@@ -573,6 +573,19 @@
     rows.push({ label: "Backend", text: plan.backend ? String(plan.backend) : "—", known: !!plan.backend });
     rows.push({ label: "Thinking level", text: plan.thinkingLevel ? String(plan.thinkingLevel) : "—", known: !!plan.thinkingLevel });
     rows.push({ label: "Tool budget", text: num(plan.toolBudget, 0), known: typeof plan.toolBudget === "number" });
+    // The action budget and the cadence are part of the promise: the cells must
+    // act the same number of times and decide on the same game days, otherwise
+    // they are not the experiment the plan described (D152/D137).
+    rows.push({
+      label: "Action budget",
+      text: num(plan.decisionBudget, 0),
+      known: typeof plan.decisionBudget === "number",
+    });
+    rows.push({
+      label: "Decision cadence (game days)",
+      text: typeof plan.cadenceDays === "number" ? num(plan.cadenceDays, 0) : "—",
+      known: typeof plan.cadenceDays === "number",
+    });
     rows.push({ label: "Memory arm", text: plan.memoryArm ? String(plan.memoryArm) : "—", known: !!plan.memoryArm });
     return rows;
   }

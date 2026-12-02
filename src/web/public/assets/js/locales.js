@@ -225,6 +225,7 @@ window.I18nMessages = {
     "Thinking": "思考",
     "Cost cap": "花费上限",
     "Decision cadence (game days)": "决策节拍（游戏日）",
+    "Action budget": "动作预算",
     "Preview": "预览",
     "Start with these settings": "用这些设置开跑",
     "blank = the server's seed": "留空 = 用服务端默认的种子",
