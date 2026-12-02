@@ -145,8 +145,12 @@ export interface FinalizeAndReflectArgs {
  * 老局（没有 `action` 计数）⇒ 回退到“发起过的决策数”（旧口径，不假装更精确）。
  */
 export function decisionDenominator(t: TelemetrySnapshot): number {
-	const answers = t.action?.answers ?? 0;
-	return answers > 0 ? answers : t.totals.decisions;
+	// No `action` counter (an old record) ⇒ the old denominator.
+	if (!t.action) return t.totals.decisions;
+	// The answers are known: zero answers means **no action** ⇒ the per-decision
+	// reading is "not measured" (the denominator is 0 ⇒ the reading function
+	// returns null), never "profit divided by the attempts".
+	return t.action.answers;
 }
 
 export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promise<number> {

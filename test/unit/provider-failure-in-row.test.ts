@@ -19,6 +19,7 @@ import { toGameMetric, metricExclusion } from "../../src/evolution/metrics.js";
 import { armStats } from "../../src/evolution/metrics.js";
 import { classifyOutcome } from "../../src/evolution/outcome.js";
 import { decisionDenominator } from "../../src/agent/reflect-run.js";
+import { operatingProfitPerDecision } from "../../src/game/operating-profit.js";
 import { SessionStore } from "../../src/agent/session-store.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,7 +95,12 @@ describe("D155 ③ 每决策读数的分母是**动作数**", () => {
 
 	it("老局没有 action 计数 ⇒ 回退到发起过的决策数（不假装更精确）", () => {
 		expect(decisionDenominator(snap(undefined, 8))).toBe(8);
-		expect(decisionDenominator(snap({ budget: 6, answers: 0, failures: 8 }, 8))).toBe(8);
+	});
+
+	it("一个答案都没有 ⇒ 分母是 0（没有动作 ⇒ 每决策读数是「没测到」，不是除以尝试次数）", () => {
+		expect(decisionDenominator(snap({ budget: 6, answers: 0, failures: 8 }, 8))).toBe(0);
+		// ⇒ 读数函数拿到 0 ⇒ null（"没测到"），不是 profit/8。
+		expect(operatingProfitPerDecision(1000, decisionDenominator(snap({ budget: 6, answers: 0, failures: 8 }, 8)))).toBeNull();
 	});
 });
 
