@@ -45,6 +45,14 @@ interface Args {
 	 * say what budget it ran with.
 	 */
 	decisionBudget?: number;
+	/**
+	 * The **decision cadence** in game days (D152): the world stands still while
+	 * the model thinks, so the decisions of two arms land on the same dates.
+	 *
+	 * Why it travels to both arms: the cadence decides **the window** each arm
+	 * is measured over ⇒ two arms with different cadences are not comparable.
+	 */
+	decisionCadenceDays?: number;
 	seed: number;
 	/** 自变量（memory = 记忆注入 / freeze = 决策期冻结）——两臂只差这一个。 */
 	vary: "memory" | "freeze";
@@ -157,6 +165,9 @@ function parseArgs(argv: string[]): Args {
 		...(get("--decision-budget") !== undefined
 			? { decisionBudget: Number(get("--decision-budget")) }
 			: {}),
+		...(get("--decision-cadence-days") !== undefined
+			? { decisionCadenceDays: Number(get("--decision-cadence-days")) }
+			: {}),
 		armOrder: (get("--arm-order") ?? "ctl-first") as "ctl-first" | "trt-first",
 	};
 }
@@ -187,6 +198,7 @@ function runOne(
 	extra: string[],
 	contextBudgetTokens?: number,
 	decisionBudget?: number,
+	decisionCadenceDays?: number,
 ): number {
 	console.log(`### ${label} start ${new Date().toISOString()}`);
 	// Per-run log files: the A/B verdict needs post-mortem access to each run's
@@ -200,6 +212,9 @@ function runOne(
 			? ["--context-budget-tokens", String(contextBudgetTokens)]
 			: []),
 		...(decisionBudget !== undefined ? ["--decision-budget", String(decisionBudget)] : []),
+		...(decisionCadenceDays !== undefined
+			? ["--decision-cadence-days", String(decisionCadenceDays)]
+			: []),
 		...extra], {
 		stdio: ["ignore", fd, fd],
 		env: { ...process.env, OPENTTD_DATA_DIR: dir },
@@ -233,6 +248,7 @@ if (args.mode === "sequential") {
 				[],
 				args.contextBudgetTokens,
 				args.decisionBudget,
+				args.decisionCadenceDays,
 			),
 		);
 	}
@@ -272,6 +288,7 @@ for (let i = 1; i <= args.n; i++) {
 			arm === "control" ? controlFlags(args.vary) : treatmentFlags(args.vary),
 			args.contextBudgetTokens,
 			args.decisionBudget,
+			args.decisionCadenceDays,
 		);
 		if (arm === "control") codes.control.push(code);
 		else codes.treatment.push(code);

@@ -67,6 +67,8 @@ export interface RunKnobInput {
 	decisionBudget?: KnobValue;
 	/** Base backoff (ms) before retrying a failed model call. */
 	failureBackoffMs?: KnobValue;
+	/** The decision cadence in game days (0 = off); D152. */
+	cadenceDays?: KnobValue;
 	/** Stop after this many tokens (null = no cap). */
 	tokenLimit?: KnobValue;
 	/** Stop after this much spend in USD (null = no cap). */
@@ -123,6 +125,8 @@ export interface RunKnobs {
 	decisionBudget: number;
 	/** Base backoff (ms) before retrying a failed model call (D148). */
 	failureBackoffMs: number;
+	/** The decision cadence in game days (0 = off); D152. */
+	cadenceDays: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -150,6 +154,8 @@ export interface RunKnobDefaults {
 	decisionBudget: number;
 	/** Base backoff (ms) before retrying a failed model call (D148). */
 	failureBackoffMs: number;
+	/** The decision cadence in game days (0 = off); D152. */
+	cadenceDays: number;
 	tokenLimit: number | null;
 	costLimit: number | null;
 	backend: RunBackend;
@@ -273,6 +279,7 @@ export function resolveRunKnobs(
 	let toolBudget = defaults.toolBudget;
 	let decisionBudget = defaults.decisionBudget;
 	let failureBackoffMs = defaults.failureBackoffMs;
+	let cadenceDays = defaults.cadenceDays;
 	try {
 		const knobs = resolveScaffoldKnobs({
 			LLM_THINKING: isAbsent(input.thinkingLevel) ? defaults.thinkingLevel : String(input.thinkingLevel),
@@ -285,11 +292,15 @@ export function resolveRunKnobs(
 			LLM_FAILURE_BACKOFF_MS: isAbsent(input.failureBackoffMs)
 				? String(defaults.failureBackoffMs)
 				: String(input.failureBackoffMs),
+			LLM_DECISION_CADENCE_DAYS: isAbsent(input.cadenceDays)
+				? String(defaults.cadenceDays)
+				: String(input.cadenceDays),
 		});
 		thinkingLevel = knobs.thinkingLevel;
 		toolBudget = knobs.toolBudget;
 		decisionBudget = knobs.decisionBudget;
 		failureBackoffMs = knobs.failureBackoffMs;
+		cadenceDays = knobs.cadenceDays;
 	} catch (e) {
 		problems.push(
 			bad(
@@ -338,6 +349,7 @@ export function resolveRunKnobs(
 		contextBudgetTokens: defaults.contextBudgetTokens,
 		decisionBudget,
 		failureBackoffMs,
+		cadenceDays,
 		tokenLimit,
 		costLimit,
 		backend,

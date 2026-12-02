@@ -31,6 +31,20 @@ export interface SchedulerOptions {
 	 * 用完预算之后框架**不再问**（而不是问得更频繁）：问得更多会让预算失去意义。
 	 */
 	maxDecisions?: number;
+	/**
+	 * The **decision cadence**: the minimum number of game days between two
+	 * decisions (0 = off, the old behaviour).
+	 *
+	 * 为什么需要它（D152）：一次决策是 4–7 分钟墙钟，而**世界照跑** ⇒ 一次
+	 * 决策吃掉 150–280 个游戏日 ⇒ 400 天的视界里只塞得下 2–4 次决策，而且
+	 * **两臂的窗口不一样** ⇒ 「每游戏日」的分母不同 ⇒ 读数不可比。
+	 * 有了节拍，两次决策之间至少隔 N 个游戏日 ⇒ 两臂的决策**落在同样的日期**
+	 * ⇒ 窗口可比。
+	 *
+	 * 它只有在**模型思考期间世界不动**时才有意义（冻结，SPEC §10.59）⇒
+	 * 开了节拍就必须开冻结。
+	 */
+	minGameDaysBetweenDecisions?: number;
 }
 
 const DEFAULT_MIN_GAP_MS = 5_000;
@@ -64,6 +78,8 @@ export class DecisionScheduler {
 	private readonly minGapMs: number;
 	private readonly intervalDays: number;
 	private readonly maxDecisions: number;
+	/** Minimum game days between two decisions (0 = off). */
+	private readonly minGameDays: number;
 	/** Highest-priority trigger waiting for the throttle window to open. */
 	private queued: DecisionTrigger | null = null;
 	private lastDecidedAt = 0;
@@ -86,6 +102,7 @@ export class DecisionScheduler {
 		this.minGapMs = opts.minGapMs ?? DEFAULT_MIN_GAP_MS;
 		this.intervalDays = opts.intervalGameDays ?? DEFAULT_INTERVAL_DAYS;
 		this.maxDecisions = opts.maxDecisions ?? DEFAULT_MAX_DECISIONS;
+		this.minGameDays = Math.max(0, opts.minGameDaysBetweenDecisions ?? 0);
 	}
 
 	/**
@@ -184,6 +201,14 @@ export class DecisionScheduler {
 
 		const throttleOpen = !this.hasDecided || now - this.lastDecidedAt >= this.minGapMs;
 		if (!throttleOpen) return null;
+
+		// The cadence: the world must have advanced N game days since the last
+		// decision (D152). Without it, an event or a phase change fires the very
+		// next question — and the two arms of a comparison would then decide on
+		// different dates, in different phases of the game.
+		if (this.hasDecided && this.minGameDays > 0 && gameDay - this.lastDecidedDay < this.minGameDays) {
+			return null;
+		}
 
 		let trigger: DecisionTrigger | null = null;
 		if (this.queued) {

@@ -85,6 +85,8 @@ export interface LlmConfig {
 		decisionBudget: number;
 		/** Base backoff (ms) before retrying a failed model call. */
 		failureBackoffMs: number;
+		/** The decision cadence in game days (0 = off); D152. */
+		cadenceDays: number;
 	};
 	/**
 	 * P4: spend caps (validated; see run-budget.ts). Parsed here so the CLI

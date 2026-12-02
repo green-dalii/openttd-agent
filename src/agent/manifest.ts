@@ -73,6 +73,13 @@ export interface RunManifest {
 	 * ⇒ 两臂退避不同 ⇒ 遇到限流时**动作量不同** ⇒ 读数不可比。
 	 */
 	failureBackoffMs: number | null;
+	/**
+	 * The decision cadence in game days (null = not recorded / legacy rows).
+	 *
+	 * 为什么进 manifest（D152）：节拍决定「两次决策之间世界走过多少天」
+	 * ⇒ 两臂节拍不同 ⇒ 窗口不同 ⇒ 读数不可比。
+	 */
+	cadenceDays: number | null;
 	/** Fingerprint of (system prompt + tool set) computed from source. */
 	scaffoldHash: string | null;
 	/** Fingerprint of the FIRST provider payload actually serialized (harness only). */
@@ -134,6 +141,7 @@ export function projectManifest(src: Partial<RunManifest> | null | undefined): R
 		toolBudget: src?.toolBudget ?? null,
 		decisionBudget: src?.decisionBudget ?? null,
 		failureBackoffMs: src?.failureBackoffMs ?? null,
+		cadenceDays: src?.cadenceDays ?? null,
 		scaffoldHash: src?.scaffoldHash ?? null,
 		payloadHash: src?.payloadHash ?? null,
 		payloadShapeHash: src?.payloadShapeHash ?? null,
@@ -158,6 +166,7 @@ export const MANIFEST_FIELDS = [
 	"toolBudget",
 	"decisionBudget",
 	"failureBackoffMs",
+	"cadenceDays",
 	"scaffoldHash",
 	"payloadHash",
 	"payloadShapeHash",

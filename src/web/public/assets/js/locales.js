@@ -829,6 +829,7 @@ window.I18nMessages = {
     "effective config": "生效的配置",
     "evolution API is disabled": "evolution API 已关闭",
     "horizon not reached": "没到视界",
+    "cadence not honoured": "决策节拍没生效",
     "cost cap reached": "到了花费上限",
     "token cap reached": "到了 token 上限",
     "keep the server's setting": "沿用服务端的设置",

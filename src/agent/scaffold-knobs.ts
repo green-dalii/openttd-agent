@@ -45,6 +45,15 @@ export const DEFAULT_DECISION_BUDGET = 12;
  */
 export const DEFAULT_FAILURE_BACKOFF_MS = 15_000;
 
+/**
+ * Default **decision cadence**: game days between two decisions (0 = off).
+ *
+ * 为什么默认是 0（关）（D152）：节拍会改变模型的处境（世界不再在它思考时前进）
+ * ⇒ 它是**脚手架变更** ⇒ 旧数据只能当"改前基线"。所以先作为旋钮，
+ * 用真实对局验证它真的让窗口可控，再决定要不要变成默认。
+ */
+export const DEFAULT_DECISION_CADENCE_DAYS = 0;
+
 export interface ScaffoldKnobs {
 	thinkingLevel: ThinkingLevelName;
 	toolBudget: number;
@@ -75,6 +84,13 @@ export interface ScaffoldKnobs {
 	 * 测试与短实验用 100ms 级别（真机测试不能睡 15 秒）。
 	 */
 	failureBackoffMs: number;
+	/**
+	 * The decision cadence in game days (0 = off).
+	 *
+	 * 为什么进 manifest（D152）：节拍决定「模型每次被问时，世界走过多少天」
+	 * ⇒ 两臂节拍不同 ⇒ 窗口不同 ⇒ 读数不可比 ⇒ 必须像动作预算一样记下来。
+	 */
+	cadenceDays: number;
 }
 
 /**
@@ -132,5 +148,16 @@ export function resolveScaffoldKnobs(env: Record<string, string | undefined>): S
 		}
 		failureBackoffMs = n;
 	}
-	return { thinkingLevel, toolBudget, contextBudgetTokens, decisionBudget, failureBackoffMs };
+	const rawCadence = (env.LLM_DECISION_CADENCE_DAYS ?? "").trim();
+	let cadenceDays = DEFAULT_DECISION_CADENCE_DAYS;
+	if (rawCadence !== "") {
+		const n = Number(rawCadence);
+		if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
+			throw new Error(
+				`LLM_DECISION_CADENCE_DAYS: expected a non-negative integer, got "${rawCadence}"`,
+			);
+		}
+		cadenceDays = n;
+	}
+	return { thinkingLevel, toolBudget, contextBudgetTokens, decisionBudget, failureBackoffMs, cadenceDays };
 }

@@ -910,6 +910,7 @@ export type MetricExclusion =
 	| "token cap reached"
 	| "cost cap reached"
 	| "measurement window never opened"
+	| "cadence not honoured"
 	| "outcome not measured";
 
 export function metricExclusion(m: GameMetric | null | undefined): MetricExclusion | null {
@@ -934,6 +935,15 @@ export function metricExclusion(m: GameMetric | null | undefined): MetricExclusi
 	// **不同的问题**放在一张表里比（E2：6 格里 2 格如此）。
 	if (m.scenario === "prebuilt" && m.scenarioReason === "timeout") {
 		return "measurement window never opened";
+	}
+	// **节拍没生效的局不可比**（D152）：manifest 说这一局用 30 游戏日的决策节拍，
+	// 但冻结（模型思考时世界不动）没有对**每一次**决策生效 ⇒ 世界在模型思考时
+	// 照跑 ⇒ 实际窗口不是 manifest 说的那个 ⇒ 两臂的窗口又不一样了。
+	// 不排除它，比较就会在"窗口不同"的两局之间做（2026-12-01：711 天 vs 400 天）。
+	const cadenceDays = m.manifest?.cadenceDays ?? 0;
+	if (typeof cadenceDays === "number" && cadenceDays > 0) {
+		const confirmed = m.freeze?.confirmed ?? 0;
+		if (confirmed < (m.decisions ?? 0)) return "cadence not honoured";
 	}
 	if (m.deliveredRun === null || m.deliveredRun === undefined) return "outcome not measured";
 	return null;

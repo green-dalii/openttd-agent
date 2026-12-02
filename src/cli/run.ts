@@ -67,6 +67,8 @@ interface CliArgs {
 	contextBudgetTokens?: number;
 	/** The action budget: how many times the framework may ask the model. */
 	decisionBudget?: number;
+	/** The decision cadence in game days (0 = off); D152. */
+	decisionCadenceDays?: number;
 	/** P4: stop the run after this many tokens (env LLM_TOKEN_LIMIT). */
 	llmTokenLimit?: number;
 	/** P4: stop the run after this much spend (env LLM_COST_LIMIT). */
@@ -89,6 +91,7 @@ export function parseArgs(argv: string[]): CliArgs {
 	let toolBudget: number | undefined;
 	let contextBudgetTokens: number | undefined;
 	let decisionBudget: number | undefined;
+	let decisionCadenceDays: number | undefined;
 	let llmTokenLimit: number | undefined;
 	let llmCostLimit: string | undefined;
 	let timeoutMs = 15_000;
@@ -191,6 +194,9 @@ export function parseArgs(argv: string[]): CliArgs {
 			case "--decision-budget":
 				decisionBudget = parseIntNum(argv[++i], "--decision-budget");
 				break;
+			case "--decision-cadence-days":
+				decisionCadenceDays = parseIntNum(argv[++i], "--decision-cadence-days");
+				break;
 			case "--llm-token-limit":
 				llmTokenLimit = parseIntNum(argv[++i], "--llm-token-limit");
 				break;
@@ -250,6 +256,7 @@ export function parseArgs(argv: string[]): CliArgs {
 		mode, year, seed, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, addVehicles, shrinkTo, retireJob, secondRoute, freeze, probeGsBuy, probeGsRoute,
 		llmBaseUrl, llmApiKey, llmModel, llmApi, llmProvider, thinking, toolBudget, contextBudgetTokens,
 		decisionBudget,
+		decisionCadenceDays,
 		llmTokenLimit, llmCostLimit,
 		offlineDemo, skipPreflight,
 		injectMemory,
@@ -309,6 +316,14 @@ Usage:
                      quality instead of mixing in "how much did it do". Recorded
                      in the manifest (runs with different budgets are not
                      comparable).
+  --decision-cadence-days N
+                     agent: game days between two decisions (default 0 = off).
+                     The world stands still while the model thinks, so the
+                     decisions of two runs land on the SAME dates and the
+                     reading windows are comparable. 0 keeps the old
+                     behaviour, where one decision consumed 150-280 game days
+                     and two arms of a comparison ended up with different
+                     windows. Recorded in the manifest.
   --llm-token-limit N  agent: stop the run once total tokens reach N (default none)
   --llm-cost-limit C   agent: stop the run once spend reaches C (default none;
                        requires a model with a price table)
@@ -356,6 +371,9 @@ async function main(): Promise<number> {
 	}
 	if (args.decisionBudget !== undefined) {
 		overrides.LLM_DECISION_BUDGET = String(args.decisionBudget);
+	}
+	if (args.decisionCadenceDays !== undefined) {
+		overrides.LLM_DECISION_CADENCE_DAYS = String(args.decisionCadenceDays);
 	}
 	// P4: spend caps (resolveRunLimits validates in the runner).
 	if (args.llmTokenLimit !== undefined) overrides.LLM_TOKEN_LIMIT = String(args.llmTokenLimit);

@@ -41,7 +41,7 @@ import type { Model } from "@earendil-works/pi-ai";
 /** pi-agent-core's StreamFn, via AgentOptions. */
 type AgentOptionsStreamFn = AgentOptions["streamFn"];
 import { DecisionScheduler, DEFAULT_MAX_DECISIONS } from "./scheduler.js";
-import { DEFAULT_FAILURE_BACKOFF_MS } from "./scaffold-knobs.js";
+import { DEFAULT_DECISION_CADENCE_DAYS, DEFAULT_FAILURE_BACKOFF_MS } from "./scaffold-knobs.js";
 import { buildStageView } from "./stage-view.js";
 import { createOperatingProfitLedger } from "../game/operating-profit.js";
 import { captureMinimap, MINIMAP_REL_PATH } from "../game/minimap.js";
@@ -93,6 +93,15 @@ import { prebuiltTimeoutMs, runPrebuiltScenario } from "./prebuilt.js";
 
 /** Blueprint job id used by the prebuilt scenario (same one the v02 oracle uses). */
 export const PREBUILT_JOB = 101;
+
+/**
+ * How long the world may stay frozen for ONE decision (ms).
+ *
+ * 为什么是 15 分钟（D152）：看门狗的作用是抦住**卡死**的决策，不是抦住**慢**的
+ * 决策 —— 真机上一次决策要 4–7 分钟（模型思考 + 工具执行），旧的 120 秒上限会在
+ * 决策中途把世界放出来 ⇒ 节拍失效（世界在模型思考时又走了好几个月）。
+ */
+const FREEZE_MAX_HOLD_MS = 900_000;
 
 
 export interface AgentRunOptions {
@@ -274,6 +283,7 @@ async function runEpisode(
 		contextBudgetTokens: 0,
 		decisionBudget: DEFAULT_MAX_DECISIONS,
 		failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
+		cadenceDays: DEFAULT_DECISION_CADENCE_DAYS,
 	};
 
 	// Decision cadence + the causality window handed to the model. The framework
@@ -285,6 +295,9 @@ async function runEpisode(
 		// Fixed ⇒ the run's action count is a budget, not a side effect of how
 		// long the game happened to run (D137).
 		maxDecisions: scaffold.decisionBudget,
+		// The decision cadence (D152): the minimum game days between two
+		// decisions. 0 = off (the old behaviour).
+		minGameDaysBetweenDecisions: scaffold.cadenceDays,
 	});
 	// Decision->outcome ledger: which decision ordered which route, and what was
 	// observed afterwards. Reflection used to receive only outcome summaries and
@@ -379,7 +392,7 @@ async function runEpisode(
 	};
 
 	const freezeCtl =
-		opts.freeze === true
+		(opts.freeze === true || scaffold.cadenceDays > 0)
 			? makeFreezeController({
 					pause: () => {
 						markWorldHeld();
@@ -391,6 +404,10 @@ async function runEpisode(
 					},
 					now: () => Date.now(),
 					log: (m) => console.log(m),
+					// The hold limit must exceed one decision: a decision is minutes
+					// of wall clock, and the watchdog exists to catch a **hung**
+					// decision, not a slow one (D152).
+					maxHoldMs: FREEZE_MAX_HOLD_MS,
 				})
 			: undefined;
 
@@ -1338,6 +1355,9 @@ async function runEpisode(
 			// with different budgets are not comparable (D137).
 			decisionBudget: scaffold.decisionBudget,
 			failureBackoffMs: scaffold.failureBackoffMs,
+			// The decision cadence (D152): with it, two runs decide on the same
+			// game dates ⇒ the reading windows are comparable.
+			cadenceDays: scaffold.cadenceDays,
 			// The context budget changes **what the model sees** ⇒ it is a scaffold
 			// difference and must be in the manifest (comparability, SPEC §10.120).
 			contextBudgetTokens: scaffold.contextBudgetTokens,
