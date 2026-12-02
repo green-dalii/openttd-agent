@@ -223,7 +223,11 @@ which was untrue. The wording now comes from one place on the server (`DELIVERED
   per-day threshold would open the gate for everything. Each measure now has its own threshold
   (**16.67 per game day**, **2,222 per decision**), and the per-decision one is stated together with
   the regime it belongs to (400 game days of horizon, an action budget of 3, a 30-day decision
-  cadence) - change the regime and it needs its own calibration.
+  cadence) - change the regime and it needs its own calibration. Reachability was measured on three
+  clean real runs in that regime: +20.66, +36.90 and +36.91 per game day and +2,755, +4,944 and
+  +4,921 per decision. Three strategy cards each accumulated three verified games (mean +31.49 per
+  game day, +4,207 per decision), so the promotion gate opened on the new scaffold. The sample is
+  three games: the threshold is a conversion, not a quantile, and the variance is still not measured.
 
 - **The tool catalogue is smaller, and says the same things.** Every request re-sends the schema and
   description of all 17 tools (about 2,710 tokens of the roughly 3,200-token fixed cost per request). The
