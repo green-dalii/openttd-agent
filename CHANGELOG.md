@@ -289,7 +289,7 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   at all, so two cells decided on different game days and measured different windows (the same seed once
   produced 711 days against 400). The plan now carries the cadence, every cell gets the plan's budget and
   cadence, and a comparison of more than one cell without a cadence is refused by name ("the cells would
-  decide on different game days"). The Compare page has the knob (30 game days by default).
+  decide on different game days"). The Compare page has the knob (30 game days by default). The experiment runner refuses to start a multi-game experiment without one - the games would decide on different game days and each would be measured over a different window.
 - **The provider's failures no longer end up inside the readings.** A real run showed what a rate limit
   does to the numbers: the model answered twice, then failed six times in a row. The per-decision readings
   divided by the decisions *started* (8) instead of the actions taken (2), so the failures diluted the
