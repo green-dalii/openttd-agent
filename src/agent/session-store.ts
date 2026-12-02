@@ -623,7 +623,27 @@ export class SessionStore {
 	}
 
 	finalize(patch: Partial<SessionMeta> = {}): SessionMeta {
-		const meta = this.update({ endedAt: Date.now(), ...patch });
+		// The outcome **accumulates** (D155).
+		//
+		//  Why: the run may have recorded facts *while it ran* (the provider
+		//  failed too often, the action budget ran out) and the finalize's
+		//  outcome object only knows what it could read at the very end.
+		//  A wholesale replace would therefore **erase** those facts: a run
+		//  the provider cut short read as "delivered 2,188 units" (真机
+		//  2026-12-02: 6 次连续 429 结束的一局，账本里没有 providerFailed).
+		//
+		//  Rule: the patch's **defined** values win; an undefined value never
+		//  erases a recorded fact (that is how "not measured" stays "not
+		//  measured" and not 0).
+		const merged: Partial<SessionMeta> = { ...patch };
+		if (patch.outcome) {
+			const defined: Record<string, unknown> = {};
+			for (const [k, v] of Object.entries(patch.outcome as Record<string, unknown>)) {
+				if (v !== undefined) defined[k] = v;
+			}
+			merged.outcome = { ...(this.meta.outcome ?? {}), ...defined };
+		}
+		const meta = this.update({ endedAt: Date.now(), ...merged });
 		// Record the cross-game metric here rather than in the runner: every
 		// completion path (normal, emergency, reconcile) goes through finalize or
 		// the reconciler, so this is the one place that cannot be forgotten.

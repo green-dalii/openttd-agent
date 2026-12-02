@@ -19,6 +19,10 @@ import { toGameMetric, metricExclusion } from "../../src/evolution/metrics.js";
 import { armStats } from "../../src/evolution/metrics.js";
 import { classifyOutcome } from "../../src/evolution/outcome.js";
 import { decisionDenominator } from "../../src/agent/reflect-run.js";
+import { SessionStore } from "../../src/agent/session-store.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { SessionMeta } from "../../src/agent/session-store.js";
 
 function meta(over: Partial<SessionMeta["outcome"]> = {}, totals: Partial<SessionMeta["totals"]> = {}): SessionMeta {
@@ -129,5 +133,34 @@ describe("D155 ⑤ 成本口径也用动作数当分母", () => {
 		const rows = [toGameMetric(meta({}, { decisions: 4 }))];
 		rows[0]!.totalTokens = 400000;
 		expect(armStats(rows).tokensPerDecision).toBeCloseTo(100000, 0);
+	});
+});
+
+describe("D155 ⑥ 结局在 finalize 时**累加**，不是被覆盖", () => {
+	it("跑的时候记下的 provider 故障不会被 finalize 抹掉", () => {
+		// 真机 2026-12-02：6 次连续 429 结束的一局，账本里没有 providerFailed
+		// ⇒ 结局由**分数**推导（读起来是"交付了 2,188 单位"的好局）。
+		const dir = mkdtempSync(join(tmpdir(), "d155-session-"));
+		const store = new SessionStore(dir, { id: "s1", seed: 11, mode: "agent" } as never);
+		store.update({ outcome: { providerFailed: true } });
+		store.finalize({
+			status: "aborted",
+			outcome: { constructionDone: true, deliveredRun: 2188, vehicles: undefined },
+		});
+		const meta = store.current();
+		expect(meta.outcome?.providerFailed).toBe(true);
+		expect(meta.outcome?.deliveredRun).toBe(2188);
+		// An undefined value never erases a recorded fact.
+		expect(meta.outcome?.vehicles).toBeUndefined();
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("finalize 写的已定义的值照样赢", () => {
+		const dir = mkdtempSync(join(tmpdir(), "d155-session-"));
+		const store = new SessionStore(dir, { id: "s2", seed: 11, mode: "agent" } as never);
+		store.update({ outcome: { deliveredRun: 1 } });
+		store.finalize({ outcome: { deliveredRun: 2 } });
+		expect(store.current().outcome?.deliveredRun).toBe(2);
+		rmSync(dir, { recursive: true, force: true });
 	});
 });
