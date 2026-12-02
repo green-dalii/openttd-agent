@@ -473,6 +473,8 @@ li.step { border: 1px solid var(--line); border-left: 3px solid var(--muted); bo
 li.step.msg { border-left-color: var(--info); }
 li.step.tool-ok { border-left-color: var(--pos); }
 li.step.tool-bad { border-left-color: var(--neg); }
+/* D151: a budget refusal is neither success nor failure — the framework stopped it. */
+li.step.tool-refused { border-left-color: var(--warn); }
 .step-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .step-title { font-size: 12.5px; flex: 1 1 auto; word-break: break-word; }
 .step-text { margin-top: 6px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; color: var(--ink-dim); }

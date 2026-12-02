@@ -223,6 +223,11 @@ export interface SessionTotals {
 	decisions: number;
 	toolCalls: number;
 	toolFailures: number;
+	/**
+	 * Tool calls the framework refused (the per-decision budget was spent).
+	 * D151: not failures - they never ran.
+	 */
+	budgetBlocks?: number;
 	usage: {
 		input: number;
 		output: number;
@@ -314,6 +319,7 @@ function emptyTotals(): SessionTotals {
 		decisions: 0,
 		toolCalls: 0,
 		toolFailures: 0,
+		budgetBlocks: 0,
 		usage: {
 			input: 0,
 			output: 0,
@@ -570,6 +576,7 @@ export class SessionStore {
 				decisions: t.totals.decisions,
 				toolCalls: t.totals.toolCalls,
 				toolFailures: t.totals.toolFailures,
+				budgetBlocks: t.totals.budgetBlocks,
 				usage: {
 					...t.usage.total,
 					// Cost is only a measurement when the model has a price table:
@@ -823,7 +830,7 @@ export function buildStageSummary(
 		turn,
 		note:
 			`${gameDate}: ${t.decisions} decisions, ${t.toolCalls} tool calls ` +
-			`(${t.toolFailures} failed), ${t.events} events, ${tokens} tokens`,
+			`(${t.toolFailures} failed, ${t.budgetBlocks ?? 0} refused), ${t.events} events, ${tokens} tokens`,
 		totals: { events: t.events, decisions: t.decisions, toolCalls: t.toolCalls, usage: { ...t.usage } },
 	};
 }

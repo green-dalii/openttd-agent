@@ -27,7 +27,7 @@ const FACTS: Record<OutcomeClass, Record<string, unknown>> = {
 	delivered: { deliveredRun: 12, constructionDone: true },
 	delivered_nothing: { deliveredRun: 0, constructionDone: true },
 	no_construction: { deliveredRun: 0, constructionDone: false },
-	refused: { deliveredRun: 0, toolCalls: 3, toolFailures: 3 },
+	refused: { deliveredRun: 0, toolCalls: 3, budgetBlocks: 3 },
 	paused_by_agent: { blockedByPause: true, deliveredRun: 5 },
 	world_frozen: { worldFrozen: true, deliveredRun: 5 },
 	wall_clock_cap: { reachedHorizon: false, deliveredRun: 0 },
@@ -91,5 +91,25 @@ describe("the outcome vocabulary", () => {
 		// A missing reading is not "nothing happened" (D60).
 		expect(classifyOutcome(null)).toBe("unknown");
 		expect(classifyOutcome({})).toBe("unknown");
+	});
+
+	it("'refused' means every call was refused by the framework (D151)", () => {
+		// 预算拒绝**不是**工具失败 ⇒ 新数据里 toolFailures 是 0，
+		// 而"一个动作都没做成"这件事由 budgetBlocks 说。
+		expect(classifyOutcome({ deliveredRun: 0, toolCalls: 3, toolFailures: 0, budgetBlocks: 3 })).toBe(
+			"refused",
+		);
+		// 旧数据（没有 budgetBlocks）仍然按"全部失败"读。
+		expect(classifyOutcome({ deliveredRun: 0, toolCalls: 3, toolFailures: 3 })).toBe("refused");
+		// 混合的（有真有假）不能说"一个动作都没做成"。
+		expect(
+			classifyOutcome({
+				deliveredRun: 0,
+				constructionDone: true,
+				toolCalls: 3,
+				toolFailures: 1,
+				budgetBlocks: 2,
+			}),
+		).toBe("delivered_nothing");
 	});
 });

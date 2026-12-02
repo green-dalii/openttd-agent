@@ -124,6 +124,8 @@ export interface SessionMetaLike {
 		decisions?: number;
 		toolCalls?: number;
 		toolFailures?: number;
+		/** Calls the framework refused (D151); absent on legacy rows. */
+		budgetBlocks?: number;
 		usage?: {
 			totalTokens?: number;
 			costTotal?: number;
@@ -255,6 +257,11 @@ export interface GameMetric {
 	decisions: number;
 	toolCalls: number;
 	toolFailures: number;
+	/**
+	 * Calls the framework refused because the per-decision tool budget was
+	 * spent (D151). null / absent = **not measured** (legacy rows) - never 0.
+	 */
+	budgetBlocks?: number | null;
 	totalTokens: number;
 	costTotal: number;
 	/**
@@ -564,6 +571,8 @@ export function toGameMetric(
 		decisions: num(t && t.decisions),
 		toolCalls: num(t && t.toolCalls),
 		toolFailures: num(t && t.toolFailures),
+		// D151: absent = not measured (legacy rows), NOT zero.
+		budgetBlocks: t && typeof t.budgetBlocks === "number" ? t.budgetBlocks : null,
 		totalTokens: num(u.totalTokens),
 		costTotal: num(u.costTotal),
 		gameVersion: meta.gameVersion ?? null,

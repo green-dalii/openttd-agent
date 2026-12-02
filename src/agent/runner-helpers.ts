@@ -37,6 +37,7 @@ export function totalsFromTelemetry(
 		decisions: t.totals.decisions,
 		toolCalls: t.totals.toolCalls,
 		toolFailures: t.totals.toolFailures,
+		budgetBlocks: t.totals.budgetBlocks,
 		usage: {
 			input: u.input,
 			output: u.output,

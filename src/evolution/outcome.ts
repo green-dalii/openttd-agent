@@ -136,6 +136,11 @@ export interface OutcomeFacts {
 	constructionDone?: boolean | null;
 	toolCalls?: number | null;
 	toolFailures?: number | null;
+	/**
+	 * Tool calls the framework refused (the per-decision budget was spent)
+	 * (D151). Not tool failures: they never ran.
+	 */
+	budgetBlocks?: number | null;
 	gsErrors?: number | null;
 	reachedHorizon?: boolean | null;
 	blockedByPause?: boolean | null;
@@ -196,7 +201,15 @@ export function classifyOutcome(m: OutcomeFacts | GameMetric | null | undefined)
 	if (typeof f.deliveredRun !== "number" || !Number.isFinite(f.deliveredRun)) return "unknown";
 	if (f.deliveredRun > 0) return "delivered";
 	// Every tool call was refused: the agent never got to act.
-	if (typeof f.toolCalls === "number" && f.toolCalls > 0 && f.toolCalls === f.toolFailures) return "refused";
+	//
+	// D151: 预算拒绝与工具真错现在是**两件事** ⇒ 新数据用 budgetBlocks 说；
+	// 旧数据（没有 budgetBlocks）仍按"全部失败"读，分类不变。
+	const calls = typeof f.toolCalls === "number" ? f.toolCalls : null;
+	const refused =
+		typeof f.budgetBlocks === "number"
+			? calls !== null && calls > 0 && calls === f.budgetBlocks
+			: calls !== null && calls > 0 && calls === f.toolFailures;
+	if (refused) return "refused";
 	if (f.constructionDone === false) return "no_construction";
 	if (f.constructionDone === true) return "delivered_nothing";
 	return "unknown";

@@ -175,7 +175,8 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 			`cost=$${finalTelemetry.usage.total.costTotal.toFixed(4)}`,
 	);
 	console.log(
-		`[agent] tools: ${finalTelemetry.totals.toolCalls} calls, ${finalTelemetry.totals.toolFailures} failed`,
+		`[agent] tools: ${finalTelemetry.totals.toolCalls} calls, ${finalTelemetry.totals.toolFailures} failed` +
+			`${finalTelemetry.totals.budgetBlocks ? `, ${finalTelemetry.totals.budgetBlocks} refused` : ""}`,
 	);
 	session.finalize({
 		status: reachedDone ? "completed" : "aborted",
@@ -322,6 +323,8 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 						decisions: finalTelemetry.totals.decisions,
 						toolCalls: finalTelemetry.totals.toolCalls,
 						toolFailures: finalTelemetry.totals.toolFailures,
+						// D151: refusals are not failures - the reflection must see both.
+						budgetBlocks: finalTelemetry.totals.budgetBlocks,
 						constructionDone: reachedDone,
 						// The run's **measured** profit rate (Issue #104 P0b). The old
 						// reading was `income / 365`: `income` is the *current year's*

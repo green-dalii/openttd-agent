@@ -450,6 +450,13 @@
             v: U.fmtInt(totals.toolCalls),
             hint: totals.toolFailures ? `${U.fmtInt(totals.toolFailures)} failed (${U.fmtPct(failRate)})` : "none failed",
           },
+          // D151: 预算拒绝**不是**工具失败（它根本没执行）⇒ 单独一行，
+          // 否则"工具失败率"会把框架的拒绝算成模型的错。
+          {
+            k: "Budget refusals",
+            v: U.fmtInt(totals.budgetBlocks),
+            hint: totals.budgetBlocks ? "the tool budget ran out; the call never ran" : "none",
+          },
           // D6c: transport health. A retried call carries the same tokens and the
           // same steps as a clean one, so without this line "this run was slow and
           // expensive" can only be blamed on the model. `undefined` means the
@@ -1833,10 +1840,16 @@
             : f === "tool"
               ? all.filter((s) => s.kind === "tool")
               : f === "failed"
-                // 「失败」= **工具失败** + **模型调用失败**（限流/网络）。
+                // 「失败」= **工具失败** + **模型调用失败**（限流/网络）+ **预算拒绝**。
+                // 三种都是「没做成」，但**不是一回事**（D151）：拒绝是框架挡住了，
+                // 不是模型用错了工具 ⇒ 徽标要分开，计数也要分开。
                 // 旧实现只收工具失败 ⇒ provider 限流时这个筛选器**一条都不显示**，
                 // 而那正是用户最想看的东西（真机 2026-12-01：11 次限流全被藏住）。
-                ? all.filter((s) => (s.kind === "tool" && s.ok === false) || (s.kind === "message" && s.stopReason === "error"))
+                ? all.filter(
+					(s) =>
+						(s.kind === "tool" && s.ok === false) ||
+						(s.kind === "message" && s.stopReason === "error"),
+					)
                 : all;
         return shown.slice(-MAX_STEPS_SHOWN);
       },

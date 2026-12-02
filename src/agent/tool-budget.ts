@@ -33,13 +33,33 @@
  */
 export const DEFAULT_MAX_TOOL_CALLS_PER_DECISION = 24;
 
+/**
+ * The refusal sentence's stable prefix — the marker that lets a reader tell a
+ * **budget refusal** apart from a **tool that really failed** (D151).
+ *
+ * 为什么需要这个标记：两种结局在事件里长得一样（`isError: true`），
+ *   只有框架自己知道是哪一种 ⇒ 必须留下一句**逐字固定**的文本，
+ *   才能在 telemetry / audit / 页面 / 事后分析里把两者分开。
+ */
+export const BUDGET_REFUSAL_MARKER = "tool budget for this decision is exhausted";
+
 /** The refusal text handed back to the model. Byte-for-byte the same on both paths. */
 export function budgetRefusal(budget: number): string {
 	return (
-		`tool budget for this decision is exhausted (${budget} calls used). ` +
+		`${BUDGET_REFUSAL_MARKER} (${budget} calls used). ` +
 		"Further tool calls in this decision are refused. Answer with the " +
 		"observations you already have; you get a fresh budget next decision."
 	);
+}
+
+/**
+ * Is this text a budget refusal (as opposed to a tool's own error)?
+ *
+ * 用途：把"被预算拒绝"从"模型用错工具"里分出来（D151）。
+ * 没测到就返回 false —— 缺文本不等于"是拒绝"。
+ */
+export function isBudgetRefusal(text: string | null | undefined): boolean {
+	return typeof text === "string" && text.startsWith(BUDGET_REFUSAL_MARKER);
 }
 
 /** Per-decision counter. One instance per run; `reset()` at each decision boundary. */

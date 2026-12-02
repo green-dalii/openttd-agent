@@ -52,6 +52,12 @@ export interface ReflectionFacts {
 		decisions: number;
 		toolCalls: number;
 		toolFailures: number;
+		/**
+		 * Calls the framework refused (the per-decision tool budget was spent)
+		 * (D151). Not failures - but the reflection must see them, or a run
+		 * where every call was refused reads as "nothing went wrong".
+		 */
+		budgetBlocks?: number | null;
 		constructionDone: boolean | null;
 		durationMs: number;
 		/**
@@ -207,7 +213,10 @@ export function buildReflectionPrompt(facts: ReflectionFacts): ReflectionPrompt 
 		...(s.episodeStop ? [`- the episode ended because: ${s.episodeStop}`] : []),
 		`- vehicles: ${s.vehicleCount}, stations: ${s.stationCount}`,
 		`- construction completed: ${s.constructionDone === null ? "unknown" : String(s.constructionDone)}`,
-		`- LLM decisions: ${s.decisions}, tool calls: ${s.toolCalls}, failures: ${s.toolFailures}`,
+		`- LLM decisions: ${s.decisions}, tool calls: ${s.toolCalls}, failures: ${s.toolFailures}` +
+			(s.budgetBlocks === undefined || s.budgetBlocks === null
+				? ""
+				: `, budget refusals: ${s.budgetBlocks}`),
 		`- duration: ${Math.round(s.durationMs / 1000)}s`,
 		"",
 		"Recorded evidence (the only facts you may rely on):",

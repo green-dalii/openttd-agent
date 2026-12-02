@@ -11,6 +11,7 @@
 
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
+import { isBudgetRefusal } from "./tool-budget.js";
 
 /* ----------------------------- wire types ----------------------------- */
 
@@ -44,6 +45,15 @@ export interface StepRecord {
 	 * 页面上也只能说"agent 不动了"而说不出**为什么**。
 	 */
 	errorMessage?: string;
+	/**
+	 * The call was **refused by the framework** (the per-decision tool budget
+	 * was spent) instead of running and failing (D151).
+	 *
+	 * 为什么要有这个标记：一次工具调用有三种结局——执行成功 / 执行了但报错 /
+	 * **根本没执行**（预算拒绝）。后两种在事件里都是 `isError: true`，
+	 * 不分开的话"工具失败率"会把框架的拒绝算成模型的错。
+	 */
+	budgetBlocked?: boolean;
 	usage?: UsageView;
 	tool?: string;
 	args?: unknown;
@@ -79,6 +89,11 @@ export interface TelemetrySnapshot {
 		messages: number;
 		toolCalls: number;
 		toolFailures: number;
+		/**
+		 * Tool calls the framework **refused** because the per-decision budget
+		 * was spent (D151). Not a model mistake, not a tool failure.
+		 */
+		budgetBlocks: number;
 		/**
 		 * Provider retries and runtime faults (D6b).
 		 *
@@ -144,6 +159,23 @@ function zeroUsage(): UsageView {
 /** Defensive numeric read: undefined/NaN → 0. */
 function num(v: unknown): number {
 	return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+/**
+ * The text of a failed tool call (D151).
+ *
+ * 两种形状：我们的工具把原因放在 `details.summary`；抛异常与框架拒绝把原因
+ * 放在 result 的 content 文本里。两者都取，取不到就返回 undefined
+ * （"没测到"不等于"没有原因"，也不能凭空编一个）。
+ */
+function errorTextOf(
+	result: unknown,
+	details: Record<string, unknown> | undefined,
+): string | undefined {
+	if (typeof details?.summary === "string" && details.summary.length > 0) return details.summary;
+	const content = (result as { content?: { type?: string; text?: string }[] } | undefined)?.content;
+	const first = content?.find((c) => c?.type === "text" && typeof c.text === "string");
+	return typeof first?.text === "string" && first.text.length > 0 ? first.text : undefined;
 }
 
 /** pi-ai Usage → wire view (missing reasoning/cost becomes 0, never undefined). */
@@ -218,6 +250,8 @@ export class Telemetry {
 	private messages = 0;
 	private toolCalls = 0;
 	private toolFailures = 0;
+	/** Calls refused by the framework (per-decision tool budget spent). */
+	private budgetBlocks = 0;
 	private totalsRetries = 0;
 	private totalsFaults = 0;
 	/** The action budget of this run (null = unknown). */
@@ -413,6 +447,7 @@ export class Telemetry {
 				messages: this.messages,
 				toolCalls: this.toolCalls,
 				toolFailures: this.toolFailures,
+				budgetBlocks: this.budgetBlocks,
 				retries: this.totalsRetries,
 				faults: this.totalsFaults,
 			},
@@ -500,6 +535,10 @@ export class Telemetry {
 		const durationMs = Math.max(0, Date.now() - startedAt);
 		const details = (e.result as { details?: Record<string, unknown> } | undefined)?.details;
 		const ok = e.isError ? false : details?.ok === undefined ? true : Boolean(details.ok);
+		// The text of a failure: our tools put it in `details.summary`, a thrown
+		// error and a framework refusal put it in the result content (D151).
+		const errorText = !ok ? errorTextOf(e.result, details) : undefined;
+		const budgetBlocked = !ok && isBudgetRefusal(errorText);
 
 		const rec: StepRecord = {
 			id: this.nextId(),
@@ -509,15 +548,25 @@ export class Telemetry {
 			tool,
 			args: pending?.args,
 			ok,
-			summary: typeof details?.summary === "string" ? details.summary : undefined,
+			summary: budgetBlocked
+				? errorText
+				: typeof details?.summary === "string"
+					? details.summary
+					: undefined,
 			data: details?.data as Record<string, unknown> | undefined,
 			durationMs,
 		};
+		if (budgetBlocked) rec.budgetBlocked = true;
+		else if (!ok && errorText) rec.errorMessage = errorText;
 		this.toolCalls++;
-		if (!ok) this.toolFailures++;
+		// A refused call is not a tool failure: it never ran (D151).
+		if (!ok) {
+			if (budgetBlocked) this.budgetBlocks++;
+			else this.toolFailures++;
+		}
 		const st = this.toolStats.get(tool) ?? { calls: 0, failures: 0, totalMs: 0 };
 		st.calls++;
-		if (!ok) st.failures++;
+		if (!ok && !budgetBlocked) st.failures++;
 		st.totalMs += durationMs;
 		this.toolStats.set(tool, st);
 		this.push(rec);
