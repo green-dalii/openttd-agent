@@ -288,6 +288,15 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A spent provider quota no longer reads as a broken setup.** When the Token Plan quota runs out,
+  the preflight refused the run: the game never started, so a batch lost a 20-minute slot, and the
+  message said to check the key - the key was fine, the quota was spent. The preflight now reads the
+  provider's own words ("429", "rate_limit_error") and reports a rate limit as a rate limit (it refills
+  by itself). The CLI exits with **3** for that case, and the experiment runner waits
+  (`--rate-limit-wait-seconds`, 15 minutes by default) and retries the same cell instead of writing it
+  off as a broken sample. Every other failure (a rejected key, a malformed request, a dropped
+  connection) still fails fast and still says to check the key.
+
 - **A comparison now runs what its plan promised.** The plan carried the action budget, but the launch
   did not pass it on - the cells ran with the default instead - and the decision cadence was not in the plan
   at all, so two cells decided on different game days and measured different windows (the same seed once
