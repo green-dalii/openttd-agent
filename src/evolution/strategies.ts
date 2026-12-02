@@ -35,6 +35,24 @@ export type { StrategyCard };
 export const MIN_STRATEGY_PROFIT_PER_DAY = 5000 / 300;
 
 /**
+ * The promotion threshold for the **per-decision** measure (quality axis).
+ *
+ * 口径（D154b 真机标定）：同一个业务目标换算到“每个动作”的单位 ——
+ * `5000/300 每游戏日` × `400 游戏日（视界）` ÷ `3 个动作（预算）` = **2,222/决策**。
+ * 含义不变：**这些线一年净赚 5000**（在“一个动作值多少”这个单位上）。
+ *
+ * ⚠ **它绑在制度上**（regime-bound）：每决策读数的分母是“动作数”，而一个动作值多少
+ * 取决于**一年里有多少个动作**（预算越大 ⇒ 每个动作摊到的年利润越少）⇒ ⇒ 换一套
+ * 预算或视界，这个数就换了意思 ⇒ 换制度必须**重新标定**（2026-12-02 的标定制度：
+ * 视界 400 游戏日、动作预算 3、决策节拍 30 游戏日）。
+ *
+ * 为什么要有**两个**常数：闸的默认阈值必须**跟着口径走** —— 拿“每游戏日”的数去比
+ * “每决策”的阈，正是这个口径自己的文档里警告的那种比较（每决策的读数比每日的读数
+ * 大一到两个数量级 ⇒ 那个比较会让闸**永远打开**）。
+ */
+export const MIN_STRATEGY_PROFIT_PER_DECISION = 2222;
+
+/**
  * 模型能"证明"的只有**真动作**：词表由代码拥有（与 `ACTION_EFFECTS` 的写动作同源）。
  *
  * 为什么（2026-11-01）：旧 id 直接对模型写的自由文本做哈希，于是同一个想法换一种
@@ -466,9 +484,6 @@ export function evaluatePromotion(
 	card: StrategyCard,
 	opts: PromotionOptions = {},
 ): PromotionResult {
-	const minValue = Number.isFinite(Number(opts.minValue))
-		? Number(opts.minValue)
-		: MIN_STRATEGY_PROFIT_PER_DAY;
 	const minRuns = Number.isFinite(Number(opts.minRuns)) ? Number(opts.minRuns) : MIN_VERIFIED_RUNS;
 
 	// 旧卡（2026-11-01 之前）只有模型自报的 `valuePerRun`：**没有**利润读数 ⇒ 不可晋升。
@@ -480,6 +495,13 @@ export function evaluatePromotion(
 	// **两个分母都要算**（D137）：`/日` 是公司口径（这一局赚了多少），`/决策` 是
 	// 质量口径（每次动作赚了多少）⇒ 混用会把「动作了多少」当成「做得多好」。
 	const measure: PromotionMeasure = opts.measure === "per-decision" ? "per-decision" : "per-day";
+	// The default threshold belongs to the **measure**: the per-day number
+	// applied to a per-decision reading would compare two different units (the
+	// per-decision reading is one to two orders of magnitude larger ⇒ the gate
+	// would open for everything).
+	const defaultMinValue =
+		measure === "per-decision" ? MIN_STRATEGY_PROFIT_PER_DECISION : MIN_STRATEGY_PROFIT_PER_DAY;
+	const minValue = Number.isFinite(Number(opts.minValue)) ? Number(opts.minValue) : defaultMinValue;
 	const mean = (readings: { value: number }[]): number | null =>
 		readings.length ? readings.reduce((a, r) => a + r.value, 0) / readings.length : null;
 	const perDayReadings = operatingReadings(card);

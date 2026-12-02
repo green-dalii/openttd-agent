@@ -216,6 +216,15 @@ which was untrue. The wording now comes from one place on the server (`DELIVERED
 
 ### Changed
 
+- **The promotion gate's default threshold now follows its measure.** The gate reads either operating
+  profit per game day (the company's reading) or per decision (the quality reading) - and the two
+  readings differ by one to two orders of magnitude (a real run: +20.66 per game day, +2,755 per
+  decision). One default threshold could not serve both: comparing a per-decision reading against the
+  per-day threshold would open the gate for everything. Each measure now has its own threshold
+  (**16.67 per game day**, **2,222 per decision**), and the per-decision one is stated together with
+  the regime it belongs to (400 game days of horizon, an action budget of 3, a 30-day decision
+  cadence) - change the regime and it needs its own calibration.
+
 - **The tool catalogue is smaller, and says the same things.** Every request re-sends the schema and
   description of all 17 tools (about 2,710 tokens of the roughly 3,200-token fixed cost per request). The
   fact "commands are applied in order, each construction job runs to completion before the next one starts"
