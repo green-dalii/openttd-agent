@@ -20,6 +20,7 @@ import { evolutionView } from "../src/evolution/web-view.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
 import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
+import { runTimeoutSeconds } from "./lib/run-timeout.js";
 
 interface Args {
 	dir: string;
@@ -63,6 +64,11 @@ interface Args {
 	 */
 	rateLimitWaitSeconds: number;
 	rateLimitRetries: number;
+	/**
+	 * The hard wall-clock backstop per run (seconds). 0/unset = the run's own
+	 * cap plus 10 minutes.
+	 */
+	runTimeoutSeconds?: number;
 	seed: number;
 	/** 自变量（memory = 记忆注入 / freeze = 决策期冻结）——两臂只差这一个。 */
 	vary: "memory" | "freeze";
@@ -295,6 +301,10 @@ function runOnce(
 		...extra], {
 		stdio: ["ignore", fd, fd],
 		env: { ...process.env, OPENTTD_DATA_DIR: dir },
+		// The **hard** backstop: the run's own wall-clock cap is soft while a
+		// decision is in flight (a throttled provider can hold a request open),
+		// so the batch kills the run itself instead of waiting forever.
+		timeout: runTimeoutSeconds(seconds, args.runTimeoutSeconds) * 1000,
 	});
 	const code = r.status ?? -1;
 	console.log(`### ${label} done rc=${code}`);
