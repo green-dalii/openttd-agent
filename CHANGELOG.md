@@ -281,6 +281,14 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   produced 711 days against 400). The plan now carries the cadence, every cell gets the plan's budget and
   cadence, and a comparison of more than one cell without a cadence is refused by name ("the cells would
   decide on different game days"). The Compare page has the knob (30 game days by default).
+- **The provider's failures no longer end up inside the readings.** A real run showed what a rate limit
+  does to the numbers: the model answered twice, then failed six times in a row. The per-decision readings
+  divided by the decisions *started* (8) instead of the actions taken (2), so the failures diluted the
+  reading; the metric row dropped the fact that the provider had failed, so a run whose actions were cut
+  short read as a good one ("delivered 2,719"); and the exclusion said "horizon not reached", pressing two
+  different reasons into one name. The denominator is now the model's answers, the two ending facts are
+  projected into the row, a provider failure is its own named exclusion, and the denominator travels with
+  the reading.
 - **A tool call refused by the framework is no longer counted as a tool failure.** The budget stops the
   agent on purpose and the tool never runs; counting that as "the model used the tools badly" blames the
   model for the harness's decision. A real check on the same seed found 27 "failures" of which **0** were
