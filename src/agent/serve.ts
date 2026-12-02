@@ -45,6 +45,7 @@ import {
 	parseComparePlan,
 	planCells,
 	planKnobs,
+	planSharedKnobs,
 	type ComparePlan,
 	type ComparePlanInput,
 	type ComparePlanModelFacts,
@@ -400,16 +401,7 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 		}
 		// The knobs every cell shares (the plan already merged the process
 		// defaults, so passing null for "no cap" means exactly that).
-		const shared: RunKnobInput = {
-			gameDays: plan.gameDays,
-			scenario: plan.scenario,
-			memoryArm: plan.memoryArm,
-			thinkingLevel: plan.thinkingLevel,
-			toolBudget: plan.toolBudget,
-			tokenLimit: plan.tokenLimit,
-			costLimit: plan.costLimit,
-			backend: plan.backend,
-		};
+		const shared: RunKnobInput = planSharedKnobs(plan);
 		planQueue.start(
 			plan.cells.map((c) => ({ model: c.model, seed: c.seed })),
 			async (cell) => {

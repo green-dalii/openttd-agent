@@ -119,6 +119,10 @@
           <span>Cost cap</span>
           <input type="number" x-model="planCostLimit" min="0" step="0.01" placeholder="no cap" />
         </label>
+        <label class="field">
+          <span>Decision cadence (game days)</span>
+          <input type="number" x-model="planCadenceDays" min="0" step="1" placeholder="30" />
+        </label>
 
         <div class="actions">
           <button type="button" class="btn sm" :disabled="planLoading" @click="previewPlan()">Preview the plan</button>

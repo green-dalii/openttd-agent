@@ -93,6 +93,14 @@ export interface ComparePlan {
 	toolBudget: number;
 	/** The action budget (how many times the model may be asked per cell). */
 	decisionBudget: number;
+	/**
+	 * The decision cadence every cell uses (game days between two decisions).
+	 *
+	 * D152: without it, two cells decide on **different dates** ⇒ the arms
+	 * measure different windows (the same seed once produced 711 days against
+	 * 400). The plan promises a window, so the window has to be in the plan.
+	 */
+	cadenceDays: number;
 	/** The memory arm every cell uses. */
 	memoryArm: RunKnobs["memoryArm"];
 	/** The scenario every cell uses. */
@@ -271,13 +279,61 @@ export function assembleComparePlan(args: {
 		thinkingLevel: args.knobs.thinkingLevel,
 		toolBudget: args.knobs.toolBudget,
 		decisionBudget: args.knobs.decisionBudget,
-		memoryArm: args.knobs.memoryArm,
+		cadenceDays: args.knobs.cadenceDays,		memoryArm: args.knobs.memoryArm,
 		scenario: args.knobs.scenario,
 		backend: args.knobs.backend,
 		scaffoldHash: planScaffoldHash(),
 		// "Partly known" is not a number: the plan's spend is measurable only
 		// when **every** cell's model is priced.
 		costKnown: cells.length > 0 && cells.every((c) => c.facts.costKnown),
-		problems: args.problems ?? [],
+		problems: [...(args.problems ?? []), ...cadenceProblem(cells.length, args.knobs.cadenceDays)],
 	};
+}
+
+/**
+ * The knobs every cell of a plan runs with.
+ *
+ * One implementation, so the plan and the run cannot drift: the plan says
+ * "these cells use a 6-answer budget and decide every 30 game days", and the
+ * launch hands exactly these values to every cell.
+ */
+export function planSharedKnobs(plan: ComparePlan): RunKnobInput {
+	return {
+		gameDays: plan.gameDays,
+		scenario: plan.scenario,
+		memoryArm: plan.memoryArm,
+		thinkingLevel: plan.thinkingLevel,
+		toolBudget: plan.toolBudget,
+		// The action budget (D152/D137): the plan promises it, so every cell
+		// must run with it - otherwise the cells are not the experiment the
+		// plan described (and "how much did the agent act" leaks into the
+		// per-game-day reading again).
+		decisionBudget: plan.decisionBudget,
+		// The decision cadence (D152): two cells must decide on the SAME game
+		// days, otherwise they measure different windows.
+		cadenceDays: plan.cadenceDays,
+		tokenLimit: plan.tokenLimit,
+		costLimit: plan.costLimit,
+		backend: plan.backend,
+	};
+}
+
+/**
+ * A comparison needs the cells to measure **the same window** (D152).
+ *
+ * Without a decision cadence the cells decide whenever an event fires, so the
+ * cell that thought longer decides later and covers more game days: the same
+ * seed once produced 711 days against 400. Comparing those is comparing two
+ * different lengths of work.
+ *
+ * A single cell is not a comparison, so it needs no cadence.
+ */
+function cadenceProblem(cellCount: number, cadenceDays: number): Problem[] {
+	if (cellCount <= 1 || cadenceDays > 0) return [];
+	return [
+		bad(
+			"the cells would decide on different game days",
+			"set a decision cadence (game days between two decisions), e.g. 30",
+		),
+	];
 }

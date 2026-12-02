@@ -17,6 +17,7 @@ import {
 	parseComparePlan,
 	planCells,
 	planKnobs,
+	planSharedKnobs,
 	MAX_PLAN_MODELS,
 	MAX_PLAN_SEEDS,
 	type ComparePlanModelFacts,
@@ -141,7 +142,7 @@ describe("compare plan: assembly", () => {
 	it("counts the runs and carries the caps", () => {
 		const plan = assembleComparePlan({
 			cells: planCells(["a", "b"], [1, 2]),
-			knobs,
+			knobs: { ...knobs, cadenceDays: 30 },
 			factsByModel: new Map([
 				["a", facts("a")],
 				["b", facts("b")],
@@ -152,6 +153,48 @@ describe("compare plan: assembly", () => {
 		expect(plan.gameDays).toBe(300);
 		expect(plan.scaffoldHash).toMatch(/^[0-9a-f]{16}$/);
 		expect(plan.problems).toEqual([]);
+	});
+
+	it("a comparison without a decision cadence is refused (the cells would measure different windows)", () => {
+		// D152: without the cadence each cell decides whenever an event fires,
+		// so the cells cover different numbers of game days (the same seed once
+		// produced 711 days against 400) - that is not a comparison.
+		const plan = assembleComparePlan({
+			cells: planCells(["a", "b"], [1]),
+			knobs: { ...knobs, cadenceDays: 0 },
+			factsByModel: new Map([
+				["a", facts("a")],
+				["b", facts("b")],
+			]),
+		});
+		expect(plan.problems.map((p) => p.code)).toContain("invalid_knob");
+		expect(plan.problems.some((p) => p.message.includes("different game days"))).toBe(true);
+	});
+
+	it("a single cell is not a comparison, so it needs no cadence", () => {
+		const plan = assembleComparePlan({
+			cells: planCells(["a"], [1]),
+			knobs: { ...knobs, cadenceDays: 0 },
+			factsByModel: new Map([["a", facts("a")]]),
+		});
+		expect(plan.problems).toEqual([]);
+	});
+
+	it("the launch hands every cell the plan's budget and cadence", () => {
+		// The bug this pins: the plan promised a budget and a window, the
+		// launch ran with the defaults - so the runs were not the experiment
+		// the plan described.
+		const plan = assembleComparePlan({
+			cells: planCells(["a", "b"], [1]),
+			knobs: { ...knobs, cadenceDays: 30, decisionBudget: 6 },
+			factsByModel: new Map([
+				["a", facts("a")],
+				["b", facts("b")],
+			]),
+		});
+		const shared = planSharedKnobs(plan);
+		expect(shared.cadenceDays).toBe(30);
+		expect(shared.decisionBudget).toBe(6);
 	});
 
 	it("the spend is measurable only when EVERY cell's model is priced", () => {

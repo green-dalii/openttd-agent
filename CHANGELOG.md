@@ -275,6 +275,12 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A comparison now runs what its plan promised.** The plan carried the action budget, but the launch
+  did not pass it on - the cells ran with the default instead - and the decision cadence was not in the plan
+  at all, so two cells decided on different game days and measured different windows (the same seed once
+  produced 711 days against 400). The plan now carries the cadence, every cell gets the plan's budget and
+  cadence, and a comparison of more than one cell without a cadence is refused by name ("the cells would
+  decide on different game days"). The Compare page has the knob (30 game days by default).
 - **A tool call refused by the framework is no longer counted as a tool failure.** The budget stops the
   agent on purpose and the tool never runs; counting that as "the model used the tools badly" blames the
   model for the harness's decision. A real check on the same seed found 27 "failures" of which **0** were

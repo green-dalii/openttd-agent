@@ -69,6 +69,15 @@
         planTokenLimit: "",
         /** The cost cap every cell uses (empty = no cap). */
         planCostLimit: "",
+        /**
+         * The decision cadence every cell uses (game days between two decisions).
+         *
+         * Why it has a value and not a blank: without it the cells decide
+         * whenever an event fires, so each cell covers a different number of
+         * game days and the comparison compares two different lengths of work
+         * (the same seed once produced 711 days against 400).
+         */
+        planCadenceDays: 30,
         /** The server's plan (null until it answered). */
         plan: null,
         /** The plan's problems (the server's own wording). */
@@ -163,6 +172,7 @@
           if (String(this.planGameDays).trim() !== "") body.gameDays = this.planGameDays;
           if (String(this.planTokenLimit).trim() !== "") body.tokenLimit = this.planTokenLimit;
           if (String(this.planCostLimit).trim() !== "") body.costLimit = this.planCostLimit;
+          if (String(this.planCadenceDays).trim() !== "") body.cadenceDays = this.planCadenceDays;
           return body;
         },
 
