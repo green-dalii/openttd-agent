@@ -26,7 +26,7 @@ import {
 import type { WorldState } from "../game/world-state.js";
 import type { SessionStore } from "./session-store.js";
 import { projectManifest, type RunManifest } from "./manifest.js";
-import type { Telemetry } from "./telemetry.js";
+import type { Telemetry, TelemetrySnapshot } from "./telemetry.js";
 import type { RouteLedger } from "./route-ledger.js";
 import type { Config } from "../config.js";
 
@@ -134,6 +134,21 @@ export interface FinalizeAndReflectArgs {
  * Persist the run, then run reflection (if any decisions were made), then
  * return the exit code. Mirrors the original in-line runner tail 1:1.
  */
+/**
+ * The denominator of the per-decision readings: the model's **answers** (the
+ * actions), not the decisions it *started*.
+ *
+ * A provider failure is not an action (D148): it produced no plan, so it must
+ * not appear in the denominator - otherwise a run that was cut short by a rate
+ * limit reads as if the model had done many bad things.
+ *
+ * 老局（没有 `action` 计数）⇒ 回退到“发起过的决策数”（旧口径，不假装更精确）。
+ */
+export function decisionDenominator(t: TelemetrySnapshot): number {
+	const answers = t.action?.answers ?? 0;
+	return answers > 0 ? answers : t.totals.decisions;
+}
+
 export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promise<number> {
 	const {
 		cfg,
@@ -161,8 +176,13 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 	);
 
 	const finalTelemetry = telemetry.snapshot();
-	// 每决策读数的分母（决策次数）与分子（整局交付量）。
-	const decisions = finalTelemetry.totals.decisions;
+	// 每决策读数的分母（**动作数**）与分子（整局交付量）。
+	//
+	// 分母是**模型的答案数**（= 动作数），不是“发起过的决策数”：provider 的
+	// 失败**不是动作**（D148）⇒ 把它算进分母会把一局的每决策读数**稀释**掉
+	// （真机 2026-12-02：一局 2 个答案 + 6 次 429 失败 ⇒ 用 8 当分母，
+	// 运营利润/决策被砍到 1,965；用 2 才是 7,861 —— 后者才是“每个动作赚多少”）。
+	const decisions = decisionDenominator(finalTelemetry);
 	const deliveredRunTotal = c0?.deliveredRun?.total ?? null;
 	session.saveTelemetry(finalTelemetry);
 	session.update({ totals: totalsFromTelemetry(session.current().totals, finalTelemetry, snap.totalEvents) });

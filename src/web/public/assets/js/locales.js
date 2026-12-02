@@ -831,6 +831,7 @@ window.I18nMessages = {
     "evolution API is disabled": "evolution API 已关闭",
     "horizon not reached": "没到视界",
     "cadence not honoured": "决策节拍没生效",
+    "provider failed": "provider 故障结束",
     "cost cap reached": "到了花费上限",
     "token cap reached": "到了 token 上限",
     "keep the server's setting": "沿用服务端的设置",

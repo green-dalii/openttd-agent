@@ -54,6 +54,14 @@ export interface SessionMetaLike {
 		/** Company income (N2-4); absent when the packet never arrived. */
 		income?: number;
 		/**
+		 * The provider failed too many times in a row and the run stopped
+		 * (D148). The row must carry it: without it the run is classified by
+		 * its score ("delivered") although its actions were cut short.
+		 */
+		providerFailed?: boolean;
+		/** The action budget was spent (D137): the model was asked as often as it was allowed. */
+		actionBudgetSpent?: boolean;
+		/**
 		 * 本局的净现金流（Issue #104 P0b）：`money − loan`，即自公司创建以来的净现金流。
 		 * absent = 没测到（不是 0）。
 		 */
@@ -126,6 +134,10 @@ export interface SessionMetaLike {
 		toolFailures?: number;
 		/** Calls the framework refused (D151); absent on legacy rows. */
 		budgetBlocks?: number;
+		/** The model's answers (the actions) — the per-decision denominator (D155). */
+		actionAnswers?: number;
+		/** Model calls that failed (not actions). */
+		actionFailures?: number;
 		usage?: {
 			totalTokens?: number;
 			costTotal?: number;
@@ -229,6 +241,18 @@ export interface GameMetric {
 	 * must be excluded from every comparison (`comparableMetrics`).
 	 */
 	blockedByPause?: boolean;
+	/**
+	 * The provider failed too many times in a row and the run stopped (D148).
+	 *
+	 * The actions were cut short by an outside fault ⇒ this run says nothing
+	 * about the model ⇒ excluded from every comparison, and named as such.
+	 */
+	providerFailed?: boolean;
+	/**
+	 * The action budget was spent (D137): the model was asked as often as it was
+	 * allowed to be. In a fixed-budget regime this is the **normal** end.
+	 */
+	actionBudgetSpent?: boolean;
 	/** Who paused it; only meaningful together with `blockedByPause`. */
 	pausedBy?: "agent" | "dashboard" | null;
 	/**
@@ -262,6 +286,16 @@ export interface GameMetric {
 	 * spent (D151). null / absent = **not measured** (legacy rows) - never 0.
 	 */
 	budgetBlocks?: number | null;
+	/**
+	 * The model's **answers** (the actions) — the denominator the per-decision
+	 * readings used (D155). null = not measured (legacy rows).
+	 *
+	 * 为什么与 `decisions` 分开：provider 的失败不是动作（D148）⇒ `decisions`
+	 * 算的是“发起过的决策”。两者都在行里 ⇒ 读数与它的分母同在 ⇒ 事后说得清。
+	 */
+	actionAnswers?: number | null;
+	/** Model calls that failed (rate limit / auth / network) — not actions. */
+	actionFailures?: number | null;
 	totalTokens: number;
 	costTotal: number;
 	/**
@@ -542,6 +576,11 @@ export function toGameMetric(
 		// 暂停收场（SPEC §10.101）：只记 true（"确实是被暂停结束的"），
 		// undefined = 不是这个原因（不写 false，避免"没记录"与"没发生"混同）。
 		blockedByPause: o && o.blockedByPause === true ? true : undefined,
+		// D148/D137: the two **named endings** must survive the projection, or
+		// the outcome class of the row is derived from its score instead of
+		// from why it ended (a provider-failed run would read as "delivered").
+		providerFailed: o && o.providerFailed === true ? true : undefined,
+		actionBudgetSpent: o && o.actionBudgetSpent === true ? true : undefined,
 		pausedBy: (o && (o.pausedBy === "agent" || o.pausedBy === "dashboard") ? o.pausedBy : undefined),
 		// W2（SPEC §10.102）：只记 true；`worldFrozenMs` 是证据（可为 0 = 正常），
 		// 与 `worldFrozen`（结论）分开，事后才能重判阈值而不必重跑。
@@ -573,6 +612,9 @@ export function toGameMetric(
 		toolFailures: num(t && t.toolFailures),
 		// D151: absent = not measured (legacy rows), NOT zero.
 		budgetBlocks: t && typeof t.budgetBlocks === "number" ? t.budgetBlocks : null,
+		// D155: the readings' denominator travels with them.
+		actionAnswers: t && typeof t.actionAnswers === "number" ? t.actionAnswers : null,
+		actionFailures: t && typeof t.actionFailures === "number" ? t.actionFailures : null,
 		totalTokens: num(u.totalTokens),
 		costTotal: num(u.costTotal),
 		gameVersion: meta.gameVersion ?? null,
@@ -911,6 +953,7 @@ export type MetricExclusion =
 	| "cost cap reached"
 	| "measurement window never opened"
 	| "cadence not honoured"
+	| "provider failed"
 	| "outcome not measured";
 
 export function metricExclusion(m: GameMetric | null | undefined): MetricExclusion | null {
@@ -921,6 +964,9 @@ export function metricExclusion(m: GameMetric | null | undefined): MetricExclusi
 	if (m.worldFrozen === true) return "world frozen";
 	if (m.llmKind === "faux") return "demo (not a real LLM)";
 	if (m.status === "interrupted") return "interrupted";
+	// **provider 故障结束的局不可比**（D148）：动作被外部截断 ⇒ 这一局说的不是
+	// 模型的事 ⇒ 具名（不许与“没到视界”压成同一个原因：D56）。
+	if (m.providerFailed === true) return "provider failed";
 	if (m.reachedHorizon === false) {
 		// Name the actual stop reason: "horizon not reached" is true but useless
 		// when a declared cap ended the run. Same predicate as the loop (D74).

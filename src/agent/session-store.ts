@@ -228,6 +228,18 @@ export interface SessionTotals {
 	 * D151: not failures - they never ran.
 	 */
 	budgetBlocks?: number;
+	/**
+	 * The model's **answers** (the actions) — the denominator of the per-decision
+	 * readings (D155).
+	 *
+	 * 为什么与 `decisions` 分开：provider 的失败**不是动作**（D148）⇒ `decisions`
+	 * 算的是“发起过的决策”，`actionAnswers` 算的是“模型真的回答了几次”⇒
+	 * 每决策读数必须除以后者 ⇒ 而读数与它的分母必须**同在一行**（否则事后
+	 * 没人说得清那个除数是 2 还是 8）。
+	 */
+	actionAnswers?: number;
+	/** Model calls that failed (rate limit, auth, network) — not actions. */
+	actionFailures?: number;
 	usage: {
 		input: number;
 		output: number;
@@ -577,6 +589,10 @@ export class SessionStore {
 				toolCalls: t.totals.toolCalls,
 				toolFailures: t.totals.toolFailures,
 				budgetBlocks: t.totals.budgetBlocks,
+				// D155: the answers (the actions) — the per-decision readings'
+				// denominator has to be on the same row as the reading.
+				actionAnswers: t.action?.answers ?? 0,
+				actionFailures: t.action?.failures ?? 0,
 				usage: {
 					...t.usage.total,
 					// Cost is only a measurement when the model has a price table:

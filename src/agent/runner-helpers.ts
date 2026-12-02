@@ -38,6 +38,11 @@ export function totalsFromTelemetry(
 		toolCalls: t.totals.toolCalls,
 		toolFailures: t.totals.toolFailures,
 		budgetBlocks: t.totals.budgetBlocks,
+		// D155: the per-decision readings divide by the **answers** (the actions),
+		// so the row must carry that denominator next to the reading.
+		...(t.action
+			? { actionAnswers: t.action.answers, actionFailures: t.action.failures }
+			: {}),
 		usage: {
 			input: u.input,
 			output: u.output,
