@@ -64,7 +64,9 @@ How the world works (mechanics, not instructions):
 Protocol:
 - Each decision prompt states the JSON shape to answer with.
 - A turn ends when you stop calling tools. The framework decides when to wake you again
-  from the wait_until you return.`;
+  from the wait_until you return.
+- Commands are applied in the order they are sent, and each construction job runs to
+  completion (stations, road, depot, vehicles) before the next one starts.`;
 
 /** Injection points so tests can drive the agent without a network. */
 export interface RuntimeOptions {

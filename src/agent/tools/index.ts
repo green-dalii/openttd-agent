@@ -44,7 +44,11 @@ export function observeTool(deps: AgentDeps): AgentTool<typeof ObserveSchema, Ac
 		name: "observe",
 		label: "Observe Game State",
 		description:
-			"Read the current normalized game state: date, companies (money/loan/income/vehicles/stations), the candidate towns (id, name, population, x, y) that build_bus_route can connect, the cargo world (per-cargo produced/transported totals, the industries the engine sampled with their cargo label and id, the cargo catalogue - which cargo is freight, which industry produces it and which accepts it - and where every industry stands), and the road engines a fleet can be built from (id/name/speed and the cargo each engine carries).",
+			"Read the current game state: date; companies (money/loan/income/vehicles/stations); candidate " +
+			"towns (id, name, population, x, y); the cargo world (per-cargo produced/transported totals, the " +
+			"industries the engine sampled with their cargo label and id, the cargo catalogue - which cargo is " +
+			"freight, which industry produces it and which accepts it - and where every industry stands); and the " +
+			"road engines a fleet can be built from (id/name/speed and the cargo each engine carries).",
 		parameters: ObserveSchema,
 		execute: async () => {
 			const snap = deps.state.snapshot();
@@ -144,9 +148,9 @@ export function buildBusRouteTool(deps: AgentDeps): AgentTool<typeof BuildRouteS
 			// to let the planner pick the best pair", which told the agent that the
 			// framework would decide for it - one of the two reasons the M3
 			// experiment was saturated (SPEC §10.32).
-			"Construct a bus route between two towns. from_town and to_town are town ids from observe(); when either is omitted the GS picks a pair itself. " +
-			"Commands are QUEUED: routes are built in submission order, each to completion (station A, station B, road, depot, vehicle) before the next starts. " +
-			"Returns as soon as the command is delivered - construction is asynchronous in-game, so observe() afterwards to see what actually happened.",
+			"Construct a bus route between two towns. from_town and to_town are town ids from observe(); when " +
+			"either is omitted the GS picks a pair itself. Each route is built to completion (station A, station " +
+			"B, road, depot, vehicle) before the next submitted route starts.",
 				// 游戏按 **FIFO** 应用命令（SPEC §10.39），所以这几条**变更型**工具必须串行：
 		// pi-agent-core 的默认执行模式是 `parallel`，同一条助手消息里的两条命令会并发
 		// 发出，台账（在完成时记录）的顺序就不再等于本局实际应用的顺序。ADR §10.74。
@@ -172,18 +176,18 @@ export function buildBusRouteTool(deps: AgentDeps): AgentTool<typeof BuildRouteS
 const BuildFreightRouteSchema = Type.Object({
 	cargo: Type.String({
 		description:
-			"Cargo label to move, e.g. \"COAL\" (from observe()'s cargoCatalog / freightLinks). " +
-			"Only freight cargoes can be moved by truck.",
+			"Cargo label to move, e.g. \"COAL\" (from observe()'s cargoCatalog / freightLinks). Only freight " +
+			"cargoes move by truck.",
 	}),
 	from_industry: Type.Number({
 		description:
-			"Producer industry id - the mine / farm / well the goods come from. " +
-			"Must be one of the producers listed for this cargo.",
+			"Producer industry id - the mine / farm / well the goods come from; must be one of the producers " +
+			"listed for this cargo.",
 	}),
 	to_industry: Type.Number({
 		description:
-			"Consumer industry id - the plant / power station the goods are delivered to. " +
-			"Must be one of the consumers listed for this cargo.",
+			"Consumer industry id - the plant / power station the goods go to; must be one of the consumers " +
+			"listed for this cargo.",
 	}),
 	company: Type.Optional(Type.Number({ description: "Executor company id (default 0)" })),
 	job: Type.Optional(Type.Number({ description: "Optional job id for tracking" })),
@@ -206,14 +210,11 @@ export function buildFreightRouteTool(deps: AgentDeps): AgentTool<typeof BuildFr
 		name: "build_freight_route",
 		label: "Build Freight Route",
 		description:
-			"Order a freight line: move `cargo` from the producer industry `from_industry` to the " +
-			"consumer industry `to_industry`. The engine computes which station sites can actually load " +
-			"that cargo (a station only accepts a cargo when an accepting industry is in its catchment), " +
-			"so a producer that cannot be loaded will be refused with a reason. " +
-			"Commands are QUEUED: lines are built in submission order, each to completion (loading stop, " +
-			"unloading stop, road, depot, truck) before the next starts. " +
-			"Returns as soon as the command is delivered - construction is asynchronous in-game, so " +
-			"observe() afterwards to see what actually happened.",
+			"Order a freight line: move `cargo` from the producer industry `from_industry` to the consumer " +
+			"industry `to_industry`. The engine computes which station sites can actually load that cargo (a " +
+			"station only accepts a cargo when an accepting industry is in its catchment), so a producer that " +
+			"cannot be loaded is refused with a reason. Each line is built to completion (loading stop, unloading " +
+			"stop, road, depot, truck) before the next submitted line starts.",
 		// 变更型工具必须串行：同一条助手消息里的两条命令并发发出，台账的顺序
 		// 就不再等于游戏实际应用的顺序（ADR §10.74）。
 		executionMode: "sequential",
@@ -245,14 +246,13 @@ export function buildFreightRouteTool(deps: AgentDeps): AgentTool<typeof BuildFr
 const SetRouteVehiclesSchema = Type.Object({
 	count: Type.Number({
 		description:
-			"Target number of vehicles on the route (at least 1). Higher than the current fleet = more " +
-			"vehicles; lower = fewer. 0 is not accepted: the environment treats a count below 1 as no " +
-			"request at all, so a route cannot be emptied this way.",
+			"Target vehicle count (1-20). Above the current fleet adds vehicles, below it removes them; 0 is " +
+			"not accepted (a count below 1 is treated as no request).",
 		minimum: 1,
 		maximum: 20,
 	}),
 	company: Type.Optional(Type.Number({ description: "Executor company id (default 0)" })),
-	job: Type.Optional(Type.Number({ description: "Optional explicit job id; if omitted the GS assigns one. Re-sending a completed job id is ignored." })),
+	job: Type.Optional(Type.Number({ description: "Optional job id; if omitted the GS assigns one. Re-sending a completed job id is ignored." })),
 });
 
 /**
@@ -270,13 +270,11 @@ export function setRouteVehiclesTool(deps: AgentDeps): AgentTool<typeof SetRoute
 		name: "set_route_vehicles",
 		label: "Set Route Vehicles",
 		description:
-			"Set the target number of road vehicles on an ALREADY RUNNING bus route. A count ABOVE " +
-			"the current fleet clones the route's lead vehicle (clones share its orders); a count " +
-			"BELOW it sells the route's newest clones. The lead vehicle is never sold, so 1 is the " +
-			"floor and a route cannot be emptied this way. It cannot create the first vehicle of a " +
-			"route: with no vehicles there is nothing to clone. The executor attempts fleet requests " +
-			"in any stage, but can only apply one when the route already has a lead vehicle (and a " +
-			"depot to clone from), so a request can be deferred until then.",
+			"Set the target number of road vehicles on an ALREADY RUNNING route. A count ABOVE the current " +
+			"fleet clones the route's lead vehicle (clones share its orders); a count BELOW it sells the route's " +
+			"newest clones. The lead vehicle is never sold, so 1 is the floor and a route cannot be emptied this " +
+			"way; with no vehicles there is nothing to clone. The executor can apply a request only once the " +
+			"route has a lead vehicle and a depot, so a request can be deferred until then.",
 				// 游戏按 **FIFO** 应用命令（SPEC §10.39），所以这几条**变更型**工具必须串行：
 		// pi-agent-core 的默认执行模式是 `parallel`，同一条助手消息里的两条命令会并发
 		// 发出，台账（在完成时记录）的顺序就不再等于本局实际应用的顺序。ADR §10.74。
@@ -359,9 +357,7 @@ export function setRouteVehiclesTool(deps: AgentDeps): AgentTool<typeof SetRoute
 const SetRouteCargoSchema = Type.Object({
 	cargo: Type.Union([Type.String(), Type.Number()], {
 		description:
-			"Cargo to carry: a cargo LABEL as seen in observe() (e.g. \"PASS\", \"MAIL\") or a numeric cargo id. " +
-			"The route's vehicles are refitted to it; vehicles whose engine cannot carry it stay as they are " +
-			"and are reported as failures.",
+			"Cargo to carry: a cargo LABEL as seen in observe() (e.g. \"PASS\", \"MAIL\") or a numeric cargo id.",
 	}),
 	company: Type.Optional(Type.Number({ description: "Executor company id (default 0)" })),
 	job: Type.Number({ description: "The route (job id) to refit." }),
@@ -380,9 +376,8 @@ export function setRouteCargoTool(deps: AgentDeps): AgentTool<typeof SetRouteCar
 		label: "Set Route Cargo",
 		description:
 			"Refit a running route's vehicles to a different cargo (by label, e.g. MAIL, or by numeric id). " +
-			"This is how a route switches what it earns from. The executor refits each vehicle and reports " +
-			"per-vehicle results; a vehicle whose engine cannot carry the cargo keeps its current one. " +
-			"Unknown or retired routes are refused by name.",
+			"The executor refits each vehicle and reports per-vehicle results; a vehicle whose engine cannot " +
+			"carry the cargo keeps its current one. Unknown or retired routes are refused by name.",
 		executionMode: "sequential",
 		parameters: SetRouteCargoSchema,
 		execute: async (_id, params) => {
@@ -402,7 +397,7 @@ const SetRouteEngineSchema = Type.Object({
 		description:
 			"Engine id from the road engine list in observe() (engines: id/name/speed). The route's vehicles " +
 			"are replaced with this engine: new vehicles are bought first (same route, same cargo), then the " +
-			"old ones are retired to the depot and sold, so capacity does not drop to zero.",
+			"old ones are retired to the depot and sold.",
 	}),
 	company: Type.Optional(Type.Number({ description: "Executor company id (default 0)" })),
 	job: Type.Number({ description: "The route (job id) to change." }),
@@ -422,7 +417,8 @@ export function setRouteEngineTool(deps: AgentDeps): AgentTool<typeof SetRouteEn
 		description:
 			"Replace a running route's vehicles with a different road engine (by engine id from observe()'s " +
 			"engine list). The executor buys the new vehicles first (same orders and cargo), then sends the " +
-			"old ones to the depot to be sold. Unknown or retired routes are refused by name.",
+			"old ones to the depot to be sold, so capacity does not drop to zero. Unknown or retired routes are " +
+			"refused by name.",
 		executionMode: "sequential",
 		parameters: SetRouteEngineSchema,
 		execute: async (_id, params) => {
@@ -465,9 +461,9 @@ export function retireRouteTool(deps: AgentDeps): AgentTool<typeof RetireRouteSc
 		description:
 			"Stop serving a bus route and sell its whole fleet, **including the lead vehicle** " +
 			"(unlike set_route_vehicles, which never sells the lead and therefore cannot empty a " +
-			"route). It only works for routes this executor built in the current session: it has no " +
-			"record of anything else. Vehicles are sold only once they are parked in a depot, so the " +
-			"fleet shrinks over the following game days rather than instantly.",
+			"route). It only works for routes this executor built in the current session. Vehicles are " +
+			"sold only once they are parked in a depot, so the fleet shrinks over the following game " +
+			"days rather than instantly.",
 		executionMode: "sequential",
 		parameters: RetireRouteSchema,
 		execute: async (_id, params) => {
@@ -497,10 +493,8 @@ const RecallSchema = Type.Object({
 	query: Type.Optional(
 		Type.String({
 			description:
-				"Words to look for in the recorded observations of earlier games. Matching is per word: " +
-				"a record matches if any of your words appears in it, and records matching more of your " +
-				"words come first. This is NOT semantic search - synonyms and rephrasing do not match. " +
-				"Omit it to list the most recent records.",
+				"Words to look for in the recorded observations of earlier games. Omit it to list the most " +
+				"recent records.",
 		}),
 	),
 	limit: Type.Optional(Type.Number({ description: "Max records to return (default 5, max 20)." })),
@@ -522,8 +516,7 @@ export function recallTool(deps: AgentDeps): AgentTool<typeof RecallSchema, Acti
 			"Look up observations recorded at the end of earlier games (each carries the measured reading " +
 			"it was distilled from). Matching is per word over the recorded text - a record matches if any " +
 			"of your words appears in it, and records matching more of your words rank higher. It is not " +
-			"semantic search, so rephrasing does not match. Use it when a past outcome would change what " +
-			"you do now.",
+			"semantic search, so rephrasing does not match.",
 		parameters: RecallSchema,
 		execute: async (_id, params) => {
 			const gated = requireRecall(deps);
@@ -618,8 +611,7 @@ const EstimateRouteSchema = Type.Object({
 	),
 	cargo: Type.Optional(
 		Type.String({
-			description:
-				"cargo label to price, e.g. COAL (freight lines only; the engine's own rate for that cargo)",
+			description: "cargo label to price, e.g. COAL (freight lines only)",
 		}),
 	),
 });
@@ -647,8 +639,7 @@ function estimateRouteTool(deps: AgentDeps): AgentTool<typeof EstimateRouteSchem
 			"cost lower bound vs the company balance, and — for a freight line (cargo + two " +
 			"industries) — the engine's own cargo rate and each truck's capacity, price and running " +
 			"cost. Every number carries its direction: revenue is an UPPER bound, cost a LOWER bound. " +
-			"Call before build_bus_route / build_freight_route to compare candidates.",
-		parameters: EstimateRouteSchema,
+			"Call before build_bus_route / build_freight_route to compare candidates.",		parameters: EstimateRouteSchema,
 		execute: async (_id, params) => {
 			const snap = deps.state.snapshot();
 			const towns = snap.towns ?? [];
@@ -910,7 +901,8 @@ export function inspectVehicleTool(deps: AgentDeps): AgentTool<typeof InspectVeh
 		name: "inspect_vehicle",
 		label: "Inspect Vehicle",
 		description:
-			"Ask the game about ONE vehicle: its name, where it is, its type and engine, its age, its current speed, how much it is carrying and its profit this year. " +
+			"Ask the game about ONE vehicle: its name, where it is, its type and engine, its age, its " +
+			"current speed, how much it is carrying and its profit this year. " +
 			"Use it when observe() shows vehicles or a route but not what a specific vehicle is doing. Read-only.",
 		executionMode: "sequential",
 		parameters: InspectVehicleSchema,
@@ -969,7 +961,6 @@ export function diagnoseRouteTool(deps: AgentDeps): AgentTool<typeof DiagnoseRou
 			"stuck, what orders they have, whether they actually carry this line's cargo, and how much " +
 			"cargo waits at each end. The answer names the reason (e.g. the vehicle has not moved, it " +
 			"was never refitted to this cargo, its orders are not station orders, nothing is waiting). " +
-			"Use it when observe() or inspect_route shows a route with waiting cargo but no deliveries. " +
 			"Read-only.",
 		executionMode: "sequential",
 		parameters: DiagnoseRouteSchema,
@@ -1046,8 +1037,7 @@ export function getIndustriesTool(deps: AgentDeps): AgentTool<typeof GetIndustri
 			"Get the FULL list of industries on the map: id, cargo, name, last month's production and transport, and stock. " +
 			"observe() only carries a sample (the top producers by production); this returns every industry, " +
 			"which also tells 'no production' from 'not measured'. " +
-			"Pass cargo (e.g. 'COAL') to get only the industries that produce that cargo. Read-only.",
-		executionMode: "sequential",
+			"Pass cargo (e.g. 'COAL') to get only the industries that produce that cargo. Read-only.",		executionMode: "sequential",
 		parameters: GetIndustriesSchema,
 		execute: async (_id, params) => {
 			const cmd: Record<string, unknown> = { cmd: "list_industries" };

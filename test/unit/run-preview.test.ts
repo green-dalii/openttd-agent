@@ -130,7 +130,12 @@ describe("the preview and the manifest agree", () => {
 		// **货种过滤**真兑现了：描述里加了一句、GS 侧真的按标签过滤 ⇒ 工具描述属于
 		// 脚手架指纹 ⇒ 这一版之后的所有局与之前的所有局**互不可比**（观测面指纹没变：
 		// `observationShapeHash` 仍是 103aabed827a8def）。
-		expect(preview.scaffoldHash).toBe("971f2be679712715");
+		// 2026-12-02: 971f2be679712715 → 2f2c19f667b76d87（D153 **工具目录瘦身**：
+		// 工具描述压缩 11%（10,840 → 9,641 字符 ≈ 2,710 → 2,410 token/请求），
+		// 共享的“命令按顺序应用”事实从 6 个工具描述**上移到 system prompt 一次**
+		// ⇒ 事实没丢、重复没了。工具描述属于脚手架指纹 ⇒ 这一版之后的所有局与之前
+		// 的所有局**互不可比**（观测面指纹没变：仍是 103aabed827a8def）。
+		expect(preview.scaffoldHash).toBe("2f2c19f667b76d87");
 	});
 
 	it("keeps the cost-known fact honest (a live-only model has no price table)", () => {
