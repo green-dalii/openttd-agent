@@ -524,7 +524,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 
 ### 10.68 **测量单元本身不可比**：墙钟预算 → 可变模拟时间（2026-09-18）
 **仍为真**（测量单元不可比）：墙钟预算 → **可变模拟时间**；< **180 游戏日**的窗口量的是常数，不可比。`MIN_COMPARABLE_HORIZON_DAYS = 180` 与 `horizonIsComparable()` 使 `run-experiment.ts` 跑**之前**就拒跑。
-依据：`src/evolution/metrics.ts`；教训 `MEMORY.md` D18。
+依据：`src/evolution/metrics.ts`；教训 `MEMORY.md` D18。**墙钟上限在「一次决策进行中」是软的**（2026-12-02 真机：被限流的 provider 把请求挂住 ⇒ 上限不触发 ⇒ 局停不下来）⇒ ⇒ **实验 runner 用外部硬超时兜底**（`runTimeoutSeconds()` = 局自己的上限 + 10 分钟，或 `--run-timeout-seconds`）⇒ 批量实验不会卡死在一个槽位上。
 
 ### 10.69 G1 落地：局以**模拟时间**结束（2026-09-18）
 **过程** → `CHANGELOG.md`。**仍为真的事实**：一局以**模拟时间**结束（G1）。

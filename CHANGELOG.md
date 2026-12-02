@@ -288,6 +288,11 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The experiment runner kills a run that cannot end.** A run's own wall-clock cap is soft while a
+  decision is in flight (a throttled provider can hold a request open), so the cap never fires and the
+  batch waits forever on a slot that will not come. Each run is now wrapped in a hard timeout (the run's
+  cap plus ten minutes, or `--run-timeout-seconds`).
+
 - **A spent provider quota no longer reads as a broken setup.** When the Token Plan quota runs out,
   the preflight refused the run: the game never started, so a batch lost a 20-minute slot, and the
   message said to check the key - the key was fine, the quota was spent. The preflight now reads the
