@@ -21,6 +21,7 @@ import { createServer } from "node:net";
 import type { Config } from "../config.js";
 import { isLlmConfigured } from "../config.js";
 import { buildBrain, scrubSecret } from "./provider.js";
+import { isRateLimited } from "./provider-failure.js";
 import { selectionStores } from "./selection.js";
 
 export type CheckStatus = "pass" | "fail" | "warn" | "skip";
@@ -42,6 +43,14 @@ export interface PreflightResult {
 	checks: PreflightCheck[];
 	/** True when any check failed. */
 	blocked: boolean;
+	/**
+	 * The **only** failing check was the provider saying it is rate limited.
+	 *
+	 * 为什么单独一个旗标（2026-12-02 真机）：配额用完时预检判失败 ⇒ 那一局**根本没
+	 * 开跑** ⇒ 批量实验丢掉一个 20 分钟的槽位，而提示写的是「检查 key」（key 是好的）。
+	 * ⇒ 批量实验据此**等配额回来再跑**，而不是把这一格记成坏样本。
+	 */
+	rateLimited: boolean;
 }
 
 export interface PreflightOptions {
@@ -417,6 +426,7 @@ export async function runPreflight(cfg: Config, opts: PreflightOptions): Promise
 				const res = opts.probeLlm
 					? await opts.probeLlm()
 					: await probeLlmReal(cfg, timeout);
+				const limited = !res.ok && isRateLimited(res.detail);
 				checks.push({
 					id: "llmReachable",
 					label: "LLM reachability",
@@ -424,8 +434,14 @@ export async function runPreflight(cfg: Config, opts: PreflightOptions): Promise
 					detail: res.detail,
 					hint: res.ok
 						? undefined
-						: "Check the endpoint/model on the Providers page and that the key is valid " +
-							"(network access, quota, and model id are common causes).",
+						: limited
+							? // 限流**不是**坏 key：配额用完了，它会自己恢复 ⇒ 正确的建议是
+								// 「等配额回来再跑」，而不是「去检查 key」（key 是好的）。
+								"The provider is rate limiting this key - its quota is spent, not the key " +
+									"is broken. Wait for the quota to refill and run again (the provider's own " +
+									"words are above)."
+							: "Check the endpoint/model on the Providers page and that the key is valid " +
+								"(network access and the model id are common causes).",
 				});
 			}
 		}
@@ -434,7 +450,13 @@ export async function runPreflight(cfg: Config, opts: PreflightOptions): Promise
 	checks.push(checkGsFiles(cfg));
 
 	const blocked = checks.some((c) => c.status === "fail");
-	return { ok: !blocked, checks, blocked };
+	// The provider's rate limit is the **only** failing check => the run is worth
+	// retrying later (the quota refills); anything else is a real blocker.
+	const rateLimited =
+		blocked &&
+		checks.filter((c) => c.status === "fail").length === 1 &&
+		checks.some((c) => c.id === "llmReachable" && c.status === "fail" && isRateLimited(c.detail));
+	return { ok: !blocked, checks, blocked, rateLimited };
 }
 
 const MARK: Record<CheckStatus, string> = { pass: "✓", fail: "✗", warn: "!", skip: "·" };
@@ -448,8 +470,11 @@ export function formatPreflight(r: PreflightResult): string {
 	});
 	const header = r.ok ? "[preflight] ok" : "[preflight] ERROR: prerequisites not met";
 	const footer = r.blocked
-		? "\nNothing was started: fix the items above and run again.\n" +
-			"(To run the scripted demo without an LLM, pass --offline-demo.)"
+		? r.rateLimited
+			? "\nNothing was started: the provider's quota is spent, and it refills on its own.\n" +
+				"Run again later (the experiment runner retries this case by itself).\n"
+			: "\nNothing was started: fix the items above and run again.\n" +
+				"(To run the scripted demo without an LLM, pass --offline-demo.)"
 		: "";
 	return `${header}\n${lines.join("\n")}${footer}`;
 }

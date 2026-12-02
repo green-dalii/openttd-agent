@@ -19,6 +19,7 @@ import { cleanupGame } from "./lib/game-cleanup.js";
 import { evolutionView } from "../src/evolution/web-view.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
+import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 
 interface Args {
 	dir: string;
@@ -53,6 +54,15 @@ interface Args {
 	 * is measured over ⇒ two arms with different cadences are not comparable.
 	 */
 	decisionCadenceDays?: number;
+	/**
+	 * How long to wait before retrying a cell the provider's **quota** blocked
+	 * (the preflight never started the game), and how many retries to spend.
+	 *
+	 * Why: the quota is a **rate limit** (it refills in ~20 minutes, measured) ⇒
+	 * a blocked cell is a **lost slot**, not a broken sample ⇒ the batch waits.
+	 */
+	rateLimitWaitSeconds: number;
+	rateLimitRetries: number;
 	seed: number;
 	/** 自变量（memory = 记忆注入 / freeze = 决策期冻结）——两臂只差这一个。 */
 	vary: "memory" | "freeze";
@@ -193,6 +203,10 @@ function parseArgs(argv: string[]): Args {
 			? { decisionCadenceDays: Number(get("--decision-cadence-days")) }
 			: {}),
 		armOrder: (get("--arm-order") ?? "ctl-first") as "ctl-first" | "trt-first",
+		// The provider's quota is a rate limit (it refills in ~20 minutes) ⇒ a
+		// cell that lost it at the preflight is worth retrying, not writing off.
+		rateLimitWaitSeconds: Number(get("--rate-limit-wait-seconds") ?? 900),
+		rateLimitRetries: Number(get("--rate-limit-retries") ?? 3),
 	};
 }
 
@@ -213,6 +227,45 @@ function treatmentFlags(vary: "memory" | "freeze"): string[] {
 }
 
 function runOne(
+	label: string,
+	dir: string,
+	seed: number,
+	seconds: number,
+	gameDays: number | undefined,
+	scenario: "freeform" | "prebuilt" | undefined,
+	extra: string[],
+	contextBudgetTokens?: number,
+	decisionBudget?: number,
+	decisionCadenceDays?: number,
+): number {
+	// The provider's quota is a **rate limit**: it refills on its own (measured:
+	// about 20 minutes). A run that lost the quota at the preflight never started
+	// => writing it off would throw away a 20-minute slot for a reason that is
+	// not about the model (2026-12-02). ⇒ Wait and retry the same cell.
+	const maxAttempts = Math.max(1, args.rateLimitRetries + 1);
+	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+		const code = runOnce(label, dir, seed, seconds, gameDays, scenario, extra,
+			contextBudgetTokens, decisionBudget, decisionCadenceDays);
+		if (code !== EXIT_RATE_LIMITED || attempt === maxAttempts) {
+			if (code === EXIT_RATE_LIMITED) {
+				console.log(
+					`### ${label}: the provider's quota is still spent after ${attempt} attempt(s) ` +
+						`=> this cell stays empty (a missing sample, not a broken one).`,
+				);
+			}
+			return code;
+		}
+		console.log(
+			`### ${label}: the provider's quota is spent (not a broken key) => waiting ` +
+				`${args.rateLimitWaitSeconds}s before attempt ${attempt + 1}/${maxAttempts}`,
+		);
+		spawnSync("sleep", [String(args.rateLimitWaitSeconds)]);
+		cleanupGame(dir);
+	}
+	return -1;
+}
+
+function runOnce(
 	label: string,
 	dir: string,
 	seed: number,

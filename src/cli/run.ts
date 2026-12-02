@@ -18,6 +18,7 @@ import { AdminUpdateFrequency, AdminUpdateType } from "../game/admin-protocol.js
 import { AdminClient } from "../game/admin-client.js";
 import { runWatch } from "../game/runner.js";
 import { formatPreflight, runPreflight } from "../agent/preflight.js";
+import { EXIT_RATE_LIMITED } from "../agent/provider-failure.js";
 import { runServe } from "../agent/serve.js";
 import { APP_VERSION } from "../version.js";
 import { runV02 } from "../game/v02-runner.js";
@@ -419,7 +420,10 @@ async function main(): Promise<number> {
 	});
 	console.log(`[preflight] openttd-agent ${APP_VERSION}`);
 	console.log(formatPreflight(pre));
-	if (!pre.ok) return 1;
+	// A rate limit is not a broken setup: the quota refills on its own ⇒ the
+	// exit code says so, so a batch can wait and retry instead of writing the
+	// cell off as a broken sample.
+	if (!pre.ok) return pre.rateLimited ? EXIT_RATE_LIMITED : 1;
 	if (args.mode === "watch") {
 		try {
 			await runWatch(cfg, {
