@@ -19,8 +19,8 @@ import { cleanupGame } from "./lib/game-cleanup.js";
 import { evolutionView } from "../src/evolution/web-view.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
-import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
+import { planRateLimitRetry, rateLimitMessage } from "./lib/rate-limit-retry.js";
 
 interface Args {
 	dir: string;
@@ -252,20 +252,20 @@ function runOne(
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		const code = runOnce(label, dir, seed, seconds, gameDays, scenario, extra,
 			contextBudgetTokens, decisionBudget, decisionCadenceDays);
-		if (code !== EXIT_RATE_LIMITED || attempt === maxAttempts) {
-			if (code === EXIT_RATE_LIMITED) {
-				console.log(
-					`### ${label}: the provider's quota is still spent after ${attempt} attempt(s) ` +
-						`=> this cell stays empty (a missing sample, not a broken one).`,
-				);
+		const plan = planRateLimitRetry({
+			code,
+			attempt,
+			maxAttempts,
+			waitSeconds: args.rateLimitWaitSeconds,
+		});
+		if (!plan.retry) {
+			if (plan.outcome === "empty-sample") {
+				console.log(`### ${label}: ${rateLimitMessage(plan)}`);
 			}
 			return code;
 		}
-		console.log(
-			`### ${label}: the provider's quota is spent (not a broken key) => waiting ` +
-				`${args.rateLimitWaitSeconds}s before attempt ${attempt + 1}/${maxAttempts}`,
-		);
-		spawnSync("sleep", [String(args.rateLimitWaitSeconds)]);
+		console.log(`### ${label}: ${rateLimitMessage(plan)}`);
+		spawnSync("sleep", [String(plan.waitSeconds)]);
 		cleanupGame(dir);
 	}
 	return -1;
