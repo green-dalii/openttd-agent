@@ -791,7 +791,21 @@ function mean(values: number[]): number | null {
 	return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-function armStats(list: GameMetric[], source: DeliveredSource = "raw"): ArmStats {
+/**
+ * The denominator of a "per decision" reading: the model's **answers** (the
+ * actions), not the decisions it started (D155).
+ *
+ * A provider failure is not an action (D148): it produced no plan and (on a
+ * rate limit) no tokens ⇒ counting it makes a broken run look like it acted a
+ * lot. Rows written before the answers were recorded keep the old denominator.
+ */
+function decisionDenominatorOf(m: GameMetric): number {
+	const answers = m.actionAnswers;
+	if (typeof answers === "number" && answers > 0) return answers;
+	return m.decisions > 0 ? m.decisions : 1;
+}
+
+export function armStats(list: GameMetric[], source: DeliveredSource = "raw"): ArmStats {
 	const known = list.filter((m) => m.constructionDone !== null);
 	const acting = list.filter((m) => m.decisions > 0);
 	// Absent readings are excluded, never counted as 0 (a zero income would read
@@ -805,7 +819,7 @@ function armStats(list: GameMetric[], source: DeliveredSource = "raw"): ArmStats
 		meanMoney: mean(list.map((m) => m.money)),
 		meanTokens: mean(list.map((m) => m.totalTokens)),
 		tokensPerDecision: acting.length
-			? mean(acting.map((m) => m.totalTokens / m.decisions))
+			? mean(acting.map((m) => m.totalTokens / decisionDenominatorOf(m)))
 			: null,
 		builtRate: known.length
 			? known.filter((m) => m.constructionDone === true).length / known.length

@@ -16,6 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { toGameMetric, metricExclusion } from "../../src/evolution/metrics.js";
+import { armStats } from "../../src/evolution/metrics.js";
 import { classifyOutcome } from "../../src/evolution/outcome.js";
 import { decisionDenominator } from "../../src/agent/reflect-run.js";
 import type { SessionMeta } from "../../src/agent/session-store.js";
@@ -106,5 +107,27 @@ describe("D155 ④ 读数的分母与读数同在一行", () => {
 	it("老局没有这个分母 ⇒ 未测量（不是 0）", () => {
 		const m = toGameMetric(meta());
 		expect(m.actionAnswers).toBeNull();
+	});
+});
+
+describe("D155 ⑤ 成本口径也用动作数当分母", () => {
+	it("失败不吃 token ⇒ 它也不该进「每次决策花多少 token」的分母", () => {
+		const rows = [
+			toGameMetric(
+				meta({}, { decisions: 8, actionAnswers: 2, actionFailures: 6 }),
+			),
+			toGameMetric(meta({}, { decisions: 4, actionAnswers: 4, actionFailures: 0 })),
+		];
+		rows[0]!.totalTokens = 600000;
+		rows[1]!.totalTokens = 400000;
+		const stats = armStats(rows);
+		// 300k per answer, not 75k per started decision.
+		expect(stats.tokensPerDecision).toBeCloseTo((300000 + 100000) / 2, 0);
+	});
+
+	it("老局没有答案数 ⇒ 旧口径（不假装更精确）", () => {
+		const rows = [toGameMetric(meta({}, { decisions: 4 }))];
+		rows[0]!.totalTokens = 400000;
+		expect(armStats(rows).tokensPerDecision).toBeCloseTo(100000, 0);
 	});
 });
