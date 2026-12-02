@@ -119,6 +119,30 @@ function parseArgs(argv: string[]): Args {
 		process.exit(2);
 	}
 
+	// D152：**两次决策的间隔**必须钉住，否则两臂量的不是同一个窗口。
+	//
+	// 事实：决策由事件触发 ⇒ 上一次想了多久，下一次就落在哪一天 ⇒ 同一 seed 的
+	// 一对局曾跑出 **711 游戏日 vs 400** ⇒ “每游戏日”的读数分母都不一样 ⇒
+	// 那不是比较，是拿两个不同长度的工作互比。
+	//
+	// ⇒ ⇒ 跑多个局之前就要有节拍（单局不需要：没有可比对象）。
+	const cadenceRaw = get("--decision-cadence-days");
+	const cadenceDays = cadenceRaw !== undefined ? Number(cadenceRaw) : 0;
+	const plannedRuns =
+		(get("--mode") ?? "ab") === "sequential"
+			? Number(get("--sessions") ?? 10)
+			: Number(get("--n") ?? 3) * 2;
+	if (plannedRuns > 1 && !(cadenceDays > 0)) {
+		console.error(
+			`ERROR: this experiment runs ${plannedRuns} games, and without a decision cadence the\n` +
+				`  games decide on different game days - each one is then measured over a different\n` +
+				`  window (measured: the same seed produced 711 game days against 400).\n` +
+				`  Pass --decision-cadence-days N (game days between two decisions; the world stands\n` +
+				`  still while the model thinks, so the window is the same in every game).`,
+		);
+		process.exit(2);
+	}
+
 	// P2-3 统计预登记：跑前拒绝不够 n 的比较（G7 同型）。默认声明效应 +20%、
 	// 假定 CV=100%（保守）。`--effect`/`--cv` 改的是**预登记**，不是事后口径。
 	// sequential（M5）不受这道闸：它的预登记设计**接受**「该设计下不可判定」为

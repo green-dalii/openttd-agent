@@ -29,7 +29,20 @@ describe("实验 runner 的诚实旗标", () => {
 		const dir = dirWithProvider();
 		const r = spawnSync(
 			"pnpm",
-			["exec", "tsx", "scripts/run-experiment.ts", "--dir", dir, "--n", "1", "--game-days", "200"],
+			[
+				"exec",
+				"tsx",
+				"scripts/run-experiment.ts",
+				"--dir",
+				dir,
+				"--n",
+				"1",
+				"--game-days",
+				"200",
+				// D152: 可比性先过关（节拍），才轮到功效闸说话。
+				"--decision-cadence-days",
+				"30",
+			],
 			{ cwd: process.cwd(), encoding: "utf8" },
 		);
 		expect(r.status).toBe(1);
@@ -97,5 +110,44 @@ describe("上下文预算旋钮（成本实验用）", () => {
 		);
 		expect(src).toContain('"--context-budget-tokens"');
 		expect(src).toContain("args.contextBudgetTokens");
+	});
+});
+
+describe("D152：跑多个局之前要有决策节拍", () => {
+	it("没有节拍 ⇒ 拒绝开跑（两臂量的不是同一个窗口）", () => {
+		const dir = dirWithProvider();
+		const r = spawnSync(
+			"pnpm",
+			["exec", "tsx", "scripts/run-experiment.ts", "--dir", dir, "--n", "2", "--game-days", "200"],
+			{ cwd: process.cwd(), encoding: "utf8", timeout: 20000 },
+		);
+		expect(r.status).toBe(2);
+		const out = r.stderr + r.stdout;
+		expect(out).toContain("--decision-cadence-days");
+		expect(out).toContain("different game days");
+	});
+
+	it("给了节拍 ⇒ 闸过了这一关（下一关仍是功效闸）", () => {
+		const dir = dirWithProvider();
+		const r = spawnSync(
+			"pnpm",
+			[
+				"exec",
+				"tsx",
+				"scripts/run-experiment.ts",
+				"--dir",
+				dir,
+				"--n",
+				"0",
+				"--game-days",
+				"200",
+				"--measure-only",
+				"--decision-cadence-days",
+				"30",
+			],
+			{ cwd: process.cwd(), encoding: "utf8", timeout: 20000 },
+		);
+		const out = r.stderr + r.stdout;
+		expect(out).not.toContain("different game days");
 	});
 });
