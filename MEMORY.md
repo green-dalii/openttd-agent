@@ -55,6 +55,7 @@
 | 阶段 | 状态 | 事实位置 |
 |---|---|---|
 | **阶段 D：scaffold 成熟化 + 评测面（当前）**：D0 契约/地图 → D1 成绩可见 → D2 单一投影 → D3 反馈成对 → D4 旋钮 → D5 评测面 | ✅ D0–D5 全部完成 | `ROADMAP.md`「当前阶段」；`docs/SCAFFOLD-CONTRACT.md`；SPEC §10.114 |
+| **D152–D156：测量装置的正确性**（决策节拍 / 工具目录瘦身 / 预算拒绝与 provider 失败的分类 / 每决策读数的分母 / 每决策阈值标定） | ✅ 代码 + 真机证据齐；⚠ **配额是第一约束**（一局 ≈0.47M 计入 token ⇒ 矩阵与记忆 A/B 买不起） | SPEC §10.126/§10.127；`MEMORY.md` D152–D156 |
 | **D6a：可回放会话（已合并）** | ✅ 默认关（`AGENT_HARNESS=1` 开启），两条路径请求逐字相同 | SPEC §10.115 |
 | **D6b：真实 payload + 传输层可见性** | ✅ `payloadHash`/`payloadCount` 进 manifest；`retries`/`faults` 进 telemetry | SPEC §10.115 |
 | **D6 收尾 + #22 + 溯源/成本诚实** | ✅ live 双后端 9/9；`gameVersion`、`costKnown`、manifest 单一投影 | SPEC §10.115 |
