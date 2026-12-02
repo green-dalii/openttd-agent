@@ -940,10 +940,15 @@ export function metricExclusion(m: GameMetric | null | undefined): MetricExclusi
 	// 但冻结（模型思考时世界不动）没有对**每一次**决策生效 ⇒ 世界在模型思考时
 	// 照跑 ⇒ 实际窗口不是 manifest 说的那个 ⇒ 两臂的窗口又不一样了。
 	// 不排除它，比较就会在"窗口不同"的两局之间做（2026-12-01：711 天 vs 400 天）。
+	//
+	// 两种失效都算“节拍没兑现”：① 确认冻结的次数少于决策数（有决策没冻住）；
+	// ② **看门狗触发**（冻结被提前解除 ⇒ 世界在模型思考时又动了 ⇒ 下一次决策
+	// 的日期会提前 ⇒ 两臂的日期就对不齐了）。
 	const cadenceDays = m.manifest?.cadenceDays ?? 0;
 	if (typeof cadenceDays === "number" && cadenceDays > 0) {
 		const confirmed = m.freeze?.confirmed ?? 0;
-		if (confirmed < (m.decisions ?? 0)) return "cadence not honoured";
+		const watchdogTrips = m.freeze?.watchdogTrips ?? 0;
+		if (confirmed < (m.decisions ?? 0) || watchdogTrips > 0) return "cadence not honoured";
 	}
 	if (m.deliveredRun === null || m.deliveredRun === undefined) return "outcome not measured";
 	return null;

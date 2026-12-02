@@ -101,6 +101,14 @@ describe("决策节拍（D152）", () => {
 				freeze: { confirmed: 3, unconfirmed: 0, failures: 0, watchdogTrips: 0, maxHoldMs: 0 },
 			} as unknown as GameMetric),
 		).toBeNull();
+		// **看门狗触发** ⇒ 冻结被提前解除 ⇒ 世界在模型思考时又动了 ⇒
+		// 下一次决策的日期会提前 ⇒ 两臂的日期对不齐 ⇒ 同样不可比。
+		expect(
+			metricExclusion({
+				...base,
+				freeze: { confirmed: 3, unconfirmed: 0, failures: 0, watchdogTrips: 1, maxHoldMs: 900000 },
+			} as unknown as GameMetric),
+		).toBe("cadence not honoured");
 		// 没开节拍的局不受这条约束（旧数据照旧）。
 		expect(
 			metricExclusion({
