@@ -1060,6 +1060,16 @@ horizon，记忆随局累积；判决打印学习曲线）。m3-verdict 同步�
   检出预登记效应所需的**对数**；三条硬规则：干预没到达 ⇒ 那一对**具名作废**（不是差值 0）、
   没测到 ≠ 0、CI 含 0 ⇒ **不可判定 + 所需 n**。服务端一次算两个口径（每游戏日 / 每决策），
   页面与实验 runner 共用。
+- **配对报告已接到 History 页的 Memory 面板**（2026-12-03）：`/api/evolution` 返回 `paired` 与
+  `pairedPerDecision` ⇒ 页面**每个分母一张卡**（逐对差、95% CI、配对 CV、所需 n）+ **服务端
+  判决**（`detected` / `not determinable`，原样）+ **具名排除**。**措辞归服务端**（B5）：读数
+  目录（`PAIRED_ARM_READINGS`）与排除原因各带 **id** ⇒ 前端**按 id 翻**（`terms.js` 的
+  `pairedMetric.*` / `paired.exclusion.*`），服务端措辞回落 ⇒ 前端不抄第二份。页面**一个数都
+  不重算**（与 §10.121 的 Compare 投影同规则）。
+- **图表图例是「轴的名字」**（2026-12-03）：i18n 的**模式词条**（`{0}` 占位）匹配**任何以它
+  字面量开头的字符串** ⇒ 源文本已删的遗留模式会把图例 `"Delivered / line"` 误译成
+  `"交付 / line"`（**误译比不译更糟**）⇒ **每个图例有自己的词条**；模式词条的源文本删了就删
+  词条；守卫钉住**误译**（没有自己词条的轴名不许被任何模式吞掉）。
 
 
 ### 10.115 决策运行时双后端 + 运行溯源（2026-10-24）
@@ -1112,8 +1122,7 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
 - **覆盖层的写策略是「只有拿到更好的才写」**：pi-ai 把 `fetchModels` 的返回值当作**新的完整列表**持久化
   ⇒ 刷新失败时若返回空数组，**已知的模型会被抹掉**（真机：`minimax-cn` 刷新恒 401 ⇒ 每刷新一次就抹一次
   ⇒ 保存过的选择变成 `unknown_model`）⇒ 刷新失败必须返回**上一次已知的列表**；「刷新失败」与「没有模型」是两种结果。
-- 新模型只知道 id：`api`/`baseUrl`/上下文/上限**借自同族模型**，价格记 0 且
-  `priceKnown=false` ⇒ 效率轴照旧 "not measured"，不会变成免费。
+- 新模型只知道 id：`api`/`baseUrl`/上下文/上限**借自同族模型**，价格记 0 且 `priceKnown=false` ⇒ 效率轴照旧 "not measured"，不会变成免费。
 - **凭据与模型是两层事实**（2026-11-29 真机）：`minimax-cn` 的内置快照只有 `MiniMax-M2.7`/`MiniMax-M2.7-highspeed`/`MiniMax-M3` ⇒ `MiniMax-M3.1-Flash` 只能靠**联网刷新**看见；而未认证的刷新会被 provider 层跳过 ⇒ ⇒ **刷新前没有 key、存 key 前没有合法模型**（互锁）。⇒ 现在：**key 可单独存**（`POST /api/llm/credentials/:id`）、保存时**先落 key 再验模型**、页面「刷新」**先存输入框里的 key**。⇒ 凭据闸被越过时的指纹是 `endpoint_401`（请求真的发出去了），不再是 `no_credential`。**页面顺序 = 依赖顺序**（用户报告）：模型列表是**用 key 换来的** ⇒ 顺序为 **provider → API key（存）→ 模型（选）**；provider 缺 key 时**模型选择器禁用并说明原因**（不给一个看起来能点、点了没反应的下拉）；「Save key」只存凭据、不要求模型，存完立刻取模型列表，且**输入框随即清空**（页面不留明文）。
 
 ### 10.114 阶段 D：脚手架成熟化 + 评测面（2026-10-23/24）
@@ -1150,8 +1159,7 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
   toolBudget=5` 进了 manifest。
 
 **D5 评测面**
-- `planMatrix`：模型 × seed × 重复，**每格独立 data dir**、世界逐字相同、样本不足**跑前拒绝**（实测
-  4 局/模型 vs 需要 400 ⇒ 拒绝）。`buildScorecard` + `renderReportMarkdown`：四轴；分母 0 的比率是 `null`；
+- `planMatrix`：模型 × seed × 重复，**每格独立 data dir**、世界逐字相同、样本不足**跑前拒绝**（实测 4 局/模型 vs 需要 400 ⇒ 拒绝）。`buildScorecard` + `renderReportMarkdown`：四轴；分母 0 的比率是 `null`；
   被排除的局计数并报原因；分组用 `servedModel` ⇒ **网关替换可见**（看板侧投影见 §10.121）。
   `pairedComparison`：按 (seed, repeat) 配对 + 确定性 bootstrap CI；配对 < 3 → `not determinable`。
 
@@ -1161,8 +1169,7 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
   **env/CLI 显式提供 > 文件（每次重读） > 默认值**。旧实现 `cfg.llm.x || file.x` 让启动
   快照里的文件值赢过文件本身，于是保存后 `GET /api/llm` 永远回答旧值，只有重启才对
   （复现见 `docs/SELECTION-STATE-CODESIGN.md` §2）。
-- 事实：区分"显式提供"与"默认值"是修法的核心：`LLM_CONTEXT_WINDOW` 没设时的 128000
-  是默认值，不是选择；`Config.llmProvided` 在造配置时记下**明确的键**，合并处原样携带。
+- 事实：区分"显式提供"与"默认值"是修法的核心：`LLM_CONTEXT_WINDOW` 没设时的 128000 是默认值，不是选择；`Config.llmProvided` 在造配置时记下**明确的键**，合并处原样携带。
 - 事实：**只有一个推导路径**（`src/agent/selection.ts`）：view（`GET /api/llm`）、
   save（`POST /api/llm`）、gate（`runPreflight`）、runner（`buildBrain`）都调它——
   四条路径各解一次就会各说各话。
@@ -1230,13 +1237,10 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
 
 ### 10.122 结局词表是**封闭**的，错误的 hint 也只有**一份**（B5，2026-10-25）
 
-- 事实：结局词表**封闭**（`OUTCOME_CLASSES`，十类不多不少），名字与含义由**服务端**给
-  （`describeOutcome`）：页面自己写一份词表 = 两份实现。一局的结局类**派生而非存储**
+- 事实：结局词表**封闭**（`OUTCOME_CLASSES`，十类不多不少），名字与含义由**服务端**给 （`describeOutcome`）：页面自己写一份词表 = 两份实现。一局的结局类**派生而非存储**
   （`classifyOutcome`）：读数缺失 ⇒ `unknown`（"没测到"，D60）；History 每局带这个类，
   Compare 每模型带**按类计数**。
-- 事实：失败是 `{problems: [{code, message, hint}]}`，且**每个 code 只有一个规范 hint**
-  （`problemHint`）：生产方只写"发生了什么"（哪个 provider、哪个 URL）；`endpoint_401`/
-  `endpoint_403`/`no_model_endpoint`/`no_credential`/`provider_unavailable` 都按 HTTP 状态判定
+- 事实：失败是 `{problems: [{code, message, hint}]}`，且**每个 code 只有一个规范 hint** （`problemHint`）：生产方只写"发生了什么"（哪个 provider、哪个 URL）；`endpoint_401`/ `endpoint_403`/`no_model_endpoint`/`no_credential`/`provider_unavailable` 都按 HTTP 状态判定
   （**不对错误文案做正则**）；刷新端点的状态码说明**是谁的错**：400 = 请求没法照做、502 = 上游
   失败；`repo-hygiene` 有守卫禁止前端再用正则猜 401。
 - 真机（隔离 data dir，坏 key + 7 个不同结局的局）：刷新返回 502 + 三个带 code 的 problem；Compare 与 History 画出八种结局类（真实 Chrome 0 console）。
@@ -1279,14 +1283,10 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
 - 事实（2026-11-12，Issue #113）：**"线建成了"不等于"线在跑"，而周期读数看不见这件事**。真机（seed 4242，COAL 46→53）实测：线**建成了**（相位全绿）、车**装对了货**（引擎按货物类别分类 ⇒ admin 口径 `truck:2`；`GetCapacity(v,COAL)` = 20）、车**带着两条车站订单**、车**到了装货站**（引擎的 `station_first_vehicle`）⇒ 但**装走 0 吨**，整局**交付 0**，装货站的煤从 0 涨到 290。**已排除的解释**：不是"货没有下一跳"（`GetCargoWaitingVia(装货站, -1, COAL)` = 290 ⇒ 货包在"无下一跳"那一桶 ⇒ 引擎的兜底允许任何车装它）⇒ 装不上的**引擎侧条件**在 2026-11-14 **定位并解决**：这条线**能交付**（真机 seed 4242、COAL 46→53：车在装货站**停进站、装满 20 吨**（装货站等待量同步下降），到卸货站**卸货**，cargo monitor 报出 `own_by_industry = [{COAL, 53, 10}]` ⇒ **交付真的发生了**）。之前"整局交付 0"的真因是**时机**：① 引擎按**订单表**跑（`[A,B]` 循环 ⇒ 第一次到装货站时站上**还没有煤** ⇒ 空车去卸货站、白跑一趟）；② 单程 177 格 ⇒ 一轮往返要上百个游戏日 ⇒ 400 日的局常常只够**装上**、来不及**送到**。诊断面因此补了四个**引擎事实**（仍走按需 `route_diag`，周期载荷不变）：**收货额度**（`GSTile.GetCargoAcceptance`，>= 8 才收 ⇒ 卸货端不收 ⇒ 引擎把货**留在车上**）、**车站评分**（装货端评分 0 ⇒ 产业不再交货）、**站牌格相邻的路数**、**引擎自己的入口格**（车从这边开过来才会停）⇒ 服务端具名原因新增 `unloading_end_does_not_accept_cargo` / `loading_end_rating_zero` / `stop_has_no_road_connection`（封闭词表 + 单测）。⇒ 新增**按需诊断**（GS `route_diag`：车在哪/速度/多久没动/订单/装不装得了/两端在等多少/货的下一跳分布；模型工具 `diagnose_route`；**具名原因由服务端算**，封闭词表 + 单测）⇒ 诊断的四个陷阱：**车站占两块地**（标牌格 + 路旁格）；**`AreRoadTilesConnected` 只答"相邻两格连不连"**（拿它问"两站通不通"永远 false ⇒ 假读数比没有更坏）；**执行器的完工记录会覆盖施工期记录** ⇒ 必须读同一个记录；**Squirrel 的 `t[k] = v` 对不存在的键会抛异常** ⇒ 动态键（车 id）只能用 `rawset`。⇒ **第五个陷阱（2026-11-18 真机）**：`GSVehicle.GetRefitCapacity` 的引擎前置是"车必须**停在库里**"；**答不出来时 OpenTTD 15.x 回 `UINT32_MAX`（4294967295）**——那是 `res.Succeeded() ? refit_capacity : -1` 的有符号/无符号转换（OpenTTD PR #15507）⇒ **失败哨兵不是载量**：路上的车全部读成它 ⇒ 诊断把一条**活着**的线判成"车没被改装"，并把 4294967295 当载量印在面板上。⇒ 哨兵在与引擎对话的那一层归一化成 **-1（没测到）**，下游只信常识范围内的载量；**读不出来时不得在两个可测量的原因里挑一个** ⇒ 新增具名原因 `vehicles_do_not_carry_this_cargo`（"这条线上没有一辆车装着这个货，而引擎能不能装**读不到**"）⇒ 且"没找到故障"的文案不得断言没测到的事（"车能装这个货"）。⇒ 同一批真机读数还暴露出：`GetCapacity(v,cargo)` 只累加**货种正好是这个**的部分 ⇒ **载量 0 = 这辆车此刻装的不是这个货**（不是"引擎不行"）；诊断还必须报**被问的那条线**（执行器当前 job 的槽位读数属于**另一条线**，拿它冒充就是编造）。
 
 - 依据：`src/game/squirrel/bridge-gs/main.nut`（`own_delivered`）、`src/agent/route-ledger.ts`、`src/agent/route-facts.ts`、`src/evolution/scorecard.ts`、`src/evolution/bench-stats.ts`；教训 `MEMORY.md` D97/D98。
-- 事实（2026-11-17，**晋升闸在真机上打开了**：同一 data dir 连跑 3 局（seed 11、freeform、
-  budget 24）⇒ 运营利润/日 **−1.26 / +16.36 / +48.92**（交付 44→463→1942）；**跨局合并正常**
-  （同一张卡在 3 局上都有读数）⇒ **平均 +21.34/日 > 阈值 16.67** ⇒ **闸打开** ⇒
+- 事实（2026-11-17，**晋升闸在真机上打开了**：同一 data dir 连跑 3 局（seed 11、freeform、 budget 24）⇒ 运营利润/日 **−1.26 / +16.36 / +48.92**（交付 44→463→1942）；**跨局合并正常** （同一张卡在 3 局上都有读数）⇒ **平均 +21.34/日 > 阈值 16.67** ⇒ **闸打开** ⇒
   「阈值可达吗」= **可达**（此前"不可达"的印象来自**单局**读数：一局 −1.26 就把平均拉下来）。
   ⇒ 闸的"≥2 局 × 平均"要求比"单局过阈"难得多（跨局方差大），但**可达**。
-- 事实（2026-11-15，**能力轴的归一化口径**）：能力轴量的是**总量**（`deliveredRun / 游戏日`），
-  而总量 = 数量 × 单位产出 ⇒ 方差由"建没建线/建了几条"主导（**建造策略**的方差，不是模型能力
-  的方差）⇒ 矩阵的能力轴 `not determinable`。新增**归一化读数**（`src/evolution/normalized.ts`）：
+- 事实（2026-11-15，**能力轴的归一化口径**）：能力轴量的是**总量**（`deliveredRun / 游戏日`）， 而总量 = 数量 × 单位产出 ⇒ 方差由"建没建线/建了几条"主导（**建造策略**的方差，不是模型能力 的方差）⇒ 矩阵的能力轴 `not determinable`。新增**归一化读数**（`src/evolution/normalized.ts`）：
   **每条线**与**每辆车**的交付量与运营利润。口径：分子用**公司级**读数（`deliveredRun` 整局累计、
   `operatingProfit`），分母是**干净的计数**（GS 登记的线路数 `lines`、车辆数）；**缺读数 ⇒ null**
   （不可判定，不是 0）；**"一条线都没建" ⇒ 该局在这条轴上不可比**（不参与配对），不是"每线产出 0"。

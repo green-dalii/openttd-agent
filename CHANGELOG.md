@@ -11,6 +11,16 @@
 
 ### Added
 
+- **The History page now shows the paired memory comparison.** The Memory panel gained the statistic
+  the memory question is actually asked with: **one card per denominator** (operating profit per game
+  day and per decision - the two can disagree, and the company reading is not a strategy reading),
+  the **server's verdict** as a word, the **number of pairs** a pre-registered effect would need beside
+  it, and every **voided pair by name** (an intervention that never arrived is not a difference of
+  zero). The page computes none of it: the per-pair differences, the interval, the paired CV and the
+  required n all come from the server, so the page and the experiment runner share one implementation.
+  The wording stays the server's - the readings and the exclusion reasons carry ids, and the front end
+  localizes them by id with the server's own sentence as the fallback.
+
 - **The paired comparison is now product code.** The memory question is asked with **paired**
   differences (same map, one pair per seed), and that statistic used to live in a throwaway script -
   so a new scaffold could not reproduce it. The server now computes it: per-pair differences, a
@@ -297,6 +307,14 @@ blocked calls were `build_freight_route`, `build_bus_route` and `set_route_vehic
 operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and the tokens per delivered unit **halved**. The default is now 24.
 
 ### Fixed
+
+- **A chart legend is an axis's name, not a pattern match.** Two of the History charts' legends said
+  something else than the axis they drew, in the Chinese interface: "Delivered / line" was rewritten
+  as "交付 / line" by a leftover translation pattern whose source text no longer exists (a **mis-
+  translation**, which is worse than no translation - the reader is told it is looking at "delivered"
+  when the axis is "delivered per line"), and "Operating profit / game day" had no entry at all and
+  stayed English. Every legend has its own entry now, the stale pattern is gone, and two guard tests
+  keep the class of bug from coming back.
 
 - **A pair is now a pair.** The experiment runner let every pair share one data dir and one seed:
   pair *i*'s treatment arm injected the lessons pairs 1..*i*-1 had accumulated (the dose grew with
