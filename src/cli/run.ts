@@ -19,6 +19,7 @@ import { AdminClient } from "../game/admin-client.js";
 import { runWatch } from "../game/runner.js";
 import { formatPreflight, runPreflight } from "../agent/preflight.js";
 import { EXIT_RATE_LIMITED } from "../agent/provider-failure.js";
+import { wallClockSecondsFor } from "../agent/wall-clock.js";
 import { runServe } from "../agent/serve.js";
 import { APP_VERSION } from "../version.js";
 import { runV02 } from "../game/v02-runner.js";
@@ -456,7 +457,15 @@ async function main(): Promise<number> {
 	if (args.mode === "agent") {
 		try {
 			return await runAgent(cfg, {
-				seconds: args.demoSeconds ?? 180,
+				// The wall clock is a **safety cap**; the measurement unit is the
+				// simulated horizon (SPEC §10.68). A cap sized for a short run
+				// truncates a long one mid-way ⇒ that run is not comparable
+				// (D160) ⇒ the cap follows the horizon unless the operator set
+				// one explicitly.
+				seconds: wallClockSecondsFor({
+					gameDays: args.gameDays,
+					demoSeconds: args.demoSeconds,
+				}),
 				gameDays: args.gameDays,
 				scenario: args.scenario,
 				// Agent mode also serves the live dashboard (telemetry). Undefined

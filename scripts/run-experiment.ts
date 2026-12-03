@@ -21,6 +21,7 @@ import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparab
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
 import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
+import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { planRateLimitRetry, rateLimitMessage } from "./lib/rate-limit-retry.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
 
@@ -197,7 +198,16 @@ function parseArgs(argv: string[]): Args {
 		// the wall-clock safety cap so a stalled world cannot hang the round.
 		// P2-1 预登记默认：300 游戏日短局（≥ MIN_COMPARABLE_HORIZON_DAYS=180，G7 可比）。
 		gameDays: get("--game-days") ? Number(get("--game-days")) : 300,
-		seconds: Number(get("--demo-seconds") ?? 900),
+		// The wall clock is only a **safety cap**: the measurement unit is the
+		// simulated horizon (SPEC §10.68). A cap sized for the short runs
+		// truncates a long one mid-way ⇒ that run is not comparable ⇒ the pair
+		// is void ⇒ a whole run's quota wasted (2026-12-03: a 400-day run
+		// stopped at day 77). ⇒ the cap follows the horizon unless the
+		// operator set one explicitly (they may know their machine).
+		seconds: wallClockSecondsFor({
+			gameDays: get("--game-days") ? Number(get("--game-days")) : undefined,
+			demoSeconds: get("--demo-seconds") ? Number(get("--demo-seconds")) : undefined,
+		}),
 		// P2-1 预登记默认：预建场景（方差更小；两臂同场景是可比性前提）。
 		scenario: (get("--scenario") ?? "prebuilt") as "freeform" | "prebuilt" | undefined,
 		seed: Number(get("--seed") ?? 7),
