@@ -202,7 +202,26 @@ SPEC §5.3 的四条收敛防抖，逐条落到实现：
 
 ---
 
-## 6. 与 metrics 账本的关系
+## 6. 分析核（跨局的两种读法）
+
+SPEC §10.112（统计预登记）规定了「声明 +20% 而 n 不足 = 拒绝比较」。两个**跨局**的
+分析核实现它（纯函数 + 单测，`src/evolution/metrics.ts`）：
+
+- **学习曲线**（`learningCurve`）：同一 agent 连续 N 局、记忆累积 ⇒ 对 `deliveredRun`
+  按**局序号**做 **Spearman ρ + 线性斜率 + bootstrap CI**（固定种子 ⇒ CI 可复现）。
+  **CI 含 0 ⇒ 「该设计下不可判定」**（不叫"没有趋势"），并报实测 CV 与 +40% 效应
+  所需样本；CI 不含 0 ⇒ rising/falling。N 上限 10（超出取前 10 并在 message 里声明）；
+  n<3 不可判定。
+- **经验成绩分布**（`experienceOutcomes`）：**观测性，不做因果主张**——哪条经验被
+  recall 过、用过它的局的 delivered 分布（同局用多条经验时成绩重复计入各条的分布
+  ——"用过之后的分布"的字面语义）。未计量成绩 → mean/median 为 null。
+
+**配对统计是另一回事**：跨**模型**的配对是 `bench-stats.ts` 的 `pairedComparison`
+（配对键 = (seed, 第几次)）；跨**两臂**（有/无记忆）的配对是
+`src/evolution/paired-arms.ts`（配对键 = seed，**逐对差 + CI + 配对 CV + 所需对数**），
+它的三条硬规则见 SPEC §10.113。
+
+## 7. 与 metrics 账本的关系
 
 ```
 局结束

@@ -11,6 +11,16 @@
 
 ### Added
 
+- **The paired comparison is now product code.** The memory question is asked with **paired**
+  differences (same map, one pair per seed), and that statistic used to live in a throwaway script -
+  so a new scaffold could not reproduce it. The server now computes it: per-pair differences, a
+  bootstrap 95% interval, the **paired CV**, and the number of pairs a pre-registered effect would
+  need. Three rules come with it: a pair whose intervention never arrived is **voided by name**
+  (not counted as a zero difference), a missing reading stays missing (not zero), and an interval
+  that includes 0 means **"not determinable"** with the required n attached. Both denominators
+  (per game day, per decision) are computed server-side; the page and the experiment runner share
+  the one implementation.
+
 - **`--decision-cadence-days N`: two decisions are at least N game days apart.** The decision loop was
   triggered by events, so how long the model thought decided where the next decision landed: two runs on
   the same seed covered **711 game days and 400** - two different lengths of work, compared as if they were
@@ -287,6 +297,15 @@ blocked calls were `build_freight_route`, `build_bus_route` and `set_route_vehic
 operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and the tokens per delivered unit **halved**. The default is now 24.
 
 ### Fixed
+
+- **A pair is now a pair.** The experiment runner let every pair share one data dir and one seed:
+  pair *i*'s treatment arm injected the lessons pairs 1..*i*-1 had accumulated (the dose grew with
+  the pair index, so "memory helps" could not be told from "more memory helps"), and *n* pairs on
+  one seed were *n* repeats of one map rather than *n* maps. Each pair now has its own dir and its
+  own seed (`--seeds 11,22,33`). The memory arm's dose comes from the previous run in its dir, so it
+  must run second; running it first leaves it with nothing to inject and the pair measures nothing -
+  silently. The runner now refuses that order **by name before it spends a token** (a freeze
+  comparison may still alternate: its intervention does not depend on the order).
 
 - **The experiment runner kills a run that cannot end.** A run's own wall-clock cap is soft while a
   decision is in flight (a throttled provider can hold a request open), so the cap never fires and the
