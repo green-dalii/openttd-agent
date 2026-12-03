@@ -210,6 +210,61 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 		expect(missing, `这些逐轴指标没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
+	it("图表图例有自己的词条（不被宽泛的模式词条吞掉）", () => {
+		const zh = catalog().zh ?? {};
+		// The chart legends are **the axis's name**: a wrong or half-English
+		// legend is a chart that lies about what it shows (MEMORY D-caption).
+		//
+		// Why an exact entry and not a pattern: `"Delivered {0}"` (a leftover
+		// from a deleted string) swallowed "Delivered / line" and rendered the
+		// legend as "交付 / line" - a **mis-translation**, not a missing one.
+		const legends = [
+			"Delivered / line",
+			"Delivered / vehicle",
+			"Delivered / decision",
+			"Operating profit / line",
+			"Operating profit / vehicle",
+			"Operating profit / decision",
+			"Operating profit / game day",
+		];
+		const missing = legends.filter((k) => !zh[k]);
+		expect(missing, `这些图例没有自己的中文词条：${missing.join(" | ")}`).toEqual([]);
+	});
+
+	it("模式词条不会吞掉一个没有自己词条的轴名（误译比不译更糟）", () => {
+		const zh = catalog().zh ?? {};
+		// A **pattern** matches any string that starts with its literal, so a
+		// stale pattern ("Delivered {0}", from a string that no longer exists)
+		// silently rewrites "Delivered / line" into "交付 / line" - a chart
+		// legend that says something else than the axis.
+		//
+		// The rule: a string with no exact entry must not be translated by a
+		// pattern either. Either it has its own entry or it stays English.
+		const axes = [
+			"Delivered / line",
+			"Delivered / vehicle",
+			"Delivered / decision",
+			"Operating profit / line",
+			"Operating profit / vehicle",
+			"Operating profit / decision",
+			"Operating profit / game day",
+		];
+		const swallowed: string[] = [];
+		for (const axis of axes) {
+			if (zh[axis]) continue; // it has its own entry: fine
+			for (const key of Object.keys(zh)) {
+				if (!key.includes("{0}")) continue;
+				const literal = key.split(/\{[0-9]+\}/).join(" ");
+				const re = new RegExp("^" + literal.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+				if (re.test(axis)) {
+					swallowed.push(`${axis} ⇒ ${key}`);
+					break;
+				}
+			}
+		}
+		expect(swallowed, `这些轴名会被模式词条误译：${swallowed.join(" | ")}`).toEqual([]);
+	});
+
 	it("词条不为空（服务端的措辞不为空时，译文也不能为空）", () => {
 		const t = terms();
 		const empty: string[] = [];

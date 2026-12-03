@@ -116,6 +116,15 @@ window.I18nMessages = {
       "能力 —— 一条线（或一辆车）运了多少、赚了多少",
     "Capability — what one line, one vehicle, or one decision delivered and earned":
       "能力 —— 一条线、一辆车、一次决策分别运了多少、赚了多少",
+    /* 图表图例（**轴的名字**）：每个都要自己的词条 —— 宽泛的模式词条会把
+       "Delivered / line" 吞成 "交付 / line"（轴名说了别的事）。 */
+    "Delivered / line": "交付量 / 每条线",
+    "Delivered / vehicle": "交付量 / 每辆车",
+    "Delivered / decision": "交付量 / 每决策",
+    "Operating profit / line": "运营利润 / 每条线",
+    "Operating profit / vehicle": "运营利润 / 每辆车",
+    "Operating profit / decision": "运营利润 / 每决策",
+    "Operating profit / game day": "运营利润 / 每游戏日",
     "Delivered/decision": "交付量/每次决策",
     "Operating/decision": "运营利润/每次决策",
     "line": "每条线",
@@ -886,7 +895,6 @@ window.I18nMessages = {
     "Income {0}": "收入 {0}",
     "Vehicles {0}": "车辆 {0}",
     "Stations {0}": "车站 {0}",
-    "Delivered {0}": "交付 {0}",
     "Game days {0}": "游戏日 {0}",
     "{0} stn": "{0} 个站",
     "{0} cash": "{0} 现金",
