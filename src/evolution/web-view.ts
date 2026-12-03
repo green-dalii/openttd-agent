@@ -82,6 +82,43 @@ export interface EvolutionView {
 	pairedPerDecision: PairedArmReport;
 }
 
+/**
+ * The view for a comparison whose runs live in **several** data dirs (one per
+ * pair, so the memory dose never crosses pairs).
+ *
+ * Why: the experiment runner gives each pair its own dir (D137) ⇒ the metrics
+ * of one experiment are spread over those dirs ⇒ reading only the root would
+ * report zero runs.
+ *
+ * The lessons/strategies of every dir are concatenated: each pair has its own
+ * library (that is the point) ⇒ the union is what the experiment produced.
+ */
+export function evolutionViewForDirs(dirs: string[], by: CompareBy = "memory"): EvolutionView {
+	const metrics: GameMetric[] = [];
+	const lessons: unknown[] = [];
+	const strategies: AnnotatedStrategy[] = [];
+	for (const dir of dirs) {
+		try {
+			metrics.push(...readMetrics(dir));
+		} catch {
+			// A pair with no ledger yet contributes nothing (not an error).
+		}
+		try {
+			lessons.push(...readLessons(dir));
+		} catch {
+			// same
+		}
+		try {
+			strategies.push(
+				...readStrategies(dir).map((c) => ({ ...c, promotion: evaluatePromotion(c) })),
+			);
+		} catch {
+			// same
+		}
+	}
+	return buildEvolutionView(metrics, lessons, strategies, by);
+}
+
 /** Read + annotate everything the Evolution page shows. Never throws. */
 export function evolutionView(dataDir: string, by: CompareBy = "memory"): EvolutionView {
 	let metrics: GameMetric[] = [];
@@ -105,6 +142,22 @@ export function evolutionView(dataDir: string, by: CompareBy = "memory"): Evolut
 		strategies = [];
 	}
 
+	return buildEvolutionView(metrics, lessons, strategies, by);
+}
+
+/**
+ * The one construction of the view (metrics + lessons + strategies → the
+ * annotated view).
+ *
+ * Why a separate function: the single-dir path and the multi-dir path (one dir
+ * per pair) must produce **the same** view ⇒ one construction, not two.
+ */
+function buildEvolutionView(
+	metrics: GameMetric[],
+	lessons: unknown[],
+	strategies: AnnotatedStrategy[],
+	by: CompareBy,
+): EvolutionView {
 	// D3b/S8: derive the outcome class for every row. Derived, never stored -
 	// so it can never disagree with the facts it are computed from.
 	const withClass = metrics.map((m) => ({ ...m, outcomeClass: classifyOutcome(m) }));

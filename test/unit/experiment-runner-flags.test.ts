@@ -113,6 +113,116 @@ describe("上下文预算旋钮（成本实验用）", () => {
 	});
 });
 
+describe("D136：记忆轮不得用会掏空干预的臂序", () => {
+	it("记忆 A/B 用 trt-first ⇒ **跑之前**就被具名拒绝（省下整轮配额）", () => {
+		const dir = dirWithProvider();
+		const r = spawnSync(
+			"pnpm",
+			[
+				"exec",
+				"tsx",
+				"scripts/run-experiment.ts",
+				"--dir",
+				dir,
+				"--n",
+				"2",
+				"--game-days",
+				"200",
+				"--decision-cadence-days",
+				"30",
+				"--measure-only",
+				"--arm-order",
+				"trt-first",
+			],
+			{ cwd: process.cwd(), encoding: "utf8", timeout: 20000 },
+		);
+		expect(r.status).toBe(2);
+		const out = r.stderr + r.stdout;
+		expect(out).toContain("run second");
+		expect(out).toContain("D136");
+	});
+
+	it("冻结轮可以交替臂序（干预不依赖臂序）", () => {
+		const dir = dirWithProvider();
+		const r = spawnSync(
+			"pnpm",
+			[
+				"exec",
+				"tsx",
+				"scripts/run-experiment.ts",
+				"--dir",
+				dir,
+				"--n",
+				"0",
+				"--game-days",
+				"200",
+				"--measure-only",
+				"--vary",
+				"freeze",
+				"--arm-order",
+				"trt-first",
+			],
+			{ cwd: process.cwd(), encoding: "utf8", timeout: 20000 },
+		);
+		const out = r.stderr + r.stdout;
+		expect(out).not.toContain("run second");
+	});
+});
+
+describe("D137：每一对有自己的 seed 与 data dir", () => {
+	it("--seeds 给每一对一个 seed，且每对一个目录（剂量不跨对）", () => {
+		const dir = dirWithProvider();
+		const r = spawnSync(
+			"pnpm",
+			[
+				"exec",
+				"tsx",
+				"scripts/run-experiment.ts",
+				"--dir",
+				dir,
+				"--n",
+				"0",
+				"--game-days",
+				"200",
+				"--measure-only",
+				"--decision-cadence-days",
+				"30",
+				"--seeds",
+				"11,22,33",
+			],
+			{ cwd: process.cwd(), encoding: "utf8", timeout: 20000 },
+		);
+		const out = r.stderr + r.stdout;
+		expect(out).toContain("pair(s)");
+	});
+
+	it("计划行列出每一对的 seed 与「每对一个目录」的事实", () => {
+		const dir = dirWithProvider();
+		const r = spawnSync(
+			"pnpm",
+			[
+				"exec",
+				"tsx",
+				"scripts/run-experiment.ts",
+				"--dir",
+				dir,
+				"--n",
+				"0",
+				"--game-days",
+				"200",
+				"--measure-only",
+				"--decision-cadence-days",
+				"30",
+				"--seeds",
+				"11,22",
+			],
+			{ cwd: process.cwd(), encoding: "utf8", timeout: 20000 },
+		);
+		const out = r.stderr + r.stdout;
+		expect(out).toContain("one data dir per pair");
+	});
+});
+
 describe("D152：跑多个局之前要有决策节拍", () => {
 	it("没有节拍 ⇒ 拒绝开跑（两臂量的不是同一个窗口）", () => {
 		const dir = dirWithProvider();

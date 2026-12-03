@@ -13,15 +13,16 @@
  * 本脚本不做 preflight —— 它就是研究者自己跑的，失败会显式报错。
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, openSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupGame } from "./lib/game-cleanup.js";
-import { evolutionView } from "../src/evolution/web-view.js";
+import { evolutionView, evolutionViewForDirs } from "../src/evolution/web-view.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
 import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { planRateLimitRetry, rateLimitMessage } from "./lib/rate-limit-retry.js";
+import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
 
 interface Args {
 	dir: string;
@@ -71,6 +72,14 @@ interface Args {
 	 */
 	runTimeoutSeconds?: number;
 	seed: number;
+	/**
+	 * The seed of each pair (a shorter list cycles).
+	 *
+	 * 为什么每对一个 seed（D137）：配对比较的配对键是**同一张地图的两局** ⇒
+	 * 同一个 seed 跑 n 对是「同一张地图的 n 次重复」，不是 n 张地图 ⇒ 方差里
+	 * 混着「这张地图难不难」⇒ 配对差不是纯配对差。
+	 */
+	seeds: number[];
 	/** 自变量（memory = 记忆注入 / freeze = 决策期冻结）——两臂只差这一个。 */
 	vary: "memory" | "freeze";
 	/** P2-3 预登记：声明效应量（相对提升，0.2 = +20%）。 */
@@ -192,6 +201,11 @@ function parseArgs(argv: string[]): Args {
 		// P2-1 预登记默认：预建场景（方差更小；两臂同场景是可比性前提）。
 		scenario: (get("--scenario") ?? "prebuilt") as "freeform" | "prebuilt" | undefined,
 		seed: Number(get("--seed") ?? 7),
+		// 每对一个 seed（`--seeds 11,22,33`）；不给就用 --seed 跑同一张地图。
+		seeds: (get("--seeds") ?? "")
+			.split(",")
+			.map((s) => Number(s.trim()))
+			.filter((n) => Number.isInteger(n)),
 		// 自变量（2026-09-17）：memory = 记忆注入（默认）；freeze = 决策期冻结世界。
 		// 两个臂必须只差这一个变量，否则比较又在撒谎。
 		vary: (get("--vary") ?? "memory") as "memory" | "freeze",
@@ -357,19 +371,45 @@ if (args.mode === "sequential") {
 	process.exit(curve.verdict === "not determinable" ? 0 : 0);
 }
 
-for (let i = 1; i <= args.n; i++) {
-	// 臂的顺序：**交替**（--arm-order trt-first）⇒ 顺序效应（第二局吃到热启动/
-	// 限流的便宜）在均值里抵消。臂的**身份**由记忆注入与否决定（compareArms 按
-	// “有没有收到记忆”分组）⇒ 换顺序不会把两臂弄混。
-	const order: Array<"control" | "treatment"> =
-		args.armOrder === "trt-first" ? ["treatment", "control"] : ["control", "treatment"];
-	for (const arm of order) {
-		cleanupGame(args.dir);
+// The plan decides **what** runs where: one data dir per pair (so the memory
+// dose never crosses pairs), one seed per pair (so the pairing key is a real
+// map), and the arm order inside a pair.
+//
+// 为什么每对一个 data dir（D137）：共用一个目录时，第 i 对的 treatment 臂会
+// 注入第 1..i-1 对攒下的教训 ⇒ 剂量随对数增长 ⇒ 「记忆有用」与「剂量更大」
+// 分不开。
+const plan = planPairs({
+	root: args.dir,
+	n: args.n,
+	seeds: args.seeds.length ? args.seeds : [args.seed],
+	armOrder: args.armOrder,
+	vary: args.vary,
+});
+if (plan.refusal) {
+	console.error(`ERROR: ${plan.refusal}`);
+	process.exit(2);
+}
+console.log(
+	`plan: ${plan.pairs.length} pair(s), seed(s) ${plannedSeeds(plan).join(",") || "(none)"}, ` +
+		`one data dir per pair (the memory dose never crosses pairs)`,
+);
+for (const pair of plan.pairs) {
+	// Each pair's dir needs the provider's own files (the key must stay out of
+	// the repository, and the provider's model list lives in the setup dir).
+	mkdirSync(pair.dir, { recursive: true });
+	for (const file of ["credentials.json", "llm.json", "models-cache.json"]) {
+		const source = join(args.dir, file);
+		if (!existsSync(source)) continue;
+		copyFileSync(source, join(pair.dir, file));
+		chmodSync(join(pair.dir, file), 0o600);
+	}
+	for (const arm of [pair.first, pair.second]) {
+		cleanupGame(pair.dir);
 		spawnSync("sleep", ["2"]);
 		const code = runOne(
-			arm === "control" ? `ctl${i}` : `trt${i}`,
-			args.dir,
-			args.seed,
+			arm === "control" ? `ctl${pair.index}` : `trt${pair.index}`,
+			pair.dir,
+			pair.seed,
 			args.seconds,
 			args.gameDays,
 			args.scenario,
@@ -384,7 +424,9 @@ for (let i = 1; i <= args.n; i++) {
 }
 cleanupGame(args.dir);
 
-const view = evolutionView(args.dir, args.vary);
+// The runs live in one dir **per pair** (the memory dose never crosses pairs)
+// ⇒ the verdict reads all of them (one construction, the same as the page's).
+const view = evolutionViewForDirs(plan.pairs.map((p) => p.dir), args.vary);
 console.log("");
 console.log(`=== verdict (${args.dir}) ===`);
 console.log(
