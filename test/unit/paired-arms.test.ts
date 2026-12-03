@@ -1,0 +1,280 @@
+/**
+ * 配对对照分析（按 seed 配对的两臂）。
+ *
+ * 为什么要有这个模块：N1 的历史结论（逐对差、CV、所需对数）当时是**一次性脚本**
+ * 算出来的，不在产品里 ⇒ 换个脚手架就没人能复核。配对分析必须是**产品代码**
+ * （服务端裁决；页面不重算）。
+ *
+ * 三条硬规则（每条都对应一次真机教训）：
+ *   ① 干预没到达 = 那一对作废，不是「差值为 0」（D136）；
+ *   ② 没测到 ≠ 0（D60）；
+ *   ③ CI 含 0 = 不可判定 + 所需 n（预登记口径）。
+ */
+import { describe, expect, it } from "vitest";
+import {
+	bootstrapPairedDiffCi,
+	pairedArmComparison,
+	DEFAULT_DECLARED_EFFECT,
+	type PairedArmMetric,
+} from "../../src/evolution/paired-arms.js";
+import type { GameMetric } from "../../src/evolution/metrics.js";
+
+/** A metric row with only the fields the paired analysis reads. */
+function row(over: Partial<GameMetric> & { seed: number }): GameMetric {
+	return {
+		id: `s${over.seed}`,
+		mode: "agent",
+		status: "completed",
+		startedAt: 0,
+		durationMs: 1000,
+		appVersion: "test",
+		llmKind: "real",
+		llmModel: "test-model",
+		constructionDone: true,
+		money: 0,
+		income: 0,
+		netCashFlow: null,
+		netCashFlowVerified: null,
+		profitPerDay: null,
+		operatingProfit: null,
+		operatingProfitPerDay: null,
+		operatingProfitPerDecision: null,
+		deliveredPerDecision: null,
+		operatingProfitComplete: null,
+		delivered: null,
+		deliveredRun: null,
+		deliveredRunComplete: null,
+		deliveredByCargo: null,
+		lines: 1,
+		gsErrors: 0,
+		toolBudgetBlocks: 0,
+		worldFrozenMs: null,
+		simulatedDays: 400,
+		horizonDays: 400,
+		reachedHorizon: true,
+		scenario: "prebuilt",
+		scenarioReason: "ready",
+		deliveredAtReady: null,
+		vehicles: 1,
+		stations: 2,
+		decisions: 3,
+		toolCalls: 10,
+		toolFailures: 0,
+		totalTokens: 1000,
+		costTotal: 0,
+		memory: { lessonsInjected: 0, strategiesInjected: 0, routeFactsInjected: 0 },
+		...over,
+	} as GameMetric;
+}
+
+const control = (seed: number, perDay: number, over: Partial<GameMetric> = {}) =>
+	row({ seed, id: `ctl-${seed}`, arm: "control", operatingProfitPerDay: perDay, ...over });
+const treatment = (seed: number, perDay: number, over: Partial<GameMetric> = {}) =>
+	row({
+		seed,
+		id: `trt-${seed}`,
+		arm: "treatment",
+		operatingProfitPerDay: perDay,
+		memory: { lessonsInjected: 3, strategiesInjected: 0, routeFactsInjected: 0 },
+		...over,
+	});
+
+describe("配对对照：逐对差与区间", () => {
+	it("按 seed 配对，逐对差 = treatment − control", () => {
+		const report = pairedArmComparison([
+			control(11, 10),
+			treatment(11, 18),
+			control(22, 20),
+			treatment(22, 31),
+		]);
+		expect(report.pairs.map((p) => p.seed)).toEqual([11, 22]);
+		expect(report.pairs.map((p) => p.diff)).toEqual([8, 11]);
+		expect(report.meanDiff).toBeCloseTo(9.5, 5);
+	});
+
+	it("CI 排除 0 ⇒ detected；含 0 ⇒ 不可判定（且给出所需对数）", () => {
+		const detected = pairedArmComparison([
+			control(11, 10),
+			treatment(11, 18),
+			control(22, 20),
+			treatment(22, 31),
+			control(33, 12),
+			treatment(33, 20),
+		]);
+		expect(detected.verdict).toBe("detected");
+		expect(detected.diffCi95).not.toBeNull();
+		expect(detected.diffCi95![0]).toBeGreaterThan(0);
+
+		const undetermined = pairedArmComparison([
+			control(11, 10),
+			treatment(11, 18),
+			control(22, 20),
+			treatment(22, 11),
+			control(33, 12),
+			treatment(33, 20),
+		]);
+		expect(undetermined.verdict).toBe("not determinable");
+		expect(undetermined.diffCi95![0]).toBeLessThanOrEqual(0);
+		expect(undetermined.diffCi95![1]).toBeGreaterThanOrEqual(0);
+		expect(undetermined.message).toContain("NOT determinable");
+		expect(undetermined.requiredN).not.toBeNull();
+	});
+
+	it("少于 3 对 ⇒ 不给区间（两点的区间是样本量的产物）", () => {
+		const report = pairedArmComparison([control(11, 10), treatment(11, 18)]);
+		expect(report.diffCi95).toBeNull();
+		expect(report.verdict).toBe("not determinable");
+		expect(report.message).toContain(">= 3 pairs");
+	});
+
+	it("配对 CV = 逐对差的标准差 ÷ 基线（control 臂的均值读数）", () => {
+		const report = pairedArmComparison([
+			control(11, 10),
+			treatment(11, 20),
+			control(22, 10),
+			treatment(22, 30),
+			control(33, 10),
+			treatment(33, 20),
+		]);
+		// 差值 10/20/10 ⇒ 标准差 5.77；基线 10 ⇒ CV ≈ 0.577
+		expect(report.pairedCv).toBeCloseTo(0.5774, 3);
+		// 所需对数 = 16·(CV/0.2)² ≈ 133
+		expect(report.requiredN).toBeGreaterThan(100);
+	});
+
+	it("基线不是正数 ⇒ CV 与所需对数是 null（「+20%」此时没有定义）", () => {
+		const report = pairedArmComparison([
+			control(11, -10),
+			treatment(11, -5),
+			control(22, -10),
+			treatment(22, -4),
+		]);
+		expect(report.pairedCv).toBeNull();
+		expect(report.requiredN).toBeNull();
+		expect(report.message).toContain("baseline is not positive");
+	});
+});
+
+describe("配对对照：三条硬规则", () => {
+	it("① 干预没到达 ⇒ 那一对作废（不是差值 0）", () => {
+		const report = pairedArmComparison([
+			control(11, 10),
+			// 治疗臂没收到任何记忆 ⇒ 这一对什么都没测。
+			row({
+				seed: 11,
+				id: "trt-11",
+				arm: "treatment",
+				operatingProfitPerDay: 30,
+				memory: { lessonsInjected: 0, strategiesInjected: 0, routeFactsInjected: 0 },
+			}),
+			control(22, 20),
+			treatment(22, 31),
+		]);
+		expect(report.pairs.map((p) => p.seed)).toEqual([22]);
+		expect(report.exclusions.some((e) => e.reason.includes("intervention did not arrive"))).toBe(true);
+	});
+
+	it("② 没测到 ≠ 0：缺读数的那一对不参与统计", () => {
+		const report = pairedArmComparison([
+			control(11, 10),
+			row({
+				seed: 11,
+				id: "trt-11",
+				arm: "treatment",
+				operatingProfitPerDay: null,
+				memory: { lessonsInjected: 2, strategiesInjected: 0, routeFactsInjected: 0 },
+			}),
+			control(22, 20),
+			treatment(22, 31),
+		]);
+		expect(report.pairs.map((p) => p.seed)).toEqual([22]);
+		expect(report.exclusions.some((e) => e.reason === "reading not measured")).toBe(true);
+	});
+
+	it("provider 故障结束的局 ⇒ 整对作废，且理由具名", () => {
+		const report = pairedArmComparison([
+			control(11, 10),
+			treatment(11, 18, { providerFailed: true }),
+			control(22, 20),
+			treatment(22, 31),
+		]);
+		expect(report.pairs.map((p) => p.seed)).toEqual([22]);
+		expect(report.exclusions.some((e) => e.reason === "provider failed")).toBe(true);
+	});
+
+	it("没有配对对象的一局被具名排除，不静默丢掉", () => {
+		const report = pairedArmComparison([control(11, 10), treatment(22, 31)]);
+		expect(report.pairs).toHaveLength(0);
+		expect(report.exclusions.length).toBeGreaterThan(0);
+		expect(report.message).toContain("no usable pair");
+	});
+});
+
+describe("配对对照：读数口径可切换", () => {
+	it("可以改读每决策口径（分母不同 ⇒ 结论可能不同）", () => {
+		const rows = [
+			row({
+				seed: 11,
+				id: "ctl-11",
+				arm: "control",
+				operatingProfitPerDay: 10,
+				operatingProfitPerDecision: 100,
+			}),
+			row({
+				seed: 11,
+				id: "trt-11",
+				arm: "treatment",
+				operatingProfitPerDay: 18,
+				operatingProfitPerDecision: 90,
+				memory: { lessonsInjected: 1, strategiesInjected: 0, routeFactsInjected: 0 },
+			}),
+			row({
+				seed: 22,
+				id: "ctl-22",
+				arm: "control",
+				operatingProfitPerDay: 20,
+				operatingProfitPerDecision: 200,
+			}),
+			row({
+				seed: 22,
+				id: "trt-22",
+				arm: "treatment",
+				operatingProfitPerDay: 31,
+				operatingProfitPerDecision: 190,
+				memory: { lessonsInjected: 1, strategiesInjected: 0, routeFactsInjected: 0 },
+			}),
+		];
+		const perDay = pairedArmComparison(rows, { metric: "operatingProfitPerDay" });
+		const perDecision = pairedArmComparison(rows, { metric: "operatingProfitPerDecision" });
+		expect(perDay.meanDiff!).toBeGreaterThan(0);
+		expect(perDecision.meanDiff!).toBeLessThan(0);
+		expect(perDay.metric.unit).toBe("per game day");
+		expect(perDecision.metric.unit).toBe("per decision");
+	});
+
+	it("默认的预登记效应是 +20%", () => {
+		expect(DEFAULT_DECLARED_EFFECT).toBe(0.2);
+		const report = pairedArmComparison([control(11, 10), treatment(11, 18)]);
+		expect(report.declaredEffect).toBe(0.2);
+	});
+});
+
+describe("bootstrap 的确定性", () => {
+	it("同一份数据 ⇒ 同一个区间（判决不能每次跑都变）", () => {
+		const diffs = [1, 2, 3, 4, 5];
+		const a = bootstrapPairedDiffCi(diffs);
+		const b = bootstrapPairedDiffCi(diffs);
+		expect(a).toEqual(b);
+	});
+
+	it("少于 3 个差值 ⇒ 没有区间", () => {
+		expect(bootstrapPairedDiffCi([1, 2])).toBeNull();
+	});
+});
+
+describe("类型出口", () => {
+	it("读数口径是一个封闭的联合类型", () => {
+		const ok: PairedArmMetric = "operatingProfitPerDecision";
+		expect(ok).toBe("operatingProfitPerDecision");
+	});
+});

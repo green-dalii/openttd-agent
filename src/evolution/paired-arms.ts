@@ -1,0 +1,395 @@
+/**
+ * 配对对照分析（按 seed 配对的两臂）。
+ *
+ * 职责: 把「同一 seed 的 control 局与 treatment 局」配成**一对**，算出逐对差、
+ *   配对差均值、95% CI、**配对 CV** 与「检出预登记效应所需的对数」。
+ * 纯函数，无 IO。
+ *
+ * 为什么必须单独做（而不是复用 `compareArms` 的两臂均值差）：
+ *   - `compareArms` 比的是**两臂的均值**（不配对）⇒ 地图难度的方差没有被消掉 ⇒
+ *     CI 比配对设计宽得多（同一张地图的两次运行本来是强相关的）。
+ *   - N1 的历史结论（逐对差 +8.11 / +8.59、CV≈1.12、+20% 需 ~500 对）当时是
+ *     **一次性脚本**算出来的，不在产品里 ⇒ 换个脚手架就没人能复核 ⇒
+ *     这份分析必须是**产品代码**（服务端裁决，页面不重算）。
+ *
+ * 三条硬规则（每条都对应一次真机教训）：
+ *   ① **干预没到达 = 那一对作废**，不是「差值为 0」（D136）：treatment 臂没注入
+ *      任何记忆时，这一对**什么都没测**。
+ *   ② **没测到 ≠ 0**（D60）：读数缺失时该对不参与统计，理由具名。
+ *   ③ **CI 含 0 = 不可判定**（不是「没有效应」），并且必须同时报出**所需的对数**
+ *      （预登记效应量下的功效算术）。
+ */
+
+import { metricExclusion, type GameMetric } from "./metrics.js";
+import { requiredSampleSize } from "./metrics.js";
+
+/** The readings a paired comparison can be run on. */
+export type PairedArmMetric =
+	| "operatingProfitPerDay"
+	| "operatingProfitPerDecision"
+	| "deliveredRun"
+	| "deliveredPerDecision";
+
+export interface PairedArmReading {
+	id: PairedArmMetric;
+	/** What the number counts (the wording lives here, once). */
+	label: string;
+	unit: string;
+	/** Which way is better on this reading (null = the reading carries no quality). */
+	betterWhen: "higher" | "lower" | null;
+}
+
+/**
+ * The registry — the single place that knows what a paired reading is called.
+ *
+ * Why a registry and not a switch: the wording must exist exactly once, or the
+ * report and the page drift apart (the rule this repository keeps hitting).
+ */
+export const PAIRED_ARM_READINGS: Record<PairedArmMetric, PairedArmReading> = {
+	operatingProfitPerDay: {
+		id: "operatingProfitPerDay",
+		label: "operating profit",
+		unit: "per game day",
+		betterWhen: "higher",
+	},
+	operatingProfitPerDecision: {
+		id: "operatingProfitPerDecision",
+		label: "operating profit",
+		unit: "per decision",
+		betterWhen: "higher",
+	},
+	deliveredRun: {
+		id: "deliveredRun",
+		label: "delivered",
+		unit: "whole run",
+		betterWhen: "higher",
+	},
+	deliveredPerDecision: {
+		id: "deliveredPerDecision",
+		label: "delivered",
+		unit: "per decision",
+		betterWhen: "higher",
+	},
+};
+
+/** One usable pair: the two runs of one seed, one per arm. */
+export interface PairedArmPair {
+	seed: number;
+	controlId: string;
+	treatmentId: string;
+	control: number;
+	treatment: number;
+	/** treatment − control (positive = the treatment arm did better). */
+	diff: number;
+	/**
+	 * How much memory the treatment arm actually received (lessons + strategies
+	 * + route facts). The dose is a **fact about the run**, not an assumption:
+	 * a pair whose dose is zero is void (rule ① above).
+	 */
+	treatmentDose: number;
+}
+
+/** A run or a pair that did NOT make it into the statistics, and why. */
+export interface PairedArmExclusion {
+	/** The seed the excluded run belongs to (null when the seed is unknown). */
+	seed: number | null;
+	/** The run's id when a single run was excluded (null for a whole pair). */
+	runId: string | null;
+	/** A named reason. Never a silent drop. */
+	reason: string;
+}
+
+export interface PairedArmReport {
+	metric: PairedArmReading;
+	/** The pairs that were measured. */
+	pairs: PairedArmPair[];
+	/** Everything that was excluded, each with a reason. */
+	exclusions: PairedArmExclusion[];
+	/** Mean of the per-pair differences (null when there is no usable pair). */
+	meanDiff: number | null;
+	/**
+	 * Percentile bootstrap 95% CI of the mean difference (null when fewer than
+	 * three pairs: an interval from two points is an artefact of the sample).
+	 */
+	diffCi95: [number, number] | null;
+	/**
+	 * The **paired** CV: the standard deviation of the per-pair differences over
+	 * the **baseline** (the control arm's mean reading).
+	 *
+	 * Why this definition: the pre-registered effect is *relative* ("+20% of the
+	 * control's level") ⇒ the sample size follows n ≈ 16·(CV/effect)² with
+	 * CV = σ_differences / μ_baseline. A baseline that is not positive makes
+	 * "+20%" undefined ⇒ the CV (and the required n) are then **null**, not a
+	 * number computed against a meaningless denominator.
+	 */
+	pairedCv: number | null;
+	/** Pairs needed to detect the declared effect at the observed paired CV. */
+	requiredN: number | null;
+	/** The pre-registered relative effect the power arithmetic is based on. */
+	declaredEffect: number;
+	/** "detected" only when the CI excludes 0; otherwise "not determinable". */
+	verdict: "detected" | "not determinable";
+	/** Human-readable summary; always set. */
+	message: string;
+}
+
+/** The relative effect the power arithmetic uses when the caller declares none. */
+export const DEFAULT_DECLARED_EFFECT = 0.2;
+
+function readingOf(m: GameMetric, metric: PairedArmMetric): number | null {
+	const v =
+		metric === "operatingProfitPerDay"
+			? m.operatingProfitPerDay
+			: metric === "operatingProfitPerDecision"
+				? m.operatingProfitPerDecision
+				: metric === "deliveredRun"
+					? m.deliveredRun
+					: m.deliveredPerDecision;
+	return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * Why this run cannot be compared at all — or null when it can.
+ *
+ * `metricExclusion` is the project's named-exclusion authority, but its last
+ * check ("outcome not measured") is about the **delivered flow** reading: a run
+ * that never reported `deliveredRun` is not thereby unfit to answer a question
+ * about operating profit. So that one reason is **deferred** to the reading
+ * itself (a null reading ⇒ "reading not measured"), and every other reason
+ * (paused, frozen, demo, interrupted, provider failed, horizon not reached,
+ * cadence not honoured) voids the pair — those are facts about the run, not
+ * about one reading.
+ */
+function runExclusion(m: GameMetric): string | null {
+	const reason = metricExclusion(m);
+	if (reason === null || reason === "outcome not measured") return null;
+	return reason;
+}
+
+/** The memory the run actually received (the dose). */
+function doseOf(m: GameMetric): number {
+	const mem = m.memory ?? { lessonsInjected: 0, strategiesInjected: 0, routeFactsInjected: 0 };
+	return (
+		(mem.lessonsInjected ?? 0) + (mem.strategiesInjected ?? 0) + (mem.routeFactsInjected ?? 0)
+	);
+}
+
+/** Which arm the run belongs to; the recorded arm wins over any guess. */
+function armOf(m: GameMetric): "treatment" | "control" | null {
+	if (m.arm === "treatment" || m.arm === "control") return m.arm;
+	// Legacy rows have no arm: fall back to what was injected (the same rule
+	// `compareArms` uses) so old ledgers can still be read.
+	return doseOf(m) > 0 ? "treatment" : "control";
+}
+
+/** Sample standard deviation (n − 1). Null for fewer than two values. */
+function sd(values: number[]): number | null {
+	if (values.length < 2) return null;
+	const mean = values.reduce((a, b) => a + b, 0) / values.length;
+	const sq = values.reduce((acc, v) => acc + (v - mean) * (v - mean), 0);
+	return Math.sqrt(sq / (values.length - 1));
+}
+
+/**
+ * Percentile bootstrap CI of the mean of the paired differences.
+ *
+ * Deterministic (a fixed LCG) so the same ledger always yields the same
+ * interval — a verdict that changes between runs is not a verdict.
+ */
+export function bootstrapPairedDiffCi(diffs: number[], iters = 2000): [number, number] | null {
+	if (diffs.length < 3) return null;
+	let seed = 20261202;
+	const rnd = () => {
+		seed = (1103515245 * seed + 12345) % 2147483648;
+		return seed / 2147483648;
+	};
+	const means: number[] = [];
+	for (let i = 0; i < iters; i++) {
+		let sum = 0;
+		for (let k = 0; k < diffs.length; k++) sum += diffs[Math.floor(rnd() * diffs.length)]!;
+		means.push(sum / diffs.length);
+	}
+	means.sort((a, b) => a - b);
+	return [
+		means[Math.floor(means.length * 0.025)]!,
+		means[Math.floor(means.length * 0.975)]!,
+	];
+}
+
+/**
+ * The report as one line of text.
+ *
+ * Why here and not in the caller: the wording must exist exactly once, or the
+ * runner's log and the page drift apart (the rule this repository keeps
+ * hitting).
+ */
+export function formatPairedArmReport(report: PairedArmReport): string {
+	const what = `${report.metric.label} (${report.metric.unit})`;
+	if (report.pairs.length === 0) {
+		return `paired ${what}: no usable pair (${report.exclusions.length} exclusion(s))`;
+	}
+	const ci = report.diffCi95
+		? `95% CI [${report.diffCi95[0].toFixed(2)}, ${report.diffCi95[1].toFixed(2)}]`
+		: "95% CI — (fewer than 3 pairs)";
+	const cv = report.pairedCv === null ? "unknown" : `${(report.pairedCv * 100).toFixed(0)}%`;
+	const need =
+		report.requiredN === null
+			? "unknown"
+			: `${report.requiredN} pair(s) for +${(report.declaredEffect * 100).toFixed(0)}%`;
+	const perPair = report.pairs
+		.map((p) => `seed ${p.seed}: ${p.diff >= 0 ? "+" : ""}${p.diff.toFixed(2)}`)
+		.join(", ");
+	return (
+		`paired ${what}: mean difference ${report.meanDiff === null ? "—" : report.meanDiff.toFixed(2)}, ` +
+		`${ci}, n=${report.pairs.length} pair(s), paired CV ${cv}, required n ${need} ` +
+		`=> ${report.verdict} | per pair: ${perPair}`
+	);
+}
+
+/**
+ * Compare the two arms **paired by seed**.
+ *
+ * `metrics` are the rows of one experiment's ledger; the two arms are told
+ * apart by the run's recorded arm (never by how much memory happened to be
+ * injected — that mis-assigns the first treatment run of a fresh data dir).
+ */
+export function pairedArmComparison(
+	metrics: GameMetric[],
+	opts: {
+		metric?: PairedArmMetric;
+		/** The pre-registered relative effect (e.g. 0.2 for +20%). */
+		declaredEffect?: number;
+	} = {},
+): PairedArmReport {
+	const metric = opts.metric ?? "operatingProfitPerDay";
+	const declaredEffect = opts.declaredEffect ?? DEFAULT_DECLARED_EFFECT;
+	const reading = PAIRED_ARM_READINGS[metric];
+	const rows = (Array.isArray(metrics) ? metrics : []).filter((m) => m && typeof m === "object");
+
+	const exclusions: PairedArmExclusion[] = [];
+	const bySeed = new Map<number, { control: GameMetric[]; treatment: GameMetric[] }>();
+	for (const m of rows) {
+		const arm = armOf(m);
+		if (!arm) continue;
+		const bucket = bySeed.get(m.seed) ?? { control: [], treatment: [] };
+		bucket[arm].push(m);
+		bySeed.set(m.seed, bucket);
+	}
+
+	const pairs: PairedArmPair[] = [];
+	for (const [seed, bucket] of [...bySeed.entries()].sort((a, b) => a[0] - b[0])) {
+		// The runs of one seed are paired in the order they started (a repeat of
+		// the same seed pairs with the same occurrence on the other arm).
+		const controls = [...bucket.control].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
+		const treatments = [...bucket.treatment].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
+		const count = Math.min(controls.length, treatments.length);
+		for (let i = count; i < controls.length; i++) {
+			exclusions.push({ seed, runId: controls[i]!.id, reason: "no treatment run for this seed" });
+		}
+		for (let i = count; i < treatments.length; i++) {
+			exclusions.push({ seed, runId: treatments[i]!.id, reason: "no control run for this seed" });
+		}
+		for (let i = 0; i < count; i++) {
+			const c = controls[i]!;
+			const t = treatments[i]!;
+			// A run that cannot be compared at all (the run ended by an outside
+			// fault, the horizon was not reached, the cadence was not honoured)
+			// is excluded **by name** — one excluded side voids the whole pair.
+			const cExcl = runExclusion(c);
+			if (cExcl) {
+				exclusions.push({ seed, runId: c.id, reason: cExcl });
+				exclusions.push({ seed, runId: t.id, reason: `pair void: the control run was excluded (${cExcl})` });
+				continue;
+			}
+			const tExcl = runExclusion(t);
+			if (tExcl) {
+				exclusions.push({ seed, runId: t.id, reason: tExcl });
+				exclusions.push({ seed, runId: c.id, reason: `pair void: the treatment run was excluded (${tExcl})` });
+				continue;
+			}
+			// Rule ①: the intervention must arrive, or the pair measured nothing.
+			const dose = doseOf(t);
+			if (dose <= 0) {
+				exclusions.push({
+					seed,
+					runId: t.id,
+					reason: "the intervention did not arrive (the treatment arm received no memory)",
+				});
+				continue;
+			}
+			const cv = readingOf(c, metric);
+			const tv = readingOf(t, metric);
+			if (cv === null || tv === null) {
+				exclusions.push({
+					seed,
+					runId: cv === null ? c.id : t.id,
+					reason: "reading not measured",
+				});
+				continue;
+			}
+			pairs.push({
+				seed,
+				controlId: c.id,
+				treatmentId: t.id,
+				control: cv,
+				treatment: tv,
+				diff: tv - cv,
+				treatmentDose: dose,
+			});
+		}
+	}
+
+	const diffs = pairs.map((p) => p.diff);
+	const meanDiff = diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : null;
+	const ci = bootstrapPairedDiffCi(diffs);
+
+	const baseline = pairs.length ? pairs.reduce((a, p) => a + p.control, 0) / pairs.length : null;
+	const sdDiff = sd(diffs);
+	const pairedCv =
+		sdDiff !== null && baseline !== null && baseline > 0 ? sdDiff / baseline : null;
+	const requiredN =
+		pairedCv !== null && declaredEffect > 0 ? requiredSampleSize(pairedCv, declaredEffect) : null;
+	// Why the required n is unknown matters: "the baseline is not positive" and
+	// "there are not enough pairs to estimate a spread" are different facts.
+	const need =
+		requiredN !== null
+			? `+${(declaredEffect * 100).toFixed(0)}% needs ${requiredN} pair(s) at the observed paired CV`
+			: sdDiff === null
+				? "the required n is unknown (fewer than two pairs, so the spread cannot be estimated)"
+				: "the required n is unknown (the baseline is not positive, so a relative effect is undefined)";
+
+	const verdict: PairedArmReport["verdict"] =
+		ci !== null && (ci[0] > 0 || ci[1] < 0) ? "detected" : "not determinable";
+
+	const what = `${reading.label} (${reading.unit})`;
+	let message: string;
+	if (pairs.length === 0) {
+		message =
+			`no usable pair for ${what}: every seed was excluded (${exclusions.length} exclusion(s)) ` +
+			`- this comparison measured nothing`;
+	} else if (ci === null) {
+		message =
+			`${pairs.length} usable pair(s) for ${what}, mean difference ` +
+			`${meanDiff!.toFixed(3)} - a paired interval needs >= 3 pairs; ${need}`;
+	} else {
+		message =
+			`paired mean difference ${meanDiff!.toFixed(3)} ${what}, 95% CI ` +
+			`[${ci[0].toFixed(3)}, ${ci[1].toFixed(3)}] (n=${pairs.length} pair(s)) - ` +
+			(verdict === "detected"
+				? `the interval excludes 0`
+				: `the interval includes 0 => NOT determinable under this design; ${need}`);
+	}
+
+	return {
+		metric: reading,
+		pairs,
+		exclusions,
+		meanDiff,
+		diffCi95: ci,
+		pairedCv,
+		requiredN,
+		declaredEffect,
+		verdict,
+		message,
+	};
+}

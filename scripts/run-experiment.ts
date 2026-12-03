@@ -19,6 +19,7 @@ import { cleanupGame } from "./lib/game-cleanup.js";
 import { evolutionView } from "../src/evolution/web-view.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
+import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { planRateLimitRetry, rateLimitMessage } from "./lib/rate-limit-retry.js";
 
@@ -496,3 +497,23 @@ console.log(
 		`  delivered delta: ${view.arms.deliveredDelta?.toFixed(0) ?? "—"}`,
 );
 console.log(`exit codes: control=${codes.control.join(",")} treatment=${codes.treatment.join(",")}`);
+
+// The **paired** comparison: the statistic the memory question is asked with
+// (same seed, one pair per map). The unpaired arm means above stay, because
+// they answer a different question ("what do the arms average to") - but the
+// paired verdict is the one that can decide, and it names the pairs that were
+// voided (the intervention never arrived) instead of counting them as zero
+// differences (D136).
+console.log("");
+console.log("=== paired comparison (same seed, one pair per map) ===");
+console.log(formatPairedArmReport(view.paired));
+console.log(formatPairedArmReport(view.pairedPerDecision));
+if (view.paired.exclusions.length > 0) {
+	console.log(
+		`excluded: ${view.paired.exclusions.length} run(s)/pair(s) - ` +
+			view.paired.exclusions
+				.slice(0, 8)
+				.map((e) => `${e.seed !== null ? `seed ${e.seed}` : "?"}: ${e.reason}`)
+				.join("; "),
+	);
+}

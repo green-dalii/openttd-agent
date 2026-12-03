@@ -18,6 +18,10 @@ import { type CompareBy, compareArms, metricExclusion, type GameMetric} from "./
 import { buildCompareView } from "./compare-view.js";
 import { historyGroups, type GroupBy } from "./history-groups.js";
 import { evaluatePromotion, type StrategyCard } from "./strategies.js";
+import {
+	pairedArmComparison,
+	type PairedArmReport,
+} from "./paired-arms.js";
 import { readLessons, readMetrics, readMetricsWithCollisions, readStrategies, setStrategyEnabled } from "./store.js";
 import type { ArmComparison } from "./metrics.js";
 
@@ -64,6 +68,18 @@ export interface EvolutionView {
 	/** Arm comparison for the M3 acceptance ("with vs without lessons"). */
 	/** 对照结果（`compareArms` 的返回）——判据的单一事实源，不再留 unknown。 */
 	arms: ArmComparison;
+	/**
+	 * The **paired** (same seed) comparison of the two memory arms.
+	 *
+	 * 为什么与 `arms` 并存：`arms` 比的是两臂的**均值**（不配对）⇒ 地图难度的
+	 * 方差没被消掉；配对分析把同一张地图的两局配成一对 ⇒ 区间窄得多，而且
+	 * 「干预没到达」的那一对会被**具名作废**而不是当成差值 0（D136）。
+	 *
+	 * 判据在服务端算（页面只显示），因为「够不够样本」「CI 含不含 0」是规则。
+	 */
+	paired: PairedArmReport;
+	/** The same comparison on the per-decision reading (the quality axis). */
+	pairedPerDecision: PairedArmReport;
 }
 
 /** Read + annotate everything the Evolution page shows. Never throws. */
@@ -90,8 +106,15 @@ export function evolutionView(dataDir: string, by: CompareBy = "memory"): Evolut
 	}
 
 	// D3b/S8: derive the outcome class for every row. Derived, never stored -
-	// so it can never disagree with the facts it is computed from.
+	// so it can never disagree with the facts it are computed from.
 	const withClass = metrics.map((m) => ({ ...m, outcomeClass: classifyOutcome(m) }));
+	// The paired (same seed) comparison of the two memory arms - the statistic
+	// the memory question is actually asked with (SPEC §10.126). Both readings
+	// are computed here so the page never picks a denominator of its own.
+	const paired = pairedArmComparison(metrics, { metric: "operatingProfitPerDay" });
+	const pairedPerDecision = pairedArmComparison(metrics, {
+		metric: "operatingProfitPerDecision",
+	});
 	// 归一化序列（最旧 → 最新）：页面的"每条线能运多少"趋势直接用这份数据。
 	const normalizedSeries: NormalizedSeriesPoint[] = metrics
 		.slice()
@@ -111,7 +134,7 @@ export function evolutionView(dataDir: string, by: CompareBy = "memory"): Evolut
 				decisions: n.decisions,
 			};
 		});
-	return { metrics: withClass, lessons, strategies, arms: compareArms(metrics, by), normalizedSeries };
+	return { metrics: withClass, lessons, strategies, arms: compareArms(metrics, by), normalizedSeries, paired, pairedPerDecision };
 }
 
 export { setStrategyEnabled };
@@ -148,6 +171,15 @@ export function evolutionHooks(dataDir: string): {
 	 * 空图看起来"正常"（AGENTS §5.2：空态通过 = 没验证）。
 	 */
 	normalizedSeries: () => unknown[];
+	/**
+	 * The **paired** (same seed) comparison of the two memory arms.
+	 *
+	 * 为什么与服务端一起算：「够不够样本」「CI 含不含 0」「哪一对作废」都是规则
+	 * ⇒ 页面重算就会有两份口径（C1/D136 的同一类问题）。
+	 */
+	paired: () => unknown;
+	/** The same comparison on the per-decision reading (the quality axis). */
+	pairedPerDecision: () => unknown;
 	compare: (opts: { models?: string[]; seed?: number; backend?: string; group?: string }) => unknown;
 	groups: (by: GroupBy) => unknown;
 } {
@@ -163,6 +195,10 @@ export function evolutionHooks(dataDir: string): {
 		lessons: () => evolutionView(dataDir).lessons,
 		strategies: () => evolutionView(dataDir).strategies,
 		arms: () => evolutionView(dataDir).arms,
+		// The paired (same seed) comparison - the statistic the memory question
+		// is actually asked with. Server-side rule; the page only displays it.
+		paired: () => evolutionView(dataDir).paired,
+		pairedPerDecision: () => evolutionView(dataDir).pairedPerDecision,
 		normalizedSeries: () => evolutionView(dataDir).normalizedSeries,
 		setStrategyEnabled: (id: string, enabled: boolean) => setStrategyEnabled(dataDir, id, enabled),
 		compare: (opts) => {

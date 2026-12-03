@@ -106,6 +106,15 @@ export interface EvolutionHooks {
 	 * invent one, and it must not draw zeros for runs with no line).
 	 */
 	normalizedSeries?: () => unknown[];
+	/**
+	 * The **paired** (same seed) comparison of the two memory arms.
+	 *
+	 * 为什么与服务端一起算：「够不够样本」「CI 含不含 0」「哪一对作废」都是规则
+	 * ⇒ 页面重算就会有两份口径（D136/C1 的同一类问题）。
+	 */
+	paired?: () => unknown;
+	/** The same comparison on the per-decision reading (the quality axis). */
+	pairedPerDecision?: () => unknown;
 	/** Flip the human confirmation flag on one strategy card (SPEC §5.3 guardrail). */
 	setStrategyEnabled?: (id: string, enabled: boolean) => boolean;
 	/**
@@ -860,6 +869,12 @@ export class WebServer {
 					normalizedSeries: this.evolutionHooks.normalizedSeries
 						? this.evolutionHooks.normalizedSeries()
 						: [],
+					// The paired (same seed) memory comparison - additive, so a page
+					// that ignores it behaves as before.
+					paired: this.evolutionHooks.paired ? this.evolutionHooks.paired() : null,
+					pairedPerDecision: this.evolutionHooks.pairedPerDecision
+						? this.evolutionHooks.pairedPerDecision()
+						: null,
 				});
 			}
 
