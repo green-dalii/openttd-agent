@@ -266,6 +266,39 @@ describe("compareArms", () => {
 		expect(c.moneyDelta).toBe(200);
 	});
 
+	it("被 provider 打断的局不能说成「撞了墙钟上限」（D160：具名的原因要说真的）", () => {
+		// A run that ended because the **provider** failed was cut off mid-way
+		// too - but saying "hit the wall-clock cap" names the wrong cause, and
+		// the operator would go looking at the wrong thing (the machine, not
+		// the quota).
+		const short = toGameMetric(
+			meta({
+				id: "short",
+				seed: 7,
+				outcome: { constructionDone: true, money: "100", providerFailed: true },
+			}),
+			{ lessonsInjected: 0 },
+		);
+		short.reachedHorizon = false;
+		const c = compareArms([short, ...arm("b", 3, 300, 2)]);
+		expect(c.note).not.toMatch(/wall-clock cap/i);
+		expect(c.note).toMatch(/provider/i);
+	});
+
+	it("真的撞了墙钟上限 ⇒ 说墙钟（不是别的）", () => {
+		const short = toGameMetric(
+			meta({
+				id: "short",
+				seed: 7,
+				outcome: { constructionDone: true, money: "100" },
+			}),
+			{ lessonsInjected: 0 },
+		);
+		short.reachedHorizon = false;
+		const c = compareArms([short, ...arm("b", 3, 300, 2)]);
+		expect(c.note).toMatch(/wall-clock cap/i);
+	});
+
 	it("excludes faux (scripted) runs from the comparison", () => {
 		// A scripted demo is not evidence about the model, so mixing it in would
 		// corrupt the experiment (SPEC §5.2 #1 is about real runs).

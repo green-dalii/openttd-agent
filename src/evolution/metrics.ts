@@ -1051,6 +1051,12 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 	// Excluded with disclosure; rows written before the field existed (null) stay
 	// in, and their unknown opportunity length is disclosed separately.
 	const horizonShort = real.filter((m) => m.reachedHorizon === false);
+	// A short run can be short for **different reasons**, and the disclosure has
+	// to name the real one: a run the **provider** cut off was not stopped by
+	// the wall clock, and an operator who reads "wall-clock cap" goes looking at
+	// the machine instead of the quota (D160).
+	const horizonShortByProvider = horizonShort.filter((m) => m.providerFailed === true);
+	const horizonShortByWallClock = horizonShort.filter((m) => m.providerFailed !== true);
 	// G4: a prebuilt run whose scenario never became ready measured nothing about
 	// management decisions, so it must not be averaged into either arm.
 	const scenarioNotReady = real.filter(
@@ -1166,8 +1172,10 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 	// horizon are disclosed as "unknown opportunity" rather than assumed equal.
 	if (scenarioNotReady.length > 0)
 		parts.push(`${scenarioNotReady.length} whose prebuilt scenario never became ready`);
-	if (horizonShort.length > 0)
-		parts.push(`${horizonShort.length} that hit the wall-clock cap before the horizon`);
+	if (horizonShortByWallClock.length > 0)
+		parts.push(`${horizonShortByWallClock.length} that hit the wall-clock cap before the horizon`);
+	if (horizonShortByProvider.length > 0)
+		parts.push(`${horizonShortByProvider.length} cut short by a provider failure (not the wall clock)`);
 	if (horizonUnknown.length > 0)
 		parts.push(`${horizonUnknown.length} with no recorded simulated horizon (unknown opportunity)`);
 	if (frozen.length > 0)
