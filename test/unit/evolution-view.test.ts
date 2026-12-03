@@ -211,6 +211,42 @@ describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 		expect(rows[0]!.pairs).toBe("1");
 	});
 
+	it("两个口径报的是同一批排除 ⇒ 不重复计数", () => {
+		// The per-day and per-decision reports exclude the **same runs**, so
+		// counting both would double every reason ("2 pairs excluded" for one
+		// pair) - the reader would think two pairs were lost.
+		const excl = [
+			{ seed: 33, runId: "c3", reasonId: "control_run_excluded", reason: "provider failed", detail: "provider failed" },
+		];
+		const m = withData({
+			metrics: [],
+			paired: { ...PAIRED, exclusions: excl },
+			pairedPerDecision: { ...PAIRED, exclusions: excl },
+		});
+		const rows = m.pairedExclusions();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]!.pairs).toBe("1");
+	});
+
+	it("同一个 seed 的两条排除原因 ⇒ 还是「一对」，不是「两对」", () => {
+		// One pair can be voided for two named reasons (the run itself, and
+		// the pair it voided). Counting the rows would say "2 pairs excluded"
+		// for one pair - the reader would think two pairs were lost.
+		const m = withData({
+			metrics: [],
+			paired: {
+				...PAIRED,
+				exclusions: [
+					{ seed: 33, runId: "c3", reasonId: "control_run_excluded", reason: "provider failed", detail: "provider failed" },
+					{ seed: 33, runId: "t3", reasonId: "pair_void_control", reason: "pair void", detail: "provider failed" },
+				],
+			},
+		});
+		const rows = m.pairedExclusions();
+		expect(rows).toHaveLength(2);
+		for (const r of rows) expect(r.pairs).toBe("1");
+	});
+
 	it("排除原因按 id 翻（服务端只有一份措辞）", () => {
 		const m = withData({
 			metrics: [],

@@ -185,28 +185,41 @@ window.EvolutionView = (function () {
        */
       pairedExclusions() {
         void this.localeTick;
-        const rows = [];
+        // The per-day and per-decision reports exclude the **same runs**, so
+        // the exclusions are deduplicated before they are counted - otherwise
+        // every reason is counted twice ("2 pairs excluded" for one pair), and
+        // the reader would think two pairs were lost.
+        const seen = new Set();
+        const counts = new Map();
         for (const p of [this.paired(), this.pairedPerDecision()]) {
           if (!p || !Array.isArray(p.exclusions)) continue;
           for (const e of p.exclusions) {
             if (!e) continue;
             const id = typeof e.reasonId === "string" ? e.reasonId : "";
+            const seed = e.seed === null || e.seed === undefined ? "" : String(e.seed);
+            const runId = e.runId === null || e.runId === undefined ? "" : String(e.runId);
+            const dedupe = `${seed}|${runId}|${id}`;
+            if (seen.has(dedupe)) continue;
+            seen.add(dedupe);
             const reason = id
               ? U.term(`paired.exclusion.${id}`, String(e.reason ?? ""))
               : String(e.reason ?? "unknown");
             const detail = e.detail ? String(e.detail) : "";
-            rows.push({ reason, detail, key: `${id}|${detail}` });
+            const key = `${id}|${detail}`;
+            const cur = counts.get(key);
+            // The count is **pairs**, so the same seed counts once per reason
+            // even when it carries two named reasons.
+            if (cur) {
+              if (!cur.seeds.has(seed)) {
+                cur.seeds.add(seed);
+                cur.pairs += 1;
+              }
+            } else {
+              counts.set(key, { reason, detail, key, pairs: 1, seeds: new Set([seed]) });
+            }
           }
         }
-        // The same reason twice (once per denominator) is one reason, counted
-        // once: the two reports exclude the same runs.
-        const counts = new Map();
-        for (const r of rows) {
-          const cur = counts.get(r.key);
-          if (cur) cur.pairs += 1;
-          else counts.set(r.key, { ...r, pairs: 1 });
-        }
-        return [...counts.values()].map((r) => ({ ...r, pairs: U.fmtInt(r.pairs) }));
+        return [...counts.values()].map((r) => ({ reason: r.reason, detail: r.detail, key: r.key, pairs: U.fmtInt(r.pairs) }));
       },
 
       /* --------------------------- ② across games -------------------------- */

@@ -447,7 +447,11 @@
       <template x-for="e in pairedExclusions()" :key="e.key">
         <p class="dim">
           <span x-text="e.pairs + ' pair(s) excluded: ' + e.reason"></span>
-          <span x-show="e.detail" x-text="e.detail ? '(' + e.detail + ')' : ''"></span>
+          <!-- 括号**不**放进 detail 的文本节点里：那一段要是「(provider failed)」，
+               i18n 的整串匹配就落空了 ⇒ 括号里那句永远不翻。 -->
+          <span x-show="e.detail">
+            <span>(</span><span x-text="e.detail"></span><span>)</span>
+          </span>
         </p>
       </template>
     </section>
