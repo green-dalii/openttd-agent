@@ -26,6 +26,21 @@ interface EvModel {
 	armCards(): { label: string; runs: string; money: string }[];
 	verdictText(): string;
 	verdictOk(): boolean;
+	pairedCards(): {
+		key: string;
+		metric: string;
+		pairs: string;
+		meanDiff: string;
+		ci: string;
+		cv: string;
+		requiredN: string;
+		verdict: string;
+		known: boolean;
+		unit: string;
+	}[];
+	pairedVerdictText(): string;
+	pairedNeedText(): string;
+	pairedExclusions(): { reason: string; pairs: number }[];
 	gameRows(): { id: string; memory: string; hasMemory: boolean; operating: string; lines: string }[];
 	operatingSeries(): { name: string; data: (number | null)[] }[];
 	capabilitySeries(metric: string, denom: string): { name: string; data: (number | null)[] }[];
@@ -55,6 +70,16 @@ interface EvModel {
 function uiStub() {
 	return {
 		fmtInt: (v: unknown) => String(v ?? 0),
+		// Server-owned vocabulary is localized **by id** (B5): the front end
+		// looks up `metric.<id>.label` / `metric.<id>.unit` and falls back to
+		// the server's own wording.
+		term: (id: string, fallback: string) => {
+			if (id === "pairedMetric.operatingProfitPerDay.unit") return "每游戏日";
+			if (id === "paired.exclusion.intervention_not_arrived") {
+				return "干预没到达（treatment 臂没有收到任何记忆）";
+			}
+			return fallback;
+		},
 		fmtMoney: (v: unknown) => `£${Math.round(Number(v) || 0)}`,
 		fmtTok: (v: unknown) => `${v}t`,
 		fmtCost: (v: unknown) => `$${v}`,
@@ -94,6 +119,118 @@ const METRIC = (over: Record<string, unknown> = {}) => ({
 	costTotal: 0.42,
 	memory: { lessonsInjected: 0, strategiesInjected: 0 },
 	...over,
+});
+
+describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
+	const PAIRED = {
+		metric: { id: "operatingProfitPerDay", label: "operating profit", unit: "per game day" },
+		metricPerDecision: { id: "operatingProfitPerDecision", label: "operating profit", unit: "per decision" },
+		pairs: [
+			{ seed: 11, controlId: "c1", treatmentId: "t1", control: 10, treatment: 18, diff: 8, treatmentDose: 3 },
+			{ seed: 22, controlId: "c2", treatmentId: "t2", control: 20, treatment: 26, diff: 6, treatmentDose: 4 },
+		],
+		exclusions: [
+			{ seed: 33, runId: "t3", reason: "the intervention did not arrive (the treatment arm received no memory)" },
+		],
+		meanDiff: 7,
+		diffCi95: [1.2, 12.8],
+		pairedCv: 0.28,
+		requiredN: 13,
+		declaredEffect: 0.2,
+		verdict: "detected",
+		message: "paired mean difference 7.000 operating profit (per game day), 95% CI [1.20, 12.80]",
+	};
+
+	it("逐对差、CI、配对 CV 与所需对数都来自服务端（页面不重算）", () => {
+		const m = withData({ metrics: [], paired: PAIRED });
+		const cards = m.pairedCards();
+		expect(cards).toHaveLength(1);
+		expect(cards[0]!.pairs).toBe("2");
+		expect(cards[0]!.meanDiff).toBe("+7.00");
+		expect(cards[0]!.ci).toContain("1.20");
+		expect(cards[0]!.ci).toContain("12.80");
+		expect(cards[0]!.cv).toBe("28%");
+		expect(cards[0]!.requiredN).toContain("13");
+		expect(cards[0]!.known).toBe(true);
+	});
+
+	it("没有配对数据 ⇒ 不画卡（空态不是 0）", () => {
+		const m = withData({ metrics: [] });
+		expect(m.pairedCards()).toEqual([]);
+		expect(m.pairedVerdictText()).toContain("No paired");
+	});
+
+	it("每决策口径也画一张卡（两个分母都在，页面只选不重算）", () => {
+		const m = withData({
+			metrics: [],
+			paired: PAIRED,
+			pairedPerDecision: {
+				...PAIRED,
+				metric: PAIRED.metricPerDecision,
+				meanDiff: 9.5,
+				diffCi95: [2, 17],
+				pairedCv: 0.31,
+				requiredN: 21,
+			},
+		});
+		const cards = m.pairedCards();
+		expect(cards).toHaveLength(2);
+		expect(cards[1]!.meanDiff).toBe("+9.50");
+		expect(cards[1]!.ci).toContain("2.00");
+		expect(cards[1]!.requiredN).toContain("21");
+		// The two cards must not share a key (Alpine would reuse the node).
+		expect(cards[0]!.key).not.toBe(cards[1]!.key);
+	});
+
+	it("CI 含 0 ⇒ 页面照抄「不可判定」与服务端的所需对数，不自己下结论", () => {
+		const m = withData({
+			metrics: [],
+			paired: { ...PAIRED, diffCi95: [-4, 18], verdict: "not determinable", requiredN: 42 },
+		});
+		expect(m.pairedVerdictText()).toContain("not determinable");
+		// The required n is the server's number too (a rule: how many pairs an
+		// effect of this size would need) - the page writes it out, never
+		// computes it.
+		expect(m.pairedNeedText()).toContain("42");
+		expect(m.pairedCards()[0]!.requiredN).toContain("42");
+		expect(m.pairedCards()[0]!.verdict).toBe("not determinable");
+	});
+
+	it("读数的措辞按 id 翻（服务端只有一份措辞）", () => {
+		const m = withData({ metrics: [], paired: PAIRED });
+		// The unit comes from the server; the page localizes it by the
+		// reading's id instead of copying the wording into a page table.
+		expect(m.pairedCards()[0]!.unit).toBe("每游戏日");
+	});
+
+	it("作废的对具名显示（干预没到达 ≠ 差值 0）", () => {
+		const m = withData({ metrics: [], paired: PAIRED });
+		const rows = m.pairedExclusions();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]!.reason).toContain("intervention did not arrive");
+		expect(rows[0]!.pairs).toBe("1");
+	});
+
+	it("排除原因按 id 翻（服务端只有一份措辞）", () => {
+		const m = withData({
+			metrics: [],
+			paired: {
+				...PAIRED,
+				exclusions: [
+					{
+						seed: 33,
+						runId: "t3",
+						reasonId: "intervention_not_arrived",
+						reason: "the intervention did not arrive (the treatment arm received no memory)",
+						detail: null,
+					},
+				],
+			},
+		});
+		const rows = m.pairedExclusions();
+		expect(rows).toHaveLength(1);
+		expect(rows[0]!.reason).toBe("干预没到达（treatment 臂没有收到任何记忆）");
+	});
 });
 
 describe("evolution-view: 两臂对照（SPEC §5.2 #3）", () => {

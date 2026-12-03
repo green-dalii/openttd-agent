@@ -94,6 +94,26 @@ window.I18nTerms = {
 
 	/* 归一化读数的动态标签（均值下面那行）：中位数。 */
 	"metric.median.label": "中位数",
+	/* 配对读数（`PAIRED_ARM_READINGS` 的措辞）—— 同一 seed 的一对用的那个读数。
+	   服务端拥有措辞（一份），前端按 **id** 翻（见 i18n.test.ts 的守卫）。
+	   命名空间与 `metric.<id>` 分开：这是**另一份**服务端目录（配对臂读数）。 */
+	"pairedMetric.operatingProfitPerDay.label": "运营利润",
+	"pairedMetric.operatingProfitPerDay.unit": "每游戏日",
+	"pairedMetric.operatingProfitPerDecision.label": "运营利润",
+	"pairedMetric.operatingProfitPerDecision.unit": "每决策",
+	"pairedMetric.deliveredRun.label": "货物 + 旅客交付量",
+	"pairedMetric.deliveredRun.unit": "整局",
+	"pairedMetric.deliveredPerDecision.label": "货物 + 旅客交付量",
+	"pairedMetric.deliveredPerDecision.unit": "每决策",
+	/* 配对排除原因（`PairedArmExclusionId`）—— 服务端只有一份措辞，前端按 id 翻。 */
+	"paired.exclusion.no_treatment_run": "这个 seed 没有 treatment 局",
+	"paired.exclusion.no_control_run": "这个 seed 没有 control 局",
+	"paired.exclusion.control_run_excluded": "control 局被排除",
+	"paired.exclusion.treatment_run_excluded": "treatment 局被排除",
+	"paired.exclusion.pair_void_control": "这一对作废：control 局被排除",
+	"paired.exclusion.pair_void_treatment": "这一对作废：treatment 局被排除",
+	"paired.exclusion.intervention_not_arrived": "干预没到达（treatment 臂没有收到任何记忆）",
+	"paired.exclusion.reading_not_measured": "读数没测到",
 	"metric.ability.deliveredPerLine.label": "货物 + 旅客交付量",
 	"metric.ability.deliveredPerLine.unit": "每条线路",
 	"metric.ability.operatingProfitPerLine.label": "运营利润（运货收入 − 运行成本）",

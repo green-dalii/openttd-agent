@@ -89,14 +89,59 @@ export interface PairedArmPair {
 	treatmentDose: number;
 }
 
+/**
+ * Why a run or a pair did NOT make it into the statistics — as an **id**.
+ *
+ * Why an id and not the wording: the server owns the wording (one canonical
+ * sentence, B5) ⇒ the front end localizes it **by id** and falls back to the
+ * server's text. A wording copied into the front-end table would be a second
+ * canonical wording that drifts the moment the server says it differently.
+ */
+export type PairedArmExclusionId =
+	/** The seed has a control run but no treatment run to pair it with. */
+	| "no_treatment_run"
+	/** The seed has a treatment run but no control run to pair it with. */
+	| "no_control_run"
+	/** The control run itself cannot be compared (see `detail`). */
+	| "control_run_excluded"
+	/** The treatment run itself cannot be compared (see `detail`). */
+	| "treatment_run_excluded"
+	/** The pair is void because the control run was excluded. */
+	| "pair_void_control"
+	/** The pair is void because the treatment run was excluded. */
+	| "pair_void_treatment"
+	/** The treatment arm received no memory ⇒ the pair measured nothing. */
+	| "intervention_not_arrived"
+	/** The reading itself was not measured for one of the two runs. */
+	| "reading_not_measured";
+
+/** Every id the server can produce (the front end's vocabulary is closed). */
+export const PAIRED_ARM_EXCLUSION_IDS: readonly PairedArmExclusionId[] = [
+	"no_treatment_run",
+	"no_control_run",
+	"control_run_excluded",
+	"treatment_run_excluded",
+	"pair_void_control",
+	"pair_void_treatment",
+	"intervention_not_arrived",
+	"reading_not_measured",
+];
+
 /** A run or a pair that did NOT make it into the statistics, and why. */
 export interface PairedArmExclusion {
 	/** The seed the excluded run belongs to (null when the seed is unknown). */
 	seed: number | null;
 	/** The run's id when a single run was excluded (null for a whole pair). */
 	runId: string | null;
-	/** A named reason. Never a silent drop. */
+	/** A stable id for the reason (the front end localizes by id). */
+	reasonId: PairedArmExclusionId;
+	/** The server's own wording (the canonical sentence; the CLI prints it). */
 	reason: string;
+	/**
+	 * The underlying run-level exclusion, when there is one (e.g. "provider
+	 * failed"). Null when the reason stands on its own.
+	 */
+	detail: string | null;
 }
 
 export interface PairedArmReport {
@@ -284,10 +329,22 @@ export function pairedArmComparison(
 		const treatments = [...bucket.treatment].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
 		const count = Math.min(controls.length, treatments.length);
 		for (let i = count; i < controls.length; i++) {
-			exclusions.push({ seed, runId: controls[i]!.id, reason: "no treatment run for this seed" });
+			exclusions.push({
+				seed,
+				runId: controls[i]!.id,
+				reasonId: "no_treatment_run",
+				reason: "no treatment run for this seed",
+				detail: null,
+			});
 		}
 		for (let i = count; i < treatments.length; i++) {
-			exclusions.push({ seed, runId: treatments[i]!.id, reason: "no control run for this seed" });
+			exclusions.push({
+				seed,
+				runId: treatments[i]!.id,
+				reasonId: "no_control_run",
+				reason: "no control run for this seed",
+				detail: null,
+			});
 		}
 		for (let i = 0; i < count; i++) {
 			const c = controls[i]!;
@@ -297,14 +354,38 @@ export function pairedArmComparison(
 			// is excluded **by name** — one excluded side voids the whole pair.
 			const cExcl = runExclusion(c);
 			if (cExcl) {
-				exclusions.push({ seed, runId: c.id, reason: cExcl });
-				exclusions.push({ seed, runId: t.id, reason: `pair void: the control run was excluded (${cExcl})` });
+				exclusions.push({
+					seed,
+					runId: c.id,
+					reasonId: "control_run_excluded",
+					reason: cExcl,
+					detail: cExcl,
+				});
+				exclusions.push({
+					seed,
+					runId: t.id,
+					reasonId: "pair_void_control",
+					reason: `pair void: the control run was excluded (${cExcl})`,
+					detail: cExcl,
+				});
 				continue;
 			}
 			const tExcl = runExclusion(t);
 			if (tExcl) {
-				exclusions.push({ seed, runId: t.id, reason: tExcl });
-				exclusions.push({ seed, runId: c.id, reason: `pair void: the treatment run was excluded (${tExcl})` });
+				exclusions.push({
+					seed,
+					runId: t.id,
+					reasonId: "treatment_run_excluded",
+					reason: tExcl,
+					detail: tExcl,
+				});
+				exclusions.push({
+					seed,
+					runId: c.id,
+					reasonId: "pair_void_treatment",
+					reason: `pair void: the treatment run was excluded (${tExcl})`,
+					detail: tExcl,
+				});
 				continue;
 			}
 			// Rule ①: the intervention must arrive, or the pair measured nothing.
@@ -313,7 +394,9 @@ export function pairedArmComparison(
 				exclusions.push({
 					seed,
 					runId: t.id,
+					reasonId: "intervention_not_arrived",
 					reason: "the intervention did not arrive (the treatment arm received no memory)",
+					detail: null,
 				});
 				continue;
 			}
@@ -323,7 +406,9 @@ export function pairedArmComparison(
 				exclusions.push({
 					seed,
 					runId: cv === null ? c.id : t.id,
+					reasonId: "reading_not_measured",
 					reason: "reading not measured",
+					detail: null,
 				});
 				continue;
 			}

@@ -172,6 +172,9 @@ describe("配对对照：三条硬规则", () => {
 		]);
 		expect(report.pairs.map((p) => p.seed)).toEqual([22]);
 		expect(report.exclusions.some((e) => e.reason.includes("intervention did not arrive"))).toBe(true);
+		// The reason also carries an **id**: the front end localizes by id
+		// (B5) so the server keeps the only canonical wording.
+		expect(report.exclusions.some((e) => e.reasonId === "intervention_not_arrived")).toBe(true);
 	});
 
 	it("② 没测到 ≠ 0：缺读数的那一对不参与统计", () => {
@@ -189,6 +192,7 @@ describe("配对对照：三条硬规则", () => {
 		]);
 		expect(report.pairs.map((p) => p.seed)).toEqual([22]);
 		expect(report.exclusions.some((e) => e.reason === "reading not measured")).toBe(true);
+		expect(report.exclusions.some((e) => e.reasonId === "reading_not_measured")).toBe(true);
 	});
 
 	it("provider 故障结束的局 ⇒ 整对作废，且理由具名", () => {
@@ -200,6 +204,9 @@ describe("配对对照：三条硬规则", () => {
 		]);
 		expect(report.pairs.map((p) => p.seed)).toEqual([22]);
 		expect(report.exclusions.some((e) => e.reason === "provider failed")).toBe(true);
+		// The run-level exclusion is named, and the pair it voided is named too.
+		expect(report.exclusions.some((e) => e.reasonId === "treatment_run_excluded")).toBe(true);
+		expect(report.exclusions.some((e) => e.reasonId === "pair_void_treatment")).toBe(true);
 	});
 
 	it("没有配对对象的一局被具名排除，不静默丢掉", () => {
@@ -207,6 +214,8 @@ describe("配对对照：三条硬规则", () => {
 		expect(report.pairs).toHaveLength(0);
 		expect(report.exclusions.length).toBeGreaterThan(0);
 		expect(report.message).toContain("no usable pair");
+		expect(report.exclusions.some((e) => e.reasonId === "no_treatment_run")).toBe(true);
+		expect(report.exclusions.some((e) => e.reasonId === "no_control_run")).toBe(true);
 	});
 });
 

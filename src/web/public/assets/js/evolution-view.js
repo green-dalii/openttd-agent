@@ -83,6 +83,132 @@ window.EvolutionView = (function () {
         return Boolean(a && a.conclusive);
       },
 
+      /**
+       * The **paired** comparison (same seed, one pair per map).
+       *
+       * Every number here is the server's: the per-pair differences, the
+       * interval, the paired CV and the required n are the **rules**
+       * (src/evolution/paired-arms.ts). The page only writes them out - a
+       * second implementation on the page would drift (the same reason the
+       * arm verdict is not computed here).
+       */
+      paired() {
+        const v = this.data && this.data.paired;
+        return v && typeof v === "object" ? v : null;
+      },
+
+      /** The per-decision report (the same statistic on the other denominator). */
+      pairedPerDecision() {
+        const v = this.data && this.data.pairedPerDecision;
+        return v && typeof v === "object" ? v : null;
+      },
+
+      /**
+       * One card per reading (the server computes both denominators).
+       *
+       * The reading's **wording belongs to the server's registry**
+       * (`PAIRED_ARM_READINGS`); the page localizes it **by the reading's id**
+       * and falls back to the server's text - the same contract the Compare
+       * page uses for `PAIRED_METRICS`.
+       */
+      pairedCards() {
+        // 读一次 localeTick：切语言时 Alpine 会重新算这个属性 ⇒
+        // **服务端词汇（读数的措辞、排除原因）按 id 翻的那一层**也跟着重算。
+        void this.localeTick;
+        const out = [];
+        for (const p of [this.paired(), this.pairedPerDecision()]) {
+          if (!p) continue;
+          const reading = p.metric || {};
+          const known = Array.isArray(p.pairs) && p.pairs.length > 0;
+          const mean = typeof p.meanDiff === "number" && isFinite(p.meanDiff) ? p.meanDiff : null;
+          const ci = Array.isArray(p.diffCi95) ? p.diffCi95 : null;
+          const readingId = typeof reading.id === "string" ? reading.id : "";
+          const label = U.term(`pairedMetric.${readingId}.label`, String(reading.label ?? ""));
+          const unit = U.term(`pairedMetric.${readingId}.unit`, String(reading.unit ?? ""));
+          out.push({
+            // The reading's id is the key: two readings, two nodes (Alpine
+            // reuses a node when the key repeats).
+            key: readingId || `reading-${out.length}`,
+            metric: unit ? `${label} (${unit})` : label,
+            pairs: U.fmtInt(Array.isArray(p.pairs) ? p.pairs.length : 0),
+            meanDiff: mean === null ? "—" : `${mean >= 0 ? "+" : ""}${mean.toFixed(2)}`,
+            ci: ci ? `[${Number(ci[0]).toFixed(2)}, ${Number(ci[1]).toFixed(2)}]` : "—",
+            cv: typeof p.pairedCv === "number" && isFinite(p.pairedCv) ? U.fmtPct(p.pairedCv, 0) : "—",
+            requiredN:
+              typeof p.requiredN === "number" && isFinite(p.requiredN)
+                ? `${U.fmtInt(p.requiredN)} pair(s) for +${Math.round((p.declaredEffect || 0.2) * 100)}%`
+                : "—",
+            // The unit ("per game day" / "per decision") is the server's wording;
+            // the page translates it by id, it does not rename the reading.
+            unit,
+            verdict: p.verdict === "detected" ? "detected" : "not determinable",
+            known,
+          });
+        }
+        return out;
+      },
+
+      /**
+       * The headline: the server's **verdict**, as a word.
+       *
+       * Why the page builds the wording and not the server: the server owns
+       * the *rule* (an interval that includes 0 means "not determinable") and
+       * the numbers; the page owns the *wording*. A long English sentence from
+       * the server cannot be translated (the numbers inside it vary), so the
+       * page shows the verdict word and the numbers as separate pieces.
+       */
+      pairedVerdictText() {
+        void this.localeTick;
+        const p = this.paired();
+        if (!p) return "No paired comparison yet (a pair is one seed, one control run, one treatment run).";
+        const pairs = Array.isArray(p.pairs) ? p.pairs.length : 0;
+        if (pairs === 0) return "No paired comparison yet.";
+        return p.verdict === "detected" ? "detected" : "not determinable";
+      },
+
+      /** How many pairs the server says it needs for the declared effect. */
+      pairedNeedText() {
+        void this.localeTick;
+        const p = this.paired();
+        if (!p) return "";
+        if (typeof p.requiredN !== "number" || !isFinite(p.requiredN)) return "";
+        return `${U.fmtInt(p.requiredN)} pair(s) needed for +${Math.round((p.declaredEffect || 0.2) * 100)}%`;
+      },
+
+      /**
+       * The pairs that were voided, each with the server's reason.
+       *
+       * The reason is **server-owned wording**: the page localizes it **by the
+       * reason's id** and falls back to the server's own sentence. The detail
+       * (the run-level exclusion that voided the pair) is the server's
+       * exclusion vocabulary, which the page shows as the server wrote it.
+       */
+      pairedExclusions() {
+        void this.localeTick;
+        const rows = [];
+        for (const p of [this.paired(), this.pairedPerDecision()]) {
+          if (!p || !Array.isArray(p.exclusions)) continue;
+          for (const e of p.exclusions) {
+            if (!e) continue;
+            const id = typeof e.reasonId === "string" ? e.reasonId : "";
+            const reason = id
+              ? U.term(`paired.exclusion.${id}`, String(e.reason ?? ""))
+              : String(e.reason ?? "unknown");
+            const detail = e.detail ? String(e.detail) : "";
+            rows.push({ reason, detail, key: `${id}|${detail}` });
+          }
+        }
+        // The same reason twice (once per denominator) is one reason, counted
+        // once: the two reports exclude the same runs.
+        const counts = new Map();
+        for (const r of rows) {
+          const cur = counts.get(r.key);
+          if (cur) cur.pairs += 1;
+          else counts.set(r.key, { ...r, pairs: 1 });
+        }
+        return [...counts.values()].map((r) => ({ ...r, pairs: U.fmtInt(r.pairs) }));
+      },
+
       /* --------------------------- ② across games -------------------------- */
       /** Newest first: the most recent game is what you came to read. */
       gameRows() {

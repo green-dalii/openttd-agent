@@ -416,6 +416,40 @@
           </div>
         </template>
       </div>
+
+      <!-- 配对对照：同一 seed 的两局配成一对（地图难度被消掉 ⇒ 区间更窄）。
+           数字**全部来自服务端**（逐对差、CI、配对 CV、所需对数）⇒ 页面不重算。
+           「干预没到达」的那一对被**具名作废**，不当成差值 0。 -->
+      <div class="panel-head" x-show="pairedCards().length">
+        <h2>Paired (same map, one pair)</h2>
+        <span class="dim">the statistic the memory question is asked with</span>
+      </div>
+      <!-- 判决的**词**与服务端给的**所需对数**分开渲染：两句合成一句就没法逐句翻
+           （数字在句子里，词表匹配不上）⇒ 两块各自可翻。 -->
+      <p class="verdict dim" x-show="pairedCards().length">
+        <span x-text="pairedVerdictText()"></span>
+        <span x-show="pairedNeedText()" x-text="pairedNeedText()"></span>
+      </p>
+      <div class="grid two">
+        <template x-for="p in pairedCards()" :key="p.key">
+          <div class="panel arm-card">
+            <div class="arm-label" x-text="p.metric"></div>
+            <div class="kpis">
+              <div class="kpi"><div class="kpi-k">Pairs</div><div class="kpi-v" x-text="p.pairs"></div></div>
+              <div class="kpi"><div class="kpi-k">Mean difference</div><div class="kpi-v" x-text="p.meanDiff"></div></div>
+              <div class="kpi"><div class="kpi-k">95% CI</div><div class="kpi-v" x-text="p.ci"></div></div>
+              <div class="kpi"><div class="kpi-k">Paired CV</div><div class="kpi-v" x-text="p.cv"></div></div>
+            </div>
+            <div class="kpi-hint" x-text="p.requiredN"></div>
+          </div>
+        </template>
+      </div>
+      <template x-for="e in pairedExclusions()" :key="e.key">
+        <p class="dim">
+          <span x-text="e.pairs + ' pair(s) excluded: ' + e.reason"></span>
+          <span x-show="e.detail" x-text="e.detail ? '(' + e.detail + ')' : ''"></span>
+        </p>
+      </template>
     </section>
 
     <!-- ========================= ② across games ========================= -->

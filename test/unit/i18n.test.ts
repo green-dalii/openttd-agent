@@ -18,6 +18,7 @@ import { OUTCOME_CLASSES } from "../../src/evolution/outcome.js";
 import { PROBLEM_CODES } from "../../src/agent/problems.js";
 import { PAIRED_METRICS } from "../../src/evolution/bench-stats.js";
 import { DELIVERED_MEASURE_ID, SPLIT_MEASURE_ID } from "../../src/evolution/scorecard.js";
+import { PAIRED_ARM_READINGS, PAIRED_ARM_EXCLUSION_IDS } from "../../src/evolution/paired-arms.js";
 
 const PUBLIC = join(process.cwd(), "src/web/public");
 const ASSETS = join(PUBLIC, "assets/js");
@@ -176,6 +177,26 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 		const t = terms();
 		const missing = [DELIVERED_MEASURE_ID, SPLIT_MEASURE_ID].filter((id) => !t[`measure.${id}`]);
 		expect(missing, `这些度量口径没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("配对读数的措辞都有词条（服务端按 id 给，前端按 id 翻）", () => {
+		const t = terms();
+		const missing: string[] = [];
+		for (const r of Object.values(PAIRED_ARM_READINGS)) {
+			for (const id of [`pairedMetric.${r.id}.label`, `pairedMetric.${r.id}.unit`]) {
+				if (!(id in t)) missing.push(id);
+			}
+		}
+		expect(missing, `这些配对读数没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("配对排除原因都有词条（服务端按 id 给，前端按 id 翻）", () => {
+		const t = terms();
+		const missing: string[] = [];
+		for (const id of PAIRED_ARM_EXCLUSION_IDS) {
+			if (!t[`paired.exclusion.${id}`]) missing.push(id);
+		}
+		expect(missing, `这些配对排除原因没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
 	it("逐轴指标的措辞都有词条", () => {

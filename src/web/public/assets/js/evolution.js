@@ -24,6 +24,8 @@
         capabilityDenom: "line",
 
         init() {
+          // 切语言时重画（服务端词汇按 id 翻的那一层）。
+          U.bindLocale(this);
           U.renderChrome();
           this.load();
         },
