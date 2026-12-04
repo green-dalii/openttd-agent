@@ -23,6 +23,7 @@ import {
 	type PairedArmReport,
 } from "./paired-arms.js";
 import { readLessons, readMetrics, readMetricsWithCollisions, readStrategies, setStrategyEnabled } from "./store.js";
+import { ledgerDirs } from "./pair-layout.js";
 import type { ArmComparison } from "./metrics.js";
 
 /** A strategy card plus the server's verdict on whether it may ever be injected. */
@@ -236,41 +237,62 @@ export function evolutionHooks(dataDir: string): {
 	compare: (opts: { models?: string[]; seed?: number; backend?: string; group?: string }) => unknown;
 	groups: (by: GroupBy) => unknown;
 } {
+	// The ledger of a data dir is **itself plus every pair directory under it**
+	// (the experiment layout, D137): the runner gives each pair its own dir, so
+	// an experiment's runs are spread over them ⇒ reading only the root would
+	// report **zero runs** on the dashboard (2026-12-03 真机).
+	const dirs = ledgerDirs(dataDir);
+	// One view for the whole experiment (computed per request: the page must
+	// reflect runs that finished after it was loaded).
+	const view = () => evolutionViewForDirs(dirs);
+	// The metric rows of every dir, with the collisions of each.
+	const rowsAndCollisions = () => {
+		const rows: GameMetric[] = [];
+		const collisions: ReturnType<typeof readMetricsWithCollisions>["collisions"] = [];
+		for (const dir of dirs) {
+			try {
+				const read = readMetricsWithCollisions(dir);
+				rows.push(...read.rows);
+				collisions.push(...read.collisions);
+			} catch {
+				// A dir with no ledger yet contributes nothing (not an error).
+			}
+		}
+		return { rows, collisions };
+	};
 	return {
 		// Read fresh on each request: the page must reflect games that finished
 		// after it was loaded. `excluded` is an additive field — the reason comes
 		// from `metricExclusion`, the single writer of that rule (D64/C1).
-		metrics: () => evolutionView(dataDir).metrics.map((m) => ({ ...m, excluded: metricExclusion(m) })),
+		metrics: () => view().metrics.map((m) => ({ ...m, excluded: metricExclusion(m) })),
 		// Issue #58 的可见性：`metrics` 是"同 id 取最新"之后的投影，被丢掉的行
 		// 只能从这里看到。History 的顶部 KPI 用这些行算中位数 ⇒ 必须一并披露，
 		// 否则页面会安静地把样本说小（沉默缩小样本是基准最会骗人的方式）。
-		collisions: () => readMetricsWithCollisions(dataDir).collisions,
-		lessons: () => evolutionView(dataDir).lessons,
-		strategies: () => evolutionView(dataDir).strategies,
-		arms: () => evolutionView(dataDir).arms,
+		collisions: () => rowsAndCollisions().collisions,
+		lessons: () => view().lessons,
+		strategies: () => view().strategies,
+		arms: () => view().arms,
 		// The paired (same seed) comparison - the statistic the memory question
 		// is actually asked with. Server-side rule; the page only displays it.
-		paired: () => evolutionView(dataDir).paired,
-		pairedPerDecision: () => evolutionView(dataDir).pairedPerDecision,
-		normalizedSeries: () => evolutionView(dataDir).normalizedSeries,
-		setStrategyEnabled: (id: string, enabled: boolean) => setStrategyEnabled(dataDir, id, enabled),
+		paired: () => view().paired,
+		pairedPerDecision: () => view().pairedPerDecision,
+		normalizedSeries: () => view().normalizedSeries,
+		setStrategyEnabled: (id: string, enabled: boolean) => {
+			// The card may live in any of the dirs (each pair has its own
+			// library) ⇒ find the one that holds it and write there.
+			for (const dir of dirs) {
+				if (setStrategyEnabled(dir, id, enabled)) return true;
+			}
+			return false;
+		},
 		compare: (opts) => {
 			// The ledger reports the ids that collided (Issue #58): a dropped row
 			// must be visible on the page, not silently shrink the sample.
-			const { rows, collisions } = readMetricsWithCollisions(dataDir);
+			const { rows, collisions } = rowsAndCollisions();
 			return buildCompareView(rows, opts, collisions);
 		},
 		// The runs grouped by the ledger's own fields (B6). The page does not
 		// group them itself: the key has to be the one the ledger records.
-		groups: (by) => historyGroups(readMetricsSafe(dataDir), by),
+		groups: (by) => historyGroups(rowsAndCollisions().rows, by),
 	};
-}
-
-/** The metric rows, or an empty list when the ledger cannot be read. */
-function readMetricsSafe(dataDir: string): GameMetric[] {
-	try {
-		return readMetrics(dataDir);
-	} catch {
-		return [];
-	}
 }

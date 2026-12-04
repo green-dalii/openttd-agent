@@ -308,6 +308,13 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The Dashboard can now show a whole experiment.** The experiment runner gives each
+  pair its own data dir (so the memory dose never crosses pairs), which meant an
+  experiment's runs were spread over those subdirectories - and the dashboard read
+  only one dir, so pointing it at an experiment root reported **zero runs and zero
+  pairs**: the paired panel was always empty on a real batch. The ledger layout now
+  has one home (`src/evolution/pair-layout.ts`), shared by the runner and the server,
+  and the dashboard reads the root plus every pair directory under it.
 - **A cell the provider's quota cut short is now retried instead of thrown away.** The first
   real seed-11 pair (2026-12-03) showed the measurement never completing: the control arm
   reached the 400-day horizon, and the treatment arm was cut off by six consecutive 429s at

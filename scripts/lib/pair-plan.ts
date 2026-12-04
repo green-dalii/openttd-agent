@@ -21,6 +21,8 @@
 export type Arm = "control" | "treatment";
 
 /** One pair: the same seed, the same map, one run per arm. */
+import { pairDirName } from "../../src/evolution/pair-layout.js";
+
 export interface PlannedPair {
 	/** 1-based pair index (the label suffix: ctl1/trt1). */
 	index: number;
@@ -77,7 +79,10 @@ export function planPairs(args: PlanPairsArgs): PairPlan {
 		pairs.push({
 			index: i,
 			seed,
-			dir: `${args.root}/pair-${i}-seed${seed}`,
+			// The directory name is the **product's** rule (src/evolution/pair-layout.ts):
+			// the Dashboard reads the same layout, so it must not be a script's
+			// private convention (C1 - two implementations of one concept drift).
+			dir: `${args.root}/${pairDirName(i, seed)}`,
 			first,
 			second,
 		});
