@@ -557,8 +557,27 @@ const I18N_COLLECT = `(() => {
  * `test/unit/i18n.test.ts`（它用同一个规则的小解析器）。这里的实现故意
  * 简单：多收几条不会让检查失败（收进来的字符串若不在 DOM 里就算「已翻」）。
  */
+/**
+ * Remove the elements that are marked `data-i18n-keep`.
+ *
+ * 那些元素里的文字是**故意不翻的**（标识符：`anthropic-messages`、`json`）⇒
+ * DOM 那一半的检查已经跳过它们 ⇒ **静态文案那一半也必须跳过** ⇒ 否则同一个
+ * 标识符会因为「在页面里出现一次」而被当成「没翻的文案」（真机 2026-12-04：
+ * 页面有真数据时，Configure 页的 API 形态取值 `anthropic-messages` 被误报）。
+ */
+function maskI18nKeep(html) {
+  const re = /<(\w+)([^>]*\bdata-i18n-keep\b[^>]*)>([\s\S]*?)<\/\1>/g;
+  let out = html;
+  let prev;
+  do {
+    prev = out;
+    out = out.replace(re, "");
+  } while (out !== prev);
+  return out;
+}
+
 function staticStringsOf(html) {
-  const masked = html
+  const masked = maskI18nKeep(html)
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "");
   const out = new Set();
