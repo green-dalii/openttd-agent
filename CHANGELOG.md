@@ -308,6 +308,23 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A cell the provider's quota cut short is now retried instead of thrown away.** The first
+  real seed-11 pair (2026-12-03) showed the measurement never completing: the control arm
+  reached the 400-day horizon, and the treatment arm was cut off by six consecutive 429s at
+  day 365 - **with exit code 0**. The runner therefore believed the cell had run, so it did
+  not retry, and 25 minutes of game plus a real dose (8 lessons, 14 route facts) were lost.
+  The pair was voided by name, leaving **no usable pair at all**. The runner's own rule - a
+  rate-limited cell is a missing sample, wait for the quota and run it again - was only wired
+  to the **preflight**, where a run never starts. Three coupled defects are fixed: the **exit
+  code** now says what the batch should do (3 = quota, retry; 1 = any other provider failure,
+  retrying is pointless; 0 = a normal ending); the **pairing** no longer lets an excluded
+  attempt consume a partner, so a successful retry still pairs (before, the failed attempt
+  would have voided the pair and the retry was written off as "no partner"); and the **retry
+  restores the memory ledgers** to the state the cell started from, so the retried pair
+  measures the dose the plan promised instead of its own failed attempt's memory. The metric
+  row records which kind of provider failure it was, and the exclusion reason now says
+  "provider quota exhausted" (worth retrying) instead of "provider failed" (not worth
+  retrying).
 - **The wall clock no longer truncates the horizon it declares.** The wall clock is only a **safety
   cap** - the measurement unit is the simulated horizon - but the defaults were sized for the short runs (900 seconds for the experiment runner, 180 for the CLI). A declared 400-game-day run was therefore cut off **mid-way**: the first real pair stopped at **day 77** ("horizon 400 NOT reached"), so that run was not comparable, the pair was void, and a whole run's quota was spent for nothing. Measured (400-day horizon, 3 decisions, 30-day cadence): 1057 / 1419 / 1466 seconds. The cap now follows the horizon (4 seconds per game day plus a margin) and an explicit `--demo-seconds` still wins - the operator may know their machine is faster than the measured default. One rule, one place (`src/agent/wall-clock.ts`), so the CLI and the experiment runner cannot drift.
 
