@@ -241,15 +241,18 @@ export function evolutionHooks(dataDir: string): {
 	// (the experiment layout, D137): the runner gives each pair its own dir, so
 	// an experiment's runs are spread over them ⇒ reading only the root would
 	// report **zero runs** on the dashboard (2026-12-03 真机).
-	const dirs = ledgerDirs(dataDir);
+	//
+	// **每次请求都重算**：实验还在跑时，一对的目录是**后来才出现**的 ⇒ 算一次
+	// 的话，页面永远看不见最后几对（真机 2026-12-04：第三对跑完，页面还是只有一对）。
+	const dirs = () => ledgerDirs(dataDir);
 	// One view for the whole experiment (computed per request: the page must
 	// reflect runs that finished after it was loaded).
-	const view = () => evolutionViewForDirs(dirs);
+	const view = () => evolutionViewForDirs(dirs());
 	// The metric rows of every dir, with the collisions of each.
 	const rowsAndCollisions = () => {
 		const rows: GameMetric[] = [];
 		const collisions: ReturnType<typeof readMetricsWithCollisions>["collisions"] = [];
-		for (const dir of dirs) {
+		for (const dir of dirs()) {
 			try {
 				const read = readMetricsWithCollisions(dir);
 				rows.push(...read.rows);
@@ -280,7 +283,7 @@ export function evolutionHooks(dataDir: string): {
 		setStrategyEnabled: (id: string, enabled: boolean) => {
 			// The card may live in any of the dirs (each pair has its own
 			// library) ⇒ find the one that holds it and write there.
-			for (const dir of dirs) {
+			for (const dir of dirs()) {
 				if (setStrategyEnabled(dir, id, enabled)) return true;
 			}
 			return false;

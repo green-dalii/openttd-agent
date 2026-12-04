@@ -119,6 +119,41 @@ describe("Dashboard 要看得见整个实验", () => {
 		}
 	});
 
+	it("实验还在跑时**后来才出现**的一对目录，页面也要看得见", () => {
+		// 真机 2026-12-04：第三对跑完时，页面还是只有一对 ⇒ 目录清单被算了一次，
+		// 而实验的目录是**后来才出现**的 ⇒ 每次请求都得重算。
+		const root = mkdtempSync(join(tmpdir(), "exp-view-"));
+		try {
+			const pair = join(root, pairDirName(1, 11));
+			mkdirSync(join(pair, "evolution"), { recursive: true });
+			writeFileSync(
+				join(pair, "evolution", "metrics.jsonl"),
+				[
+					JSON.stringify(row("ctl-11", 11, "control", 10)),
+					JSON.stringify(row("trt-11", 11, "treatment", 18)),
+				].join("\n") + "\n",
+			);
+			const hooks = evolutionHooks(root);
+			expect((hooks.paired() as { pairs: unknown[] }).pairs.length).toBe(1);
+
+			// The second pair shows up while the page is open.
+			const pair2 = join(root, pairDirName(2, 33));
+			mkdirSync(join(pair2, "evolution"), { recursive: true });
+			writeFileSync(
+				join(pair2, "evolution", "metrics.jsonl"),
+				[
+					JSON.stringify(row("ctl-33", 33, "control", 12)),
+					JSON.stringify(row("trt-33", 33, "treatment", 20)),
+				].join("\n") + "\n",
+			);
+			const paired = hooks.paired() as { pairs: Array<{ seed: number }> };
+			expect(paired.pairs.length).toBe(2);
+			expect(paired.pairs.map((p) => p.seed)).toEqual([11, 33]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("没有配对目录时，行为不变（只读它自己）", () => {
 		const root = mkdtempSync(join(tmpdir(), "exp-view-"));
 		try {

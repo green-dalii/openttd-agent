@@ -308,6 +308,10 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The Dashboard picks up pairs that finish while it is open.** The experiment's pair
+  directories are created *as the experiment runs*, so the directory list has to be
+  recomputed per request - computed once, the page never saw the last pairs (the third
+  pair finished while the page was open, and the panel still showed one).
 - **The Dashboard can now show a whole experiment.** The experiment runner gives each
   pair its own data dir (so the memory dose never crosses pairs), which meant an
   experiment's runs were spread over those subdirectories - and the dashboard read
