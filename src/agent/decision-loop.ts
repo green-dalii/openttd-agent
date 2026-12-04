@@ -27,6 +27,7 @@ import {
 	type DecisionTracker,
 } from "./decision-context.js";
 import { buildStageSummary } from "./session-store.js";
+import { isRateLimited } from "./provider-failure.js";
 import { totalsFromTelemetry, formatGameDate, baselineOf, sleep } from "./runner-helpers.js";
 import {
 	shouldBreakOnDeadline,
@@ -485,7 +486,17 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 					});
 					// This run says **nothing about the model**: its actions were cut
 					// short by the provider (D148) ⇒ the outcome must name that.
-					ctx.session.update({ outcome: { ...(ctx.session.current().outcome ?? {}), providerFailed: true } });
+					//
+					// **类别也要记下来**（2026-12-03 真机）：配额用完（会恢复 ⇒ 该等
+					// 一等再重跑这一格）与鉴权/请求形状坏了（等也没用 ⇒ 坏样本）
+					// 是**两种**收场 ⇒ 退出码要能区分 ⇒ 类别由 provider 的**原话**判定。
+					ctx.session.update({
+						outcome: {
+							...(ctx.session.current().outcome ?? {}),
+							providerFailed: true,
+							providerFailureKind: isRateLimited(failure.message) ? "rate_limited" : "other",
+						},
+					});
 					break;
 				}
 				await sleep(backoff);

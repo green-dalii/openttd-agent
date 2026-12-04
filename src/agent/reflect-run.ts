@@ -14,6 +14,7 @@ import type { FreightAttributionResult } from "./freight-attribution.js";
 import type { Agent } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 import { runReflection } from "../evolution/reflection-run.js";
+import { exitCodeForOutcome } from "./provider-failure.js";
 import { buildStageSummary } from "./session-store.js";
 import { totalsFromTelemetry, formatGameDate } from "./runner-helpers.js";
 import { profitPerGameDay } from "../game/profit-meter.js";
@@ -429,5 +430,12 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 	//
 	// 这一局的**结果**在 manifest 的 outcome 里（结局十类，B5）⇒ CI 该读那个，
 	// 不是读退出码。
-	return 0;
+	//
+	// **一个例外**：provider 把这一局**打断**了（真机 2026-12-03：配额用完，
+	// 365/400 个游戏日）⇒ 这不是「止损」，是**外部故障把这一局截断了** ⇒
+	// 退出码必须说出「批次该怎么办」：
+	//   - 配额用完（会恢复）⇒ `EXIT_RATE_LIMITED`（3）⇒ 等配额恢复后**重跑这一格**；
+	//   - 其它 provider 故障（等也没用）⇒ 1 ⇒ 这一格是**坏样本**。
+	// 旧行为（返回 0）把两种都当成「跑完了」⇒ runner 不重试 ⇒ 25 分钟的槽位被丢掉。
+	return exitCodeForOutcome(session.current().outcome);
 }

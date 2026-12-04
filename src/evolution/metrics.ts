@@ -59,6 +59,11 @@ export interface SessionMetaLike {
 		 * its score ("delivered") although its actions were cut short.
 		 */
 		providerFailed?: boolean;
+		/**
+		 * **Which** provider failure it was: `rate_limited`（配额用完 ⇒ 该重跑这一格）
+		 * vs `other`（鉴权/请求形状坏了 ⇒ 重跑没有意义 ⇒ 坏样本）。
+		 */
+		providerFailureKind?: "rate_limited" | "other";
 		/** The action budget was spent (D137): the model was asked as often as it was allowed. */
 		actionBudgetSpent?: boolean;
 		/**
@@ -248,6 +253,12 @@ export interface GameMetric {
 	 * about the model ⇒ excluded from every comparison, and named as such.
 	 */
 	providerFailed?: boolean;
+	/**
+	 * **Which** provider failure it was (2026-12-03): `rate_limited`（配额用完，
+	 * 会自己恢复 ⇒ 该等一等**重跑这一格**）vs `other`（鉴权/请求形状坏了 ⇒ 等也没用
+	 * ⇒ 这一格是坏样本）。让账本自己说得出「这一格该不该重跑」。
+	 */
+	providerFailureKind?: "rate_limited" | "other";
 	/**
 	 * The action budget was spent (D137): the model was asked as often as it was
 	 * allowed to be. In a fixed-budget regime this is the **normal** end.
@@ -580,6 +591,12 @@ export function toGameMetric(
 		// the outcome class of the row is derived from its score instead of
 		// from why it ended (a provider-failed run would read as "delivered").
 		providerFailed: o && o.providerFailed === true ? true : undefined,
+		// The **kind** travels with it: "the quota ran out" and "the key is bad"
+		// are different endings, and only the first one is worth retrying.
+		providerFailureKind:
+			o && (o.providerFailureKind === "rate_limited" || o.providerFailureKind === "other")
+				? o.providerFailureKind
+				: undefined,
 		actionBudgetSpent: o && o.actionBudgetSpent === true ? true : undefined,
 		pausedBy: (o && (o.pausedBy === "agent" || o.pausedBy === "dashboard") ? o.pausedBy : undefined),
 		// W2（SPEC §10.102）：只记 true；`worldFrozenMs` 是证据（可为 0 = 正常），
@@ -968,6 +985,11 @@ export type MetricExclusion =
 	| "measurement window never opened"
 	| "cadence not honoured"
 	| "provider failed"
+	// The two provider failures are **different endings** (2026-12-03): the
+	// quota ran out (it recovers ⇒ the cell is worth retrying) vs the provider
+	// refused for another reason (a bad key or a broken request shape ⇒
+	// retrying is pointless). The ledger says which one it was.
+	| "provider quota exhausted"
 	| "outcome not measured";
 
 export function metricExclusion(m: GameMetric | null | undefined): MetricExclusion | null {
@@ -980,7 +1002,11 @@ export function metricExclusion(m: GameMetric | null | undefined): MetricExclusi
 	if (m.status === "interrupted") return "interrupted";
 	// **provider 故障结束的局不可比**（D148）：动作被外部截断 ⇒ 这一局说的不是
 	// 模型的事 ⇒ 具名（不许与“没到视界”压成同一个原因：D56）。
-	if (m.providerFailed === true) return "provider failed";
+	if (m.providerFailed === true) {
+		// The **kind** decides the name: "the quota ran out" is a cell worth
+		// retrying, "the provider failed" is not (D148 + 2026-12-03).
+		return m.providerFailureKind === "rate_limited" ? "provider quota exhausted" : "provider failed";
+	}
 	if (m.reachedHorizon === false) {
 		// Name the actual stop reason: "horizon not reached" is true but useless
 		// when a declared cap ended the run. Same predicate as the loop (D74).

@@ -209,6 +209,26 @@ describe("配对对照：三条硬规则", () => {
 		expect(report.exclusions.some((e) => e.reasonId === "pair_void_treatment")).toBe(true);
 	});
 
+	it("重跑成功的那次要能配上：被排除的那次尝试**不占用配对对象**", () => {
+		// 真机 2026-12-03：treatment 臂被配额打断（365/400 游戏日）⇒ 按规则
+		// 等配额恢复后**重跑这一格** ⇒ 同一个 seed 有了两次 treatment 的度量行：
+		// 一次失败（被排除）、一次成功。
+		// 旧逻辑按**开始时间**取 ⇒ 配对把 control 配给了**失败的那次** ⇒ 那一对
+		// 作废，而跑成功的那次被判成「没有配对对象」⇒ **重跑白跑**。
+		const report = pairedArmComparison([
+			control(11, 10),
+			// The failed attempt (started first).
+			treatment(11, 18, { id: "trt-11-failed", startedAt: 100, providerFailed: true }),
+			// The retry (started later) - this one reached the horizon.
+			treatment(11, 25, { id: "trt-11-retry", startedAt: 200 }),
+		]);
+		expect(report.pairs.map((p) => p.seed)).toEqual([11]);
+		expect(report.pairs[0]!.controlId).toBe("ctl-11");
+		expect(report.pairs[0]!.treatmentId).toBe("trt-11-retry");
+		// The failed attempt is still disclosed by name (nothing is hidden).
+		expect(report.exclusions.some((e) => e.reasonId === "treatment_run_excluded")).toBe(true);
+	});
+
 	it("没有配对对象的一局被具名排除，不静默丢掉", () => {
 		const report = pairedArmComparison([control(11, 10), treatment(22, 31)]);
 		expect(report.pairs).toHaveLength(0);

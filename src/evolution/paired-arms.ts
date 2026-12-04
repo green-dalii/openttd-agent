@@ -327,31 +327,19 @@ export function pairedArmComparison(
 		// the same seed pairs with the same occurrence on the other arm).
 		const controls = [...bucket.control].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
 		const treatments = [...bucket.treatment].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
-		const count = Math.min(controls.length, treatments.length);
-		for (let i = count; i < controls.length; i++) {
-			exclusions.push({
-				seed,
-				runId: controls[i]!.id,
-				reasonId: "no_treatment_run",
-				reason: "no treatment run for this seed",
-				detail: null,
-			});
-		}
-		for (let i = count; i < treatments.length; i++) {
-			exclusions.push({
-				seed,
-				runId: treatments[i]!.id,
-				reasonId: "no_control_run",
-				reason: "no control run for this seed",
-				detail: null,
-			});
-		}
-		for (let i = 0; i < count; i++) {
-			const c = controls[i]!;
-			const t = treatments[i]!;
+		// **被排除的那一次尝试不占用配对对象**（2026-12-03 真机）：一格被配额打断
+		// ⇒ 按规则等配额恢复后**重跑这一格** ⇒ 同一个 seed 有了两次 treatment 的
+		// 度量行（一次失败、一次成功）。旧逻辑按下标取 ⇒ 配对把 control 配给了
+		// **失败的那次** ⇒ 那一对作废，而**跑成功的重试**被判成「没有配对对象」
+		// ⇒ 重跑白跑。⇒ 改成**走位**：被排除的那次被具名排除并让位，配对继续往下走。
+		let ci = 0;
+		let ti = 0;
+		while (ci < controls.length && ti < treatments.length) {
+			const c = controls[ci]!;
+			const t = treatments[ti]!;
 			// A run that cannot be compared at all (the run ended by an outside
 			// fault, the horizon was not reached, the cadence was not honoured)
-			// is excluded **by name** — one excluded side voids the whole pair.
+			// is excluded **by name** — one excluded side voids that pairing.
 			const cExcl = runExclusion(c);
 			if (cExcl) {
 				exclusions.push({
@@ -368,6 +356,9 @@ export function pairedArmComparison(
 					reason: `pair void: the control run was excluded (${cExcl})`,
 					detail: cExcl,
 				});
+				// The control is out; the treatment stays available for the next
+				// control (it may still pair with a **retried** control).
+				ci += 1;
 				continue;
 			}
 			const tExcl = runExclusion(t);
@@ -386,6 +377,9 @@ export function pairedArmComparison(
 					reason: `pair void: the treatment run was excluded (${tExcl})`,
 					detail: tExcl,
 				});
+				// The treatment is out; the control stays available for the next
+				// treatment (the **retry** of this cell).
+				ti += 1;
 				continue;
 			}
 			// Rule ①: the intervention must arrive, or the pair measured nothing.
@@ -398,6 +392,7 @@ export function pairedArmComparison(
 					reason: "the intervention did not arrive (the treatment arm received no memory)",
 					detail: null,
 				});
+				ti += 1;
 				continue;
 			}
 			const cv = readingOf(c, metric);
@@ -410,6 +405,8 @@ export function pairedArmComparison(
 					reason: "reading not measured",
 					detail: null,
 				});
+				if (cv === null) ci += 1;
+				else ti += 1;
 				continue;
 			}
 			pairs.push({
@@ -420,6 +417,28 @@ export function pairedArmComparison(
 				treatment: tv,
 				diff: tv - cv,
 				treatmentDose: dose,
+			});
+			ci += 1;
+			ti += 1;
+		}
+		// Whatever is left had no partner: a run of one arm with no usable run of
+		// the other arm. Named, never dropped silently.
+		for (let i = ci; i < controls.length; i++) {
+			exclusions.push({
+				seed,
+				runId: controls[i]!.id,
+				reasonId: "no_treatment_run",
+				reason: "no usable treatment run for this seed",
+				detail: null,
+			});
+		}
+		for (let i = ti; i < treatments.length; i++) {
+			exclusions.push({
+				seed,
+				runId: treatments[i]!.id,
+				reasonId: "no_control_run",
+				reason: "no usable control run for this seed",
+				detail: null,
 			});
 		}
 	}

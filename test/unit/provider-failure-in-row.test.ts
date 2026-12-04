@@ -73,6 +73,13 @@ describe("D155 ② provider 故障的局要具名排除", () => {
 	it("不与「没到视界」压成同一个原因", () => {
 		const m = toGameMetric(meta({ providerFailed: true }));
 		expect(metricExclusion(m)).toBe("provider failed");
+
+		// 两种 provider 故障是**两种收场**（2026-12-03）：配额用完（会恢复 ⇒ 这一格
+		// 值得重跑）vs 其它（重试没有意义）⇒ 排除原因要能分开说。
+		const quota = meta({ providerFailed: true, providerFailureKind: "rate_limited" });
+		expect(metricExclusion(toGameMetric(quota))).toBe("provider quota exhausted");
+		const other = meta({ providerFailed: true, providerFailureKind: "other" });
+		expect(metricExclusion(toGameMetric(other))).toBe("provider failed");
 	});
 
 	it("老局（没有这个事实）仍按旧口径读", () => {

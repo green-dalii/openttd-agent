@@ -22,7 +22,9 @@ import { reflectionStats } from "../src/evolution/reflection-stats.js";
 import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
-import { planRateLimitRetry, rateLimitMessage } from "./lib/rate-limit-retry.js";
+import { runCellWithRetry } from "./lib/cell-retry.js";
+import { snapshotMemoryLedger, restoreMemoryLedger } from "./lib/memory-snapshot.js";
+import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
 
 interface Args {
@@ -274,26 +276,28 @@ function runOne(
 	// => writing it off would throw away a 20-minute slot for a reason that is
 	// not about the model (2026-12-02). ⇒ Wait and retry the same cell.
 	const maxAttempts = Math.max(1, args.rateLimitRetries + 1);
-	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-		const code = runOnce(label, dir, seed, seconds, gameDays, scenario, extra,
-			contextBudgetTokens, decisionBudget, decisionCadenceDays);
-		const plan = planRateLimitRetry({
-			code,
-			attempt,
-			maxAttempts,
-			waitSeconds: args.rateLimitWaitSeconds,
-		});
-		if (!plan.retry) {
-			if (plan.outcome === "empty-sample") {
-				console.log(`### ${label}: ${rateLimitMessage(plan)}`);
-			}
-			return code;
-		}
-		console.log(`### ${label}: ${rateLimitMessage(plan)}`);
-		spawnSync("sleep", [String(plan.waitSeconds)]);
-		cleanupGame(dir);
-	}
-	return -1;
+	// The cell's **pre-attempt state**: the memory ledgers (lessons / strategies /
+	// route facts). A failed attempt writes its own facts on the way out ⇒ a
+	// retry in the same data dir would inject **its own failed attempt's** memory
+	// ⇒ the dose would no longer be the one the plan promised (and it would
+	// grow with every retry). ⇒ The retry starts from this snapshot.
+	const memorySnapshot = snapshotMemoryLedger(dir);
+	const result = runCellWithRetry({
+		maxAttempts,
+		waitSeconds: args.rateLimitWaitSeconds,
+		runAttempt: () =>
+			runOnce(label, dir, seed, seconds, gameDays, scenario, extra,
+				contextBudgetTokens, decisionBudget, decisionCadenceDays),
+		beforeRetry: () => {
+			restoreMemoryLedger(dir, memorySnapshot);
+			cleanupGame(dir);
+		},
+		wait: (seconds) => {
+			spawnSync("sleep", [String(seconds)]);
+		},
+		log: (message) => console.log(`### ${label}: ${message}`),
+	});
+	return result.code;
 }
 
 function runOnce(
@@ -548,7 +552,19 @@ console.log(
 		`  income delta: ${view.arms.incomeDelta?.toFixed(0) ?? "—"}` +
 		`  delivered delta: ${view.arms.deliveredDelta?.toFixed(0) ?? "—"}`,
 );
-console.log(`exit codes: control=${codes.control.join(",")} treatment=${codes.treatment.join(",")}`);
+// The exit codes say what the **batch** did with each cell. Code 3 is not a
+// broken cell: it is "the provider's quota ran out" ⇒ a **missing sample**
+// (the runner waited and retried; if the retries ran out, the cell stays empty).
+const explainCode = (code: number): string =>
+	code === EXIT_RATE_LIMITED
+		? `${code} (the provider's quota ran out - a missing sample, not a broken one)`
+		: code === 0
+			? "0"
+			: `${code} (a real failure)`;
+console.log(
+	`exit codes: control=${codes.control.map(explainCode).join(",")} ` +
+		`treatment=${codes.treatment.map(explainCode).join(",")}`,
+);
 
 // The **paired** comparison: the statistic the memory question is asked with
 // (same seed, one pair per map). The unpaired arm means above stay, because

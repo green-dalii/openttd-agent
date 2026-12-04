@@ -26,6 +26,47 @@
 export const EXIT_RATE_LIMITED = 3;
 
 /**
+ * The CLI's exit code for "the provider failed and retrying will not help".
+ *
+ * 为什么与限流分开：限流是**配额用完**（会自己恢复 ⇒ 等一等再跑），
+ * 而 401 鉴权 / 400 请求形状 / 网络断是**配置或环境坏了**（等再久也是同一个错）
+ * ⇒ 重试只是白等 ⇒ 这一格是**坏样本**，不是缺样本。
+ */
+export const EXIT_PROVIDER_FAILED = 1;
+
+/**
+ * The outcome facts that decide how a run's ending is treated.
+ *
+ * 只取两个字段：结局是不是「provider 故障」，以及故障的**类别**。
+ * 类别由 provider 的**原话**判定（`isRateLimited`），不由代码猜。
+ */
+export interface ProviderFailureOutcome {
+	/** The run was cut short by the provider (D148). */
+	providerFailed?: boolean | null;
+	/** Which kind of provider failure it was. */
+	providerFailureKind?: "rate_limited" | "other" | null;
+}
+
+/**
+ * The exit code a run's ending implies — **what the batch should do with it**.
+ *
+ * 三条（每条对应一个真机后果）：
+ *   - **限流** ⇒ `EXIT_RATE_LIMITED`（3）⇒ 等配额恢复后**重跑这一格**
+ *     （真机 2026-12-03：跑到一半被配额打断的局退出码是 0 ⇒ runner 以为跑完了
+ *     ⇒ 25 分钟、365 个游戏日的槽位被当成完成丢掉 ⇒ 到今天为止一对可用配对都没有）。
+ *   - **其它 provider 故障** ⇒ `EXIT_PROVIDER_FAILED`（1）⇒ 重试没有意义 ⇒ 坏样本。
+ *   - **其它收场** ⇒ 0（**止损不是失败**：到视界、动作预算用完、墙钟、暂停都不算失败）。
+ *
+ * 注意：退出码只回答「批次该怎么办」；这一局的**结果**在 outcome 里
+ * （`providerFailed` ⇒ 账本具名排除）。两者各管各的。
+ */
+export function exitCodeForOutcome(outcome: ProviderFailureOutcome | undefined | null): number {
+	if (!outcome || outcome.providerFailed !== true) return 0;
+	// 旧记录没有这个字段 ⇒ 不能当成限流（那会让一个坏 key 被反复重试）。
+	return outcome.providerFailureKind === "rate_limited" ? EXIT_RATE_LIMITED : EXIT_PROVIDER_FAILED;
+}
+
+/**
  * Whether the provider said it is **rate limiting** us.
  *
  * 认得的信号（都是 provider 的原话）：

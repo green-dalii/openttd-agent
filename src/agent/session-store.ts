@@ -199,6 +199,12 @@ export interface SessionMeta {
 		 */
 		providerFailed?: boolean;
 		/**
+		 * **Which** provider failure it was (2026-12-03): `rate_limited`（配额用完，
+		 * 会自己恢复 ⇒ 该等一等重跑这一格）vs `other`（鉴权/请求形状坏了 ⇒ 等也没用）。
+		 * 由 provider 的**原话**判定，不由代码猜。
+		 */
+		providerFailureKind?: "rate_limited" | "other";
+		/**
 		 * S1/G4 scenario: "freeform" = the agent builds the route inside the window;
 		 * "prebuilt" = the route already existed when the window opened.
 		 */
