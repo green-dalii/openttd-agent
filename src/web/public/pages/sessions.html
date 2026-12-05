@@ -64,7 +64,12 @@
       <div class="panel-head"><h2>TRAINING</h2>
         <span class="dim" x-text="trainingSeries(metrics).verdict">…</span></div>
       <!-- 一张全 0 的图传达 0 字节信息，还像是渲染失败（审计 A11）。全 0 时给陈述句。 -->
-      <div class="training-chart" x-show="!trainingFlat()" x-html="trainingChartSvg(trainingSeries(metrics))"></div>
+      <!-- The training chart is drawn with the site's one chart implementation
+           (uPlot): the excluded runs break the line instead of being jumped
+           over, and the hover says which run it is. -->
+      <div class="training-chart" x-show="!trainingFlat()">
+        <div id="training-chart" x-ref="trainingChart" x-effect="drawTraining()"></div>
+      </div>
       <p class="empty" x-show="trainingFlat()"
          x-text="'flat at 0: every comparable run delivered nothing — that is a finding, not a drawing error.'"></p>
       <p class="empty" x-show="!trainingSeries(metrics).runs.length"

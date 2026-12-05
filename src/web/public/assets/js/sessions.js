@@ -49,6 +49,38 @@
         /** The selected group key ("" = all groups). */
         groupKey: "",
 
+        /**
+         * Draw the training chart (uPlot, like every other chart on the site).
+         *
+         * Why it moved off the hand-written SVG (2026-12-05): two chart
+         * implementations meant two styles and two readouts, and the SVG's
+         * polyline **jumped over the excluded runs** ⇒ it drew a continuity
+         * that does not exist. uPlot breaks the line at a null.
+         */
+        drawTraining() {
+          const chart = this.trainingChart();
+          const el = this.$refs.trainingChart;
+          if (!el) return;
+          this.$nextTick(() => {
+            if (!this.$refs.trainingChart) return;
+            if (!chart.labels.length) {
+              C.destroy(this.$refs.trainingChart);
+              return;
+            }
+            C.line(this.$refs.trainingChart, {
+              series: chart.series,
+              labels: chart.labels,
+              format: U.fmtInt,
+              key: "training:deliveredRun",
+              // The x axis's name (the legend's x cell shows it at rest and the
+              // hovered run's id on hover).
+              xTitle: U.term("chart.x.runs", "run"),
+              area: false,
+              height: 200,
+            });
+          });
+        },
+
         /* ------------------------------- init ------------------------------- */
         async init() {
           // 切语言时重画（服务端词汇按 id 翻的那一层）。

@@ -462,7 +462,7 @@ window.EvolutionView = (function () {
           ? this.capabilityDenom
           : "line";
         const metricLabel = U.term(`chart.metric.${metric}`, metric === "operating" ? "operating profit" : "delivered");
-        const denomLabel = U.term(`chart.denom.${denom}`, denom === "vehicle" ? "vehicle" : denom === "decision" ? "decision" : "line");
+        const denomLabel = U.term(`chart.denom.${denom}`, denom === "vehicle" ? "per vehicle" : denom === "decision" ? "per decision" : "per line");
         return U.term("chart.capability.caption", "x: run (by start time) · y: {0} ({1})")
           .replace("{0}", metricLabel)
           .replace("{1}", denomLabel);

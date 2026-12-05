@@ -50,7 +50,8 @@ interface Model {
 		summary: { total: number; comparable: number; excludedCounts: Record<string, number> };
 		verdict: string;
 	};
-	trainingChartSvg(series: unknown, width?: number, height?: number): string;
+	trainingChart(): { labels: string[]; series: { name: string; data: (number | null)[]; dots?: boolean }[] };
+	trainingChartData(series: unknown): { labels: string[]; comparable: (number | null)[]; excluded: (number | null)[] };
 	runFacts(session: SessionLike & { savegame?: { exists?: boolean; path?: string } }): Array<{
 		k: string;
 		v: string;
@@ -730,28 +731,37 @@ describe("trainingSeries：变强了吗 / 为什么这局不算", () => {
 	});
 });
 
-describe("trainingChartSvg：区分度必须在图上", () => {
-	it("可比局是实心点 + 折线；排除局是空心点且不在折线上", () => {
+describe("trainingChart：折线在**被排除的局**处断开（不再跨过去）", () => {
+	it("可比局进折线；排除局只在第二个序列里（点、不连线）", () => {
 		const { model } = load();
-		const s = model.trainingSeries([
+		model.metrics = [
 			{ id: "a", startedAt: 1, deliveredRun: 100, excluded: null },
 			{ id: "b", startedAt: 2, deliveredRun: 200, excluded: "world frozen" },
 			{ id: "c", startedAt: 3, deliveredRun: 300, excluded: null },
-		]);
-		const svg = model.trainingChartSvg(s, 640, 160);
-		expect(svg).toContain("<svg");
-		expect(svg).toContain("polyline"); // 可比局连线
-		expect(svg.match(/<circle/g)).toHaveLength(3);
-		// 排除局空心（circle 上 fill="none" + 虚线描边；polyline 也带 fill="none"，别混）
-		expect(svg.match(/<circle[^>]*fill="none"/g)).toHaveLength(1);
+		];
+		const chart = model.trainingChart();
+		// The excluded run is a **hole** in the line (null) ⇒ uPlot breaks the
+		// line there ⇒ the picture cannot claim a continuity that isn't there.
+		expect(chart.series[0]!.data).toEqual([100, null, 300]);
+		expect(chart.series[1]!.data).toEqual([null, 200, null]);
+		// The excluded runs are **dots only** ⇒ they cannot be read as a trend.
+		expect(chart.series[1]!.dots).toBe(true);
+		expect(chart.labels).toEqual(["a", "b", "c"]);
 	});
 
-	it("没有可比点时只画坐标轴（不画假折线）", () => {
+	it("没有可比点时**不画折线**（空图，不是假趋势）", () => {
 		const { model } = load();
-		const s = model.trainingSeries([{ id: "a", startedAt: 1, deliveredRun: 10, excluded: "demo (not a real LLM)" }]);
-		const svg = model.trainingChartSvg(s);
-		expect(svg).not.toContain("polyline");
-		expect(svg).toContain("<svg");
+		model.metrics = [{ id: "a", startedAt: 1, deliveredRun: 10, excluded: "demo (not a real LLM)" }];
+		const chart = model.trainingChart();
+		expect(chart.series[0]!.data).toEqual([null]);
+		expect(chart.series[1]!.data).toEqual([10]);
+	});
+
+	it("没有度量时是**空图**（不是一张画着 0 的图）", () => {
+		const { model } = load();
+		const chart = model.trainingChart();
+		expect(chart.labels).toEqual([]);
+		expect(chart.series[0]!.data).toEqual([]);
 	});
 });
 
@@ -759,7 +769,7 @@ describe("sessions 模板：训练面板被渲染（算了但没渲染是本页�
 	it("有 TRAINING 区 + series 的渲染点 + verdict 文本", () => {
 		const html = readFileSync(join(PUBLIC_DIR, "pages/sessions.html"), "utf8");
 		expect(html).toMatch(/TRAINING/);
-		expect(html).toContain("trainingChartSvg(");
+		expect(html).toContain("drawTraining()");
 		expect(html).toContain("trainingSeries(");
 		// 排除原因必须逐条列出，不许合并成一个数字（D56）
 		expect(html).toContain("excludedCounts");

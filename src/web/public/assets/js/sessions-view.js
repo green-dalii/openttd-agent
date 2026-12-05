@@ -153,31 +153,31 @@
     };
   }
 
-  /** 训练折线图（纯函数 -> SVG 字符串；排除局画空心点，区分度必须在图上）。 */
-  function trainingChartSvg(series, width = 640, height = 160) {
+  /**
+   * 训练图的数据（**不是 SVG 字符串**）。
+   *
+   * 为什么不再是手写 SVG（2026-12-05，DASHBOARD-VISUALIZATION-PLAN B3/B4）：
+   *   ① 全站两套图表实现 ⇒ 两套样式、两套交互、**两套读数**；
+   *   ② 手写的那套**没有刻度、没有标签、没有 hover 读数**；
+   *   ③ 更糟：它的折线**跨过被排除的局连线** ⇒ 视觉上暗示了不存在的连续性
+   *      （被排除的那局在图上是个洞，折线却从它上面穿过去）。
+   *   ⇒ 现在交给 uPlot：**null 就是断点** ⇒ 折线在排除局处**断开**（事实如此），
+   *     排除局画成**只有点、不连线**的第二个序列。
+   *
+   * 名字**不在这里**：纯函数不翻词（本地化是页面的事）⇒ 返回**键**，由组件配名字。
+   */
+  function trainingChartData(series) {
     const runs = series && Array.isArray(series.runs) ? series.runs : [];
-    const vals = runs.filter((r) => r.deliveredRun !== null).map((r) => r.deliveredRun);
-    const max = vals.length ? Math.max(...vals, 1) : 1;
-    const pad = 24;
-    const innerW = width - pad * 2;
-    const innerH = height - pad * 2;
-    const x = (i) => (runs.length <= 1 ? pad + innerW / 2 : pad + (innerW * i) / (runs.length - 1));
-    const y = (v) => height - pad - (innerH * v) / max;
-    const pts = runs
-      .map((r, i) => (r.deliveredRun === null ? null : { x: x(i), y: y(r.deliveredRun), ok: r.comparable }))
-      .filter(Boolean);
-    const line = pts.filter((q) => q.ok).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(" ");
-    const dots = pts
-      .map((q) => (q.ok
-        ? `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="3.5" fill="#e8b339"/>`
-        : `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="3.5" fill="none" stroke="#8b93a7" stroke-dasharray="2 2"/>`))
-      .join("");
-    return `<svg class="training-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="deliveredRun per run">`
-      + `<line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="#2a3244"/>`
-      + `<line x1="${pad}" y1="${pad}" x2="${pad}" y2="${height - pad}" stroke="#2a3244"/>`
-      + (line ? `<polyline points="${line}" fill="none" stroke="#e8b339" stroke-width="1.5"/>` : "")
-      + dots
-      + `</svg>`;
+    const labels = runs.map((r) => String((r && r.key) || "").slice(-8));
+    const comparable = [];
+    const excluded = [];
+    for (const r of runs) {
+      const value = r && r.deliveredRun !== null && r.deliveredRun !== undefined ? Number(r.deliveredRun) : null;
+      const has = value !== null && Number.isFinite(value);
+      comparable.push(r && r.comparable ? (has ? value : null) : null);
+      excluded.push(r && r.comparable ? null : has ? value : null);
+    }
+    return { labels: labels, comparable: comparable, excluded: excluded };
   }
 
   /**
@@ -718,8 +718,23 @@
       trainingSeries(metrics) {
         return trainingSeries(metrics);
       },
-      trainingChartSvg(series, width, height) {
-        return trainingChartSvg(series, width, height);
+      /**
+       * The training chart as **chart data** (the page draws it with uPlot).
+       *
+       * The names are localized here (the pure function only knows the keys).
+       */
+      trainingChart() {
+        void this.localeTick;
+        const d = trainingChartData(this.trainingSeries(this.metrics));
+        return {
+          labels: d.labels,
+          series: [
+            { name: U.term("chart.series.deliveredRun", "delivered per run"), data: d.comparable },
+            // The excluded runs: **dots only** (no line) ⇒ they cannot be read
+            // as part of the trend.
+            { name: U.term("chart.series.excluded", "excluded runs"), data: d.excluded, dots: true, muted: true },
+          ],
+        };
       },
       /** 列表项的索引事实（委托给模块级纯函数，见上方 runFacts）。 */
       runFacts(session) {
@@ -861,6 +876,6 @@
     manifestRows: manifestRows,
     manifestChips: manifestChips,
     trainingSeries: trainingSeries,
-    trainingChartSvg: trainingChartSvg,
+    trainingChartData: trainingChartData,
   };
 })();

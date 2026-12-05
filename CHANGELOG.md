@@ -316,6 +316,12 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   sessions index now reads the same scope as the ledger (the data dir plus every pair
   directory), the same id is listed once, and a run can be opened, replayed and
   diagnosed from wherever it lives.
+- **One chart implementation for the whole site.** The training chart was the
+  last hand-drawn SVG: it had no ticks, no labels and no hover readout, and -
+  worse - its line **jumped over the excluded runs**, drawing a continuity that
+  does not exist. It is now drawn with the same library as every other chart,
+  where a missing reading **breaks** the line and the excluded runs are dots
+  without a line.
 - **A chart now says which point you are looking at.** uPlot printed the raw
   sample index in the legend's x cell ("x: 0"), so a reader could not tell
   which run a number belonged to. The cell now shows the **label** of the

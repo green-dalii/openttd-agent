@@ -130,7 +130,7 @@ main { padding: var(--sp-4) var(--sp-5) 64px; max-width: 1360px; margin: 0 auto;
 /* Training 面板：SVG 必须**有界**。没有 CSS 时 viewBox 会被拉到整列宽（实测 ~1500px），
  * 一张 3 个点的图占掉半屏，反而把"这一局怎么样"挤出首屏。 */
 .training-chart { max-width: 720px; }
-.training-chart svg { width: 100%; height: auto; display: block; }
+/* The training chart is a uPlot instance now (the hand-written SVG is gone). */
 /* `runs` / `3` 是两个 span，没有 gap 时渲染成 "runs3"（真机实测）。 */
 .training-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12px; }
 .training-facts .fact { display: inline-flex; gap: 5px; align-items: baseline; }
