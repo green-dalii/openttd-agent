@@ -167,6 +167,16 @@ window.I18nTerms = {
 	"arm.control": "对照臂",
 	"arm.treatment": "干预臂",
 	"pair.header": "第 {0} 对 · 种子 {1}",
+	/* 横轴的身份（图例的 x 格在静止时写它，悬停时写这一点是谁） */
+	"chart.x.runs": "局",
+	"chart.x.pairs": "每一对",
+	"chart.x.gameDay": "游戏日",
+	"chart.capability.caption": "横轴：局（按开始时间） · 纵轴：{0}（{1}）",
+	"chart.metric.delivered": "交付量",
+	"chart.metric.operating": "运营利润",
+	"chart.denom.line": "每条线",
+	"chart.denom.vehicle": "每辆车",
+	"chart.denom.decision": "每决策",
 	"pairedChart.caption": "每一个点是一对（同一张地图）：点在零线之上 = 有记忆那一臂更好（{0} {1}）",
 
 	/* ---- 判决的「还差多少」：整句是一个**带占位符的模板**（拼出来的句子永远

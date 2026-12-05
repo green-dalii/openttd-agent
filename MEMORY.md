@@ -431,6 +431,19 @@
 ② **不与框架的道具机制较劲**：让**页面组件先投影**（`U.verdictCard`），模板照抄
 ——逻辑仍然只有一份，形状也只有一份。
 
+### D170 —— **改第三方库的输出前，先读它的契约**（2026-12-05，uPlot 的两个坑）
+
+**现象**：想让图例的 x 格显示「是哪一局」而不是下标 ⇒ 改完**一移动指针就抛异常**：
+① `Yi[l].forEach is not a function`；② `Cannot set properties of null (setting 'nodeValue')`。
+
+**根因**：两个都是**第三方库的契约**，不是自己的逻辑：
+① uPlot 的 `hooks[name]` 是**函数数组**（`hooks[name].forEach`），不是单个函数；
+② uPlot 写图例读数的方式是 `cell.firstChild.nodeValue = v` ⇒ 我用 `textContent = ""` 清空它 ⇒ **文本节点被删掉** ⇒ 下次写值就崩。
+
+**规则**：**改第三方库的输出前，先读它的契约**（本仓库的做法：vendored 的源码 + `.d.ts` + 真机 DOM 一起看）；
+「写别人的 DOM」有两种写法（`textContent` 与 `firstChild.nodeValue`），差别就是**会不会把对方的节点删掉** ⇒
+第三方按节点写 ⇒ 我也按节点写。
+
 ### D165 —— **两个数据源读不同的目录范围 ⇒ 同一屏两个真相**（2026-12-04，真实实验的 Dashboard）
 
 **现象**：对着实验根目录 `/tmp/n1new` 打开 History 页：页眉写「局数 0 / 已完成 0 / 成功率 —」，

@@ -525,7 +525,10 @@
                   x-text="d === 'line' ? 'line' : (d === 'vehicle' ? 'vehicle' : 'decision')"></button>
         </template>
       </div>
-      <div class="chart-box"><div id="evo-cap-chart" x-ref="evoCapChart" x-effect="drawCapability()"></div></div>
+      <div class="chart-box">
+        <p class="chart-cap" x-text="capabilityCaption()"></p>
+        <div id="evo-cap-chart" x-ref="evoCapChart" x-effect="drawCapability()"></div>
+      </div>
       <div class="tbl-wrap">
         <table class="tbl">
           <thead><tr>

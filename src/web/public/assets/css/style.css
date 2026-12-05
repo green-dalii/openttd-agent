@@ -345,6 +345,9 @@ table.routes td { padding-right: 14px; }
 }
 /* A badge with no tone class must not lose the base badge look. */
 .badge:empty { display: none; }
+
+/* The chart's axis caption (what is on each axis). */
+.chart-cap { font-size: 11px; color: #8fa7b6; margin: 0 0 4px; }
 .tag { font-size: 10px; padding: 1px 7px; border-radius: 9px; white-space: nowrap; background: #29343d; color: #b9ccd8; }
 .tag-date        { background: #14324a; color: #8ecbff; }
 .tag-economy     { background: #15351f; color: #8fdc8a; }

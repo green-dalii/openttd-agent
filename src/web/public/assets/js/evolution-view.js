@@ -447,6 +447,27 @@ window.EvolutionView = (function () {
           },
         ];
       },
+      /**
+       * The capability chart's **axis caption**: what is on each axis.
+       *
+       * Why (DASHBOARD-VISUALIZATION-PLAN B2): the reader could not tell
+       * whether the y axis was "per game day" or "per line" — the numbers were
+       * right and the unit was missing. The unit changes with the selected
+       * metric and denominator ⇒ the caption is derived, not hard-coded.
+       */
+      capabilityCaption() {
+        void this.localeTick;
+        const metric = this.capabilityMetric === "operating" ? "operating" : "delivered";
+        const denom = ["line", "vehicle", "decision"].includes(this.capabilityDenom)
+          ? this.capabilityDenom
+          : "line";
+        const metricLabel = U.term(`chart.metric.${metric}`, metric === "operating" ? "operating profit" : "delivered");
+        const denomLabel = U.term(`chart.denom.${denom}`, denom === "vehicle" ? "vehicle" : denom === "decision" ? "decision" : "line");
+        return U.term("chart.capability.caption", "x: run (by start time) · y: {0} ({1})")
+          .replace("{0}", metricLabel)
+          .replace("{1}", denomLabel);
+      },
+
       capabilityLabels() {
         const list = Array.isArray(this.data && this.data.normalizedSeries) ? this.data.normalizedSeries : [];
         return list.map((p) => String((p && p.id) || "").slice(-8));

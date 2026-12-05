@@ -287,6 +287,60 @@ describe("uPlot adapter", () => {
 		});
 	});
 
+	describe("the legend's x cell: which point is this?", () => {
+		/** A chart host with a uPlot-shaped legend inside it. */
+		function fakeHost(): { el: Record<string, unknown>; value: { textContent: string }; label: { textContent: string } } {
+			const value = { textContent: "--" };
+			const label = { textContent: "x" };
+			const row = {
+				querySelector: (sel: string) => (sel === "td.u-value" ? value : sel === "div.u-label" ? label : null),
+			};
+			const legend = { querySelector: (sel: string) => (sel === "tr.u-series" ? row : null) };
+			const el: Record<string, unknown> = {
+				nodeName: "DIV",
+				innerHTML: "",
+				clientWidth: 600,
+				style: {},
+				parentElement: { clientWidth: 600, appendChild: () => {} },
+				querySelector: (sel: string) => (sel === ".u-legend" ? legend : null),
+				appendChild: () => {},
+				setAttribute: () => {},
+			};
+			return { el, value, label };
+		}
+
+		it("at rest the x cell **names the axis** (not 'x', not '--')", () => {
+			const { api } = load();
+			const { el, label, value } = fakeHost();
+			api.line(el, { series: [{ name: "s", data: [1, 2] }], labels: ["a", "b"], xTitle: "每一对" });
+			expect(label.textContent).toBe("每一对");
+			// No point is selected yet ⇒ the cell says nothing (not "--").
+			expect(value.textContent).toBe("");
+		});
+
+		it("hovering a point puts that point's **label** in the x cell (not the index)", () => {
+			const { api, calls } = load();
+			const { el, value } = fakeHost();
+			api.line(el, { series: [{ name: "s", data: [1, 2] }], labels: ["种子 11", "种子 33"], xTitle: "每一对" });
+			const hooks = (calls[0]!.opts as { hooks?: { setCursor?: ((u: unknown) => void)[] } }).hooks;
+			// uPlot's hooks are **arrays** (`hooks[name].forEach`) ⇒ a bare
+			// function makes uPlot throw on the first cursor move.
+			expect(Array.isArray(hooks!.setCursor)).toBe(true);
+			hooks!.setCursor![0]!({ cursor: { idx: 1 } });
+			expect(value.textContent).toBe("种子 33");
+		});
+
+		it("the pointer leaving clears the cell (no stale point)", () => {
+			const { api, calls } = load();
+			const { el, value } = fakeHost();
+			api.line(el, { series: [{ name: "s", data: [1, 2] }], labels: ["a", "b"], xTitle: "每一对" });
+			const hooks = (calls[0]!.opts as { hooks?: { setCursor?: ((u: unknown) => void)[] } }).hooks;
+			hooks!.setCursor![0]!({ cursor: { idx: 1 } });
+			hooks!.setCursor![0]!({ cursor: { idx: null } });
+			expect(value.textContent).toBe("");
+		});
+	});
+
 	describe("mounting", () => {
 		it("constructs a uPlot instance for a line chart", () => {
 			const { api, calls } = load();

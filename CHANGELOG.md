@@ -316,6 +316,12 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   sessions index now reads the same scope as the ledger (the data dir plus every pair
   directory), the same id is listed once, and a run can be opened, replayed and
   diagnosed from wherever it lives.
+- **A chart now says which point you are looking at.** uPlot printed the raw
+  sample index in the legend's x cell ("x: 0"), so a reader could not tell
+  which run a number belonged to. The cell now shows the **label** of the
+  hovered point (the run, the pair) and names the axis at rest ("run",
+  "each pair"), and the capability chart states its axes ("x: run (by start
+  time) · y: delivered (per line)").
 - **The run list shows the experiment's structure.** The runs of a pair now
   sit next to each other (the control arm first) under a header that names the
   pair and its map, and every run carries its **arm** as a badge. Before this

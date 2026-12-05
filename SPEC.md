@@ -956,8 +956,7 @@ road seg1 d54 → … → road_stuck:ERR_AREA_NOT_CLEAR → done`——具名失
 **两个真值字段（P1-3 数据层）**：`route-stats` 带 `fleetIds`（注册表 = **归属**，稳定唯一）与
 `fleetApplied`（目标规模）。⇒ **事实（2026-11-18 真机）**：退役一条**还在施工**的线路 ⇒ GS 读登记表时抛 `the index '1014' does not exist`（Squirrel 的表是严格的：读不存在的键会抛，MEMORY D95）⇒ 退役**没有发生**，而模型读到的是一句看不懂的“引擎错误”。⇒ 写回登记表的出口一律先问“登记了没有”（`RouteRecord(job)`：没登记 ⇒ null ⇒ **具名失败**：退役施工中的线路 = `retire_building`、不认识 = `retire_unknown`；其余写回同理 `fleet_target_unregistered` / `cargo_unregistered` / `reeng_unregistered`）⇒ **引擎前置不满足 ⇒ 具名拒绝，不抛异常**（D20 的同款纪律）。
 
-- **事实（2026-11-15/16，四个静默测量缺陷，都在真机上被证伪过）**：
-  ① **逐线的车与利润必须按注册表算**（不是按站点扫）：`GSVehicleList_Station(s)` 返回的是**服务该站
+- **事实（2026-11-15/16，四个静默测量缺陷，都在真机上被证伪过）**： ① **逐线的车与利润必须按注册表算**（不是按站点扫）：`GSVehicleList_Station(s)` 返回的是**服务该站
   的车** ⇒ 同一批车在两个端点站各出现一次（**数两遍**）、站被共用时**别条线的车**也被算进来（E1：
   job 1 的 10 辆车报成 20 辆/14152；job 9 注册表 0 辆却报别人的 10 辆/7076）⇒ 这两个数**进模型上下文**
   ⇒ 模型按假事实决策。修后真机：逐线 `profit=-123` 与公司车队 `-41×3` **逐分对上**。守卫：
@@ -1005,8 +1004,7 @@ road seg1 d54 → … → road_stuck:ERR_AREA_NOT_CLEAR → done`——具名失
 **可选车型目录**：state 报告新增 `engines: [{id, name, speed}]`（GSEngineList(VT_ROAD) +
 IsBuildable + GetName + GetMaxSpeed，四个 API 均实测存在）——agent 要看得见选项才可能学选择。
 `route-stats` 带 `cargoApplied`（标签）/`engineApplied`（引擎 id），缺失 = 未改装（字段缺席）。
-- **恒等式**（`src/agent/route-stats.ts` `fleetDecomposition`，纯函数 + 单测）：
-  `owned + unattributed === companyTotal`（跨线路按 id 去重）；`owned = onRoad + inDepot`（在途/在库，GS 报 `fleetDepot`）。
+- **恒等式**（`src/agent/route-stats.ts` `fleetDecomposition`，纯函数 + 单测）： `owned + unattributed === companyTotal`（跨线路按 id 去重）；`owned = onRoad + inDepot`（在途/在库，GS 报 `fleetDepot`）。
   任何一项不可得 = `null`（显示 `—`），**不是 0**（D60）；差额**具名**（"Unattributed — named gap, not dropped"）。
   （"Unattributed — named gap, not dropped"），不再有两个各自为政的车队数字。
 - **数据**：`route-stats` 增 `fleetDepot`（登记车辆中 `IsStoppedInDepot` 的 id）；分解在**服务端**算好下发（wire `fleet` 字段），页面只渲染（`fleetAttributionRows`，永不为 null 的数组，D45 模板守卫）。
@@ -1050,8 +1048,7 @@ horizon，记忆随局累积；判决打印学习曲线）。m3-verdict 同步�
 - **每一对有自己的 data dir**（`scripts/lib/pair-plan.ts`）⇒ 记忆剂量**不跨对**：共用一个
   目录时第 i 对的 treatment 臂注入的是第 1..i-1 对攒下的教训（台账里 `lessonsInjected`
   逐对变大就是证据）⇒「记忆有用」与「剂量更大」**不可分**。
-- **每一对自己的 seed**（`--seeds 11,22,33`）⇒ 配对键是**真的**（同一张地图的两局）；
-  同一个 seed 跑 n 对是**一张地图的 n 次重复**，方差里混着「这张地图难不难」。
+- **每一对自己的 seed**（`--seeds 11,22,33`）⇒ 配对键是**真的**（同一张地图的两局）； 同一个 seed 跑 n 对是**一张地图的 n 次重复**，方差里混着「这张地图难不难」。
 - **臂序**：记忆 A/B 的 treatment 臂剂量来自**本对上一局** ⇒ 它**必须第二个跑** ⇒ 记忆轮
   的 `trt-first` 在**跑之前被具名拒绝**（那一对会静默地什么都没测，D136）；冻结轮允许
   交替（它的干预不依赖臂序）。
@@ -1082,8 +1079,7 @@ horizon，记忆随局累积；判决打印学习曲线）。m3-verdict 同步�
   每次都变** ⇒ 前缀（含不断变长的对话）**整段不再命中** ⇒ 一次改动就可能多付**几万 token 的
   未缓存输入** ⇒ **远大于**裁剪省下的 ≤2.4k。⇒ **固定成本便宜，是因为它稳定且被缓存**；
   真正的大头仍是**重发的对话历史**（§10.83 / D140 的上下文预算），不是工具目录。
-- **一局的成本在「模型自己的思考」上，不在工具上**（2026-12-03，seed 11 control 实测）：
-  输入侧 **778,838 token / 20 次模型调用**（峰值 81,130），输出侧 155,865（其中
+- **一局的成本在「模型自己的思考」上，不在工具上**（2026-12-03，seed 11 control 实测）： 输入侧 **778,838 token / 20 次模型调用**（峰值 81,130），输出侧 155,865（其中
   **reasoning 75,731 = 94%**）⇒ **thinking 块被反复重发**（pi-ai 把 thinking 连同签名传回
   provider，这是 Anthropic 形状的契约）⇒ 成本随**决策内的调用次数**平方增长。
   工具结果只占输入侧的 **23%**（`observe` 占其中一半多，且与决策提示里的世界事实重复）；
@@ -1229,6 +1225,10 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
 - 事实：**GS 相位必须归档**才可复盘：`signal-hub` 把每个非心跳 exec 事件写成 `gs_exec` 审计记录（此前只在实时流里，跑完的局就查不到了）。**effect = 与下一次决策快照的差**（钱/收入/车/站/交付/游戏日）；最后一个决策没有"下一个快照" ⇒ effect = `null`（**没测到**，D60）。**会话 hook 只有一处构造**（`sessionHooks(dataDir)`）：runner 的 `web.attach({sessions})` 会**替换**掉 server 的 hook ——两份构造曾让时间线在**run 一开始就从页面上消失**；`repo-hygiene` 有守卫。 真机：决策 2 下了 4 个 job，相位与工具、效果同在一行，由 `job` 连接。
 ### 10.121 Compare 视图是**投影**：四轴、判定与排除都不是页面算的（B4，2026-10-25）
 
+- 事实：**图例的 x 格说得出「是哪一点」**（2026-12-05）：uPlot 写的是**采样下标**（"x: 0"）⇒ 读者不知道那个数属于哪一局；
+  ⇒ 悬停时该格写**标签**（局/对），静止时写**轴的身份**（"局" / "每一对"）。⚠ 两个 uPlot 契约：① `hooks[name]` 是**函数数组**（写成单个函数 ⇒
+  首次移动指针就抛 `Yi[l].forEach is not a function`）；② 图例格用 `firstChild.nodeValue` 写值 ⇒ **不能用 `textContent=""` 清空**（会把文本节点删掉 ⇒ 下次 uPlot 写值抛
+  "Cannot set properties of null"）。
 - 事实：**「一对」的身份由服务端给**（2026-12-04）：`/api/sessions` 的每局带 `pair` = `{id, index, seed}`； `index` 是**这一批实验里的全局序号**（**不是目录名里的序号**：实验分几批跑，每批的 runner 都从 1 开始 ⇒
   `/tmp/n1new` 里同时有 `pair-1-seed11` 与 `pair-1-seed44` ⇒ 照抄目录序号会让两对都叫「第 1 对」）⇒ 全局序号按**种子**排。
   页面的局表按它排序：同一对的两臂相邻、对照在前，臂有徽章（C1/C3）。

@@ -89,6 +89,9 @@
               series,
               labels,
               format: U.fmtMoney,
+              // The x axis's name (the legend's x cell shows it at rest and
+              // the hovered run's id on hover).
+              xTitle: U.term("chart.x.runs", "run"),
               area: false,
               height: 200,
             });
@@ -119,6 +122,9 @@
               // 图例与坐标轴格式跟着换（否则：per-decision 的数字配着
               // "Delivered / line" 的图例 —— 数字对、标签撒谎）。
               key: `${this.capabilityMetric}:${this.capabilityDenom}`,
+              // The x axis's name (the legend's x cell shows it at rest and
+              // the hovered run's id on hover).
+              xTitle: U.term("chart.x.runs", "run"),
               area: false,
               height: 200,
             });
@@ -149,6 +155,8 @@
               labels: chart.labels,
               format: U.fmtMoney,
               key: "paired-diff",
+              // The x axis is **the pairs**, not the runs.
+              xTitle: U.term("chart.x.pairs", "pair"),
               area: false,
               height: 200,
             });
@@ -168,6 +176,9 @@
               series,
               labels,
               format: U.fmtMoney,
+              // The x axis's name (the legend's x cell shows it at rest and
+              // the hovered run's id on hover).
+              xTitle: U.term("chart.x.runs", "run"),
               area: series.length === 1,
               height: 240,
             });

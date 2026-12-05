@@ -228,6 +228,10 @@
       kind: "line",
       data: rows,
       opts: lineOpts(c, series, labels),
+      // The labels and the axis's name: the legend's x cell says which point
+      // the pointer is on (see `legendXCell`).
+      labels: labels,
+      xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
       range: { unit: c.rangeUnit || "points", label: c.rangeLabel || labels },
       // 决策标记（可选）：画成曲线上的一根根竖线。放在配置里 ⇒ 新决策只重画竖线，
       // 不重建图（重建会丢掉读者刚拖出来的缩放）。
@@ -322,6 +326,54 @@
     return Math.min(120, Math.ceil(textWidth(last, font) / 2) + 10);
   }
 
+  /**
+   * The legend's **x** cell: the place where uPlot says *which point* the
+   * pointer is on.
+   *
+   * Why (DASHBOARD-VISUALIZATION-PLAN B1): uPlot prints the **raw x value**
+   * there — the sample index ("x: 0") ⇒ the reader cannot tell which run a
+   * number belongs to. The labels are **ours** ⇒ the cell shows the label of
+   * the hovered point ("种子 11"), and at rest it names the axis ("每一对").
+   *
+   * uPlot 1.6.32 的图例形状（真机 DOM）：
+   *   `<table class="u-legend"><tbody><tr class="u-series">
+   *      <th><div class="u-marker"></div><div class="u-label">x</div></th>
+   *      <td class="u-value">--</td></tr>…`
+   * ⇒ 第一行的 `td.u-value` 是 x 的读数，`div.u-label` 是它的名字。
+   */
+  function legendXCell(el) {
+    const legend = el && el.querySelector ? el.querySelector(".u-legend") : null;
+    if (!legend) return null;
+    const row = legend.querySelector("tr.u-series");
+    if (!row) return null;
+    return { value: row.querySelector("td.u-value"), label: row.querySelector("div.u-label") };
+  }
+
+  /**
+   * Write a legend cell **without removing its text node**.
+   *
+   * Why: uPlot writes the legend values as
+   * `cell.firstChild.nodeValue = value` ⇒ a cell whose text node we removed
+   * (`textContent = ""`) makes uPlot throw
+   * "Cannot set properties of null (setting 'nodeValue')" on the next cursor
+   * move (真机 2026-12-05). ⇒ write the **node's value**, not the cell's text.
+   */
+  function setCellText(cell, text) {
+    if (!cell) return;
+    const value = text === null || text === undefined ? "" : String(text);
+    if (cell.firstChild) cell.firstChild.nodeValue = value;
+    else cell.textContent = value;
+  }
+
+  /** Write the legend's x cell (the hovered label, and the axis's name). */
+  function setLegendX(el, text, axisTitle) {
+    const cell = legendXCell(el);
+    if (!cell) return;
+    // The **name** of the axis: uPlot never writes it (it is the series name).
+    if (cell.label && axisTitle) cell.label.textContent = String(axisTitle);
+    setCellText(cell.value, text);
+  }
+
   function lineOpts(c, series, labels) {
     const t = theme();
     const axis = axisStyle(t);
@@ -334,6 +386,9 @@
       // 不换的后果：图被复用（只 setData）⇒ **图例还写着旧单位**（真机：per-decision
       // 的数字配着 "Delivered / line" 的图例 —— 数字对、标签撒谎）。
       key: c.key === undefined ? "" : String(c.key),
+      // The x axis's **name** ("每一对" / "局"): it is what the legend's x cell
+      // says at rest, so the reader knows what the numbers below it mean.
+      xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
       width: 0, // filled in by the caller-visible element width
       height: c.height || 220,
       // The right padding must fit **half of the last x label**: uPlot centres
@@ -675,6 +730,7 @@
       o.maxBars || 0,
       (o.series || []).length,
       String(o.key === undefined ? "" : o.key),
+      String(o.xTitle === undefined ? "" : o.xTitle),
       o.area ? 1 : 0,
       // 轴宽也算"形状"：数值长大到需要更宽的轴时必须重建，否则标签继续被裁。
       (o.axes && o.axes[1] && o.axes[1].size) || 0,
@@ -1221,8 +1277,30 @@
       const mountOpts = Object.assign({}, built.opts, {
         width: mountW,
         height: built.opts.height,
+        // The legend's x cell says **which point** the pointer is on.
+        //
+        // uPlot writes the raw x value (the sample index) into that cell and
+        // fires this hook right after ⇒ we overwrite it with the point's
+        // **label** (the run, the pair, the game date) ⇒ "x: 种子 11" instead
+        // of "x: 0" (DASHBOARD-VISUALIZATION-PLAN B1).
+        // uPlot's hooks are **arrays** of functions (`hooks[name].forEach`),
+        // not single functions ⇒ a bare function makes it throw
+        // "Yi[l].forEach is not a function" (真机 2026-12-05).
+        hooks: Object.assign({}, built.opts.hooks || {}, {
+          setCursor: [(u) => {
+            // `Number(null)` is **0**, not NaN ⇒ a cleared cursor would show the
+            // first point's label (the test caught it).
+            const raw = u && u.cursor ? u.cursor.idx : null;
+            const idx = raw === null || raw === undefined ? NaN : Number(raw);
+            const list = built.labels || [];
+            const label = Number.isFinite(idx) && list[idx] !== undefined ? String(list[idx]) : "";
+            setLegendX(el, label, built.xTitle);
+          }],
+        }),
       });
       const instance = new window.uPlot(mountOpts, built.data, el);
+      // At rest the x cell names the axis (no point is selected yet).
+      setLegendX(el, "", built.xTitle);
       // 决策标记挂在实例上（插件每次 draw 读最新的）。
       instance.__markers = built.markers || [];
       // 形状/数据签名存下来，供下一次复用判断
