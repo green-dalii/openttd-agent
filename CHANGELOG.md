@@ -308,6 +308,14 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The run list covers a whole experiment.** The runs of an experiment live in its
+  **pair directories** (`pair-*/sessions/`), but the sessions index was read from the
+  **root only** ⇒ `/api/sessions` answered "0 runs" ⇒ the History page's run list and
+  the replay panel were **empty** for a real experiment, while the same screen's
+  ledger-backed tiles said "6 comparable runs" - **two truths on one screen**. The
+  sessions index now reads the same scope as the ledger (the data dir plus every pair
+  directory), the same id is listed once, and a run can be opened, replayed and
+  diagnosed from wherever it lives.
 - **The Dashboard picks up pairs that finish while it is open.** The experiment's pair
   directories are created *as the experiment runs*, so the directory list has to be
   recomputed per request - computed once, the page never saw the last pairs (the third

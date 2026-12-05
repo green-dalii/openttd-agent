@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, append
 // 存档文件名规则只有一处实现（`savegameName`）：这里复用它，避免两套命名分叉。
 import { savegameName } from "./runner-helpers.js";
 import { appendMetric } from "../evolution/store.js";
+import { ledgerDirs } from "../evolution/pair-layout.js";
 import { stringifyJson } from "../util/json.js";
 import { classifyOutcome, describeOutcome } from "../evolution/outcome.js";
 import { buildCausalTimeline, type TimelineRow } from "./causal-timeline.js";
@@ -305,7 +306,8 @@ export function savegameFile(dataDir: string, id: string): string {
 /** 存档信息；id 不安全（路径穿越）时返回 null。 */
 export function savegameInfo(dataDir: string, id: string): SavegameInfo | null {
 	if (!id || id.includes("/") || id.includes("..")) return null;
-	const file = savegameFile(dataDir, id);
+	// The savegame lives beside the run, which may live in a pair directory.
+	const file = savegameFile(sessionRootFor(dataDir, id), id);
 	try {
 		const st = statSync(file);
 		return { path: file, exists: true, bytes: st.size, mtimeMs: st.mtimeMs };
@@ -381,6 +383,30 @@ function sessionsDir(dataDir: string): string {
 
 function sessionDir(dataDir: string, id: string): string {
 	return path.join(sessionsDir(dataDir), id);
+}
+
+/**
+ * The data dirs that may hold this data dir's runs: **itself** plus every
+ * pair directory under it (the experiment layout, D137).
+ *
+ * 为什么（2026-12-04 真机）：实验 runner 给每一对一个自己的 data dir ⇒ 一批
+ * 实验的**局**散在那些子目录里。而会话索引只读**根目录** ⇒ `/api/sessions`
+ * 返回 **0 局** ⇒ History 的局列表与回放面板全空，**而同一屏上** Compare 页
+ * 的台账（读所有 pair 目录）明明有 8 局 ⇒ **两个真相**。
+ *
+ * 根因不是「少读了一个目录」，是**两个数据源读不同的目录范围** ⇒ 修法是让
+ * 它们读**同一个范围**（这里复用台账那份规则，D137）。
+ */
+function sessionRoots(dataDir: string): string[] {
+	return ledgerDirs(dataDir);
+}
+
+/** The data dir that actually holds this run (the first one that has it). */
+function sessionRootFor(dataDir: string, id: string): string {
+	for (const root of sessionRoots(dataDir)) {
+		if (existsSync(path.join(sessionDir(root, id), "meta.json"))) return root;
+	}
+	return dataDir;
 }
 
 function readJsonSafe<T>(file: string): T | null {
@@ -683,11 +709,20 @@ export class SessionStore {
 
 /** All sessions, newest first (never throws). */
 export function listSessions(dataDir: string, now: number = Date.now()): SessionMeta[] {
-	const file = path.join(sessionsDir(dataDir), INDEX_FILE);
-	const cur = readJsonSafe<{ sessions?: SessionMeta[] }>(file);
-	const list = Array.isArray(cur?.sessions) ? cur.sessions : [];
+	// Every root that may hold runs (the data dir itself + the experiment's
+	// pair directories) — see `sessionRoots`.
+	const seen = new Map<string, SessionMeta>();
+	for (const root of sessionRoots(dataDir)) {
+		const file = path.join(sessionsDir(root), INDEX_FILE);
+		const cur = readJsonSafe<{ sessions?: SessionMeta[] }>(file);
+		const list = Array.isArray(cur?.sessions) ? cur.sessions : [];
+		for (const m of list) {
+			// The same id in two roots is **one** run, not two.
+			if (!seen.has(m.id)) seen.set(m.id, m);
+		}
+	}
 	// Report the *effective* status so a dead run is never listed as running.
-	return list
+	return [...seen.values()]
 		.map((m) => withEffectiveStatus(normalizeMeta(m), now))
 		.sort((a, b) => b.startedAt - a.startedAt);
 }
@@ -715,7 +750,7 @@ export function readStageFile(dataDir: string, id: string, file: string): Buffer
 	// Only `NNN.png` - never an arbitrary path.
 	if (!/^\d{3}\.png$/.test(file)) return null;
 	try {
-		return readFileSync(path.join(sessionDir(dataDir, id), "stages", file));
+		return readFileSync(path.join(sessionDir(sessionRootFor(dataDir, id), id), "stages", file));
 	} catch {
 		return null;
 	}
@@ -729,7 +764,7 @@ export function readSession(
 	now: number = Date.now(),
 ): SessionReadResult | null {
 	if (!id || id.includes("/") || id.includes("..")) return null;
-	const dir = sessionDir(dataDir, id);
+	const dir = sessionDir(sessionRootFor(dataDir, id), id);
 	const raw = readJsonSafe<SessionMeta>(path.join(dir, "meta.json"));
 	if (!raw) return null;
 	const meta = withEffectiveStatus(normalizeMeta(raw), now);
@@ -771,7 +806,7 @@ export function readSessionTimeline(
 	opts: { limit?: number; offset?: number } = {},
 ): SessionTimelinePage | null {
 	if (!id || id.includes("/") || id.includes("..")) return null;
-	const dir = sessionDir(dataDir, id);
+	const dir = sessionDir(sessionRootFor(dataDir, id), id);
 	if (!readJsonSafe<SessionMeta>(path.join(dir, "meta.json"))) return null;
 	const audit = readJsonlSafe<unknown>(path.join(dir, "audit.jsonl"));
 	if (!audit) return null;
