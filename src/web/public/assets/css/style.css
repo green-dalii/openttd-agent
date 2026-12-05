@@ -335,6 +335,16 @@ table.routes td { padding-right: 14px; }
 .badge.bad { background: #3a1f22; color: #f0a0a6; }
 .badge.live { background: #1f3346; color: #7fc4ff; }
 .badge.warn { background: #3a3220; color: #e5c07b; }
+
+/* The pair header of the run list (2026-12-04): the two arms of a pair sit
+   under it, so the reader sees the experiment's structure, not a flat list. */
+.pick-group { list-style: none; padding: 10px 0 2px; }
+.pick-group-label {
+  font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+  color: #8fa7b6; border-top: 1px solid #243039; padding-top: 8px; display: block;
+}
+/* A badge with no tone class must not lose the base badge look. */
+.badge:empty { display: none; }
 .tag { font-size: 10px; padding: 1px 7px; border-radius: 9px; white-space: nowrap; background: #29343d; color: #b9ccd8; }
 .tag-date        { background: #14324a; color: #8ecbff; }
 .tag-economy     { background: #15351f; color: #8fdc8a; }

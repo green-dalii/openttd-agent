@@ -80,6 +80,12 @@ interface Model {
 	metrics: unknown[];
 	/** 账本丢行报告（Issue #58）。 */
 	collisions: unknown[];
+	/** The runs in **pair order** (each one flagged when it starts a pair). */
+	orderedRuns(): (SessionLike & { arm?: string; pair?: { id: string; index: number; seed: number } | null; pairHead?: boolean })[];
+	/** The run's arm badge (null when the run has no arm). */
+	armOf(run: { arm?: string }): { label: string; cls: string; arm: string } | null;
+	/** The pair's header text. */
+	pairHeader(pair: { index: number; seed: number } | null): string;
 	ledgerCollisions(): { id: string; dropped: number }[];
 	collisionNote(): string;
 }
@@ -176,6 +182,59 @@ const S = (over: Partial<SessionLike> = {}): SessionLike => ({
 	outcome: { constructionDone: true, money: 100000, vehicles: 4, stations: 3 },
 	totals: { decisions: 5, toolCalls: 9, toolFailures: 1, usage: { totalTokens: 3000, costTotal: 0.5 } },
 	...over,
+});
+
+describe("sessions view: 局表按**对**排列，臂是一等公民", () => {
+	const run = (
+		id: string,
+		arm: string | undefined,
+		pair: { id: string; index: number; seed: number } | null,
+		startedAt: number,
+	): SessionLike & { arm?: string; pair: unknown } =>
+		({ id, status: "completed", mode: "agent", seed: 11, startedAt, arm, pair } as SessionLike & {
+			arm?: string;
+			pair: unknown;
+		});
+
+	it("同一对的两个臂**相邻**，对照在前", () => {
+		const model = load([
+			run("trt-11", "treatment", { id: "pair-1-seed11", index: 1, seed: 11 }, 2_000),
+			run("ctl-11", "control", { id: "pair-1-seed11", index: 1, seed: 11 }, 1_000),
+			run("trt-22", "treatment", { id: "pair-2-seed22", index: 2, seed: 22 }, 4_000),
+			run("ctl-22", "control", { id: "pair-2-seed22", index: 2, seed: 22 }, 3_000),
+		]).model;
+		expect(model.orderedRuns().map((r) => r.id)).toEqual(["ctl-11", "trt-11", "ctl-22", "trt-22"]);
+	});
+
+	it("只有**每一对的第一行**带对标题（其余不重复）", () => {
+		const model = load([
+			run("ctl-11", "control", { id: "pair-1-seed11", index: 1, seed: 11 }, 1_000),
+			run("trt-11", "treatment", { id: "pair-1-seed11", index: 1, seed: 11 }, 2_000),
+		]).model;
+		expect(model.orderedRuns().map((r) => r.pairHead)).toEqual([true, false]);
+	});
+
+	it("不属于任何一对的局排在最后，且**保持时间顺序**", () => {
+		const model = load([
+			run("solo-new", undefined, null, 9_000),
+			run("ctl-11", "control", { id: "pair-1-seed11", index: 1, seed: 11 }, 1_000),
+			run("solo-old", undefined, null, 5_000),
+		]).model;
+		expect(model.orderedRuns().map((r) => r.id)).toEqual(["ctl-11", "solo-new", "solo-old"]);
+	});
+
+	it("臂有**徽章**；没有臂的局没有徽章（不能凭空造一个）", () => {
+		const model = load([]).model;
+		expect(model.armOf({ arm: "control" })?.label).toBe("control");
+		expect(model.armOf({ arm: "treatment" })?.label).toBe("treatment");
+		expect(model.armOf({})).toBeNull();
+	});
+
+	it("对标题说得出**第几对、哪个种子**", () => {
+		const model = load([]).model;
+		expect(model.pairHeader({ index: 2, seed: 22 })).toBe("pair 2 (seed 22)");
+		expect(model.pairHeader(null)).toBe("");
+	});
 });
 
 describe("sessions view model", () => {

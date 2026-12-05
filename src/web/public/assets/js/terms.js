@@ -163,6 +163,10 @@ window.I18nTerms = {
 	"pairedChart.pair": "种子 {0}",
 	"pairedChart.mean": "平均差",
 	"pairedChart.difference": "逐对差",
+	/* 配对实验的「臂」（C1：在配对实验里，臂是一等公民） */
+	"arm.control": "对照臂",
+	"arm.treatment": "干预臂",
+	"pair.header": "第 {0} 对 · 种子 {1}",
 	"pairedChart.caption": "每一个点是一对（同一张地图）：点在零线之上 = 有记忆那一臂更好（{0} {1}）",
 
 	/* ---- 判决的「还差多少」：整句是一个**带占位符的模板**（拼出来的句子永远

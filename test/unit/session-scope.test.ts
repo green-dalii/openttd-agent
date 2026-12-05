@@ -14,7 +14,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { listSessions, readSession, readSessionTimeline } from "../../src/agent/session-store.js";
+import { listSessions, readSession, readSessionTimeline, sessionHooks } from "../../src/agent/session-store.js";
 import { pairDirName } from "../../src/evolution/pair-layout.js";
 
 function writeSession(root: string, id: string, startedAt: number): void {
@@ -71,6 +71,23 @@ describe("a data dir's sessions", () => {
 
 		expect(readSession(root, "trt-33")?.meta.id).toBe("trt-33");
 		expect(readSessionTimeline(root, "trt-33")).not.toBeNull();
+	});
+
+	it("tells the page which **pair** a run belongs to (and which arm it is)", () => {
+		const root = mkdtempSync(join(tmpdir(), "scope-"));
+		roots.push(root);
+		const pair = join(root, pairDirName(1, 11));
+		mkdirSync(pair, { recursive: true });
+		writeSession(pair, "ctl-11", 1_000);
+		writeIndex(pair, ["ctl-11"], 1_000);
+		writeSession(root, "solo", 1_000);
+		writeIndex(root, ["solo"], 1_000);
+
+		const listed = sessionHooks(root).list() as { id: string; arm?: string; pair: { id: string; index: number; seed: number } | null }[];
+		const byId = new Map(listed.map((s) => [s.id, s]));
+		expect(byId.get("ctl-11")?.pair).toEqual({ id: "pair-1-seed11", index: 1, seed: 11 });
+		// A run that lives in the data dir itself belongs to no pair.
+		expect(byId.get("solo")?.pair ?? null).toBeNull();
 	});
 
 	it("never lists the same run twice when two dirs share an id", () => {

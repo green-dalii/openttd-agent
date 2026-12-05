@@ -112,10 +112,19 @@
           </template>
         </div>
         <ul class="pick-list">
-          <template x-for="s in visible()" :key="s.id">
+          <!-- The runs are ordered by **pair** (the experiment's structure): the two
+               arms of a pair sit next to each other, so the reader can see which
+               run is the control and which one got the treatment. The header of a
+               pair is the first row of that pair. -->
+          <template x-for="s in orderedRuns()" :key="s.id">
             <li class="pick" :class="{ sel: s.id === selected }" @click="open(s.id)">
+              <span class="pick-group-label" x-show="s.pairHead" x-text="pairHeader(s.pair)"></span>
               <div class="pick-main">
                 <span class="pick-name" x-text="s.id"></span>
+                <!-- The arm: in a paired experiment it is a first-class citizen. -->
+                <template x-if="armOf(s)">
+                  <span class="badge" :class="armOf(s).cls" x-text="armOf(s).label"></span>
+                </template>
                 <span class="badge" :class="statusInfo(s.status).cls"
                       :title="statusInfo(s.status).title" x-text="s.status"></span>
                 <span class="badge" x-text="s.mode"></span>

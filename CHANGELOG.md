@@ -316,6 +316,12 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   sessions index now reads the same scope as the ledger (the data dir plus every pair
   directory), the same id is listed once, and a run can be opened, replayed and
   diagnosed from wherever it lives.
+- **The run list shows the experiment's structure.** The runs of a pair now
+  sit next to each other (the control arm first) under a header that names the
+  pair and its map, and every run carries its **arm** as a badge. Before this
+  the list was in reverse-chronological order with no arm anywhere, so in a
+  paired experiment the reader could not tell the control run from the treated
+  one - the pairing was invisible even though the data had it.
 - **One range for every reader of a data dir.** The experiment runner's own
   verdict read `<dataDir>/sessions` and therefore reported **0 runs** of
   reflection for a whole experiment (the runs live in `pair-<n>-seed<n>/`).

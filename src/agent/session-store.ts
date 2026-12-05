@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, append
 // 存档文件名规则只有一处实现（`savegameName`）：这里复用它，避免两套命名分叉。
 import { savegameName } from "./runner-helpers.js";
 import { appendMetric } from "../evolution/store.js";
-import { ledgerDirs } from "../evolution/pair-layout.js";
+import { ledgerDirs, pairDirs, parsePairDirName } from "../evolution/pair-layout.js";
 import { stringifyJson } from "../util/json.js";
 import { classifyOutcome, describeOutcome } from "../evolution/outcome.js";
 import { buildCausalTimeline, type TimelineRow } from "./causal-timeline.js";
@@ -407,6 +407,36 @@ function sessionRootFor(dataDir: string, id: string): string {
 		if (existsSync(path.join(sessionDir(root, id), "meta.json"))) return root;
 	}
 	return dataDir;
+}
+
+/**
+ * Which **pair** a run belongs to (`null` when it lives in the data dir itself).
+ *
+ * 为什么（2026-12-04 真机）：实验 runner 给每一对一个自己的 data dir ⇒ 一批实验的
+ * 两臂**不在同一个目录**里。而在配对实验里「臂」是一等公民：局表没有臂列 ⇒
+ * 读者分不清哪一行是对照、哪一行是记忆（DASHBOARD-VISUALIZATION-PLAN C1）。
+ * ⇒ 身份 = **那一对目录**（**不是种子**：同一张地图可以被重跑成另一对）。
+ *
+ * 目录名的解析走**同一份规则**（`parsePairDirName`）⇒ runner 改命名，页面也认得出。
+ */
+export function pairOf(dataDir: string, id: string): { id: string; index: number; seed: number } | null {
+	const root = sessionRootFor(dataDir, id);
+	if (root === dataDir) return null;
+	const name = path.basename(root);
+	const parsed = parsePairDirName(name);
+	if (!parsed) return null;
+	// The **global** ordinal of the pair inside this experiment.
+	//
+	// 为什么不能直接用目录名里的序号（2026-12-04 真机）：实验分几批跑，每批的
+	// runner 都从 1 开始编号 ⇒ `/tmp/n1new` 里同时有 `pair-1-seed11` 与
+	// `pair-1-seed44` ⇒ 页面若照抄目录里的序号，两对都叫「第 1 对」⇒
+	// 序号是**局部的**，不是这一批实验的。
+	const dirs = pairDirs(dataDir)
+		.map((dir) => ({ dir: dir, parsed: parsePairDirName(path.basename(dir)) }))
+		.filter((d) => d.parsed !== null)
+		.sort((a, b) => a.parsed!.seed - b.parsed!.seed || a.dir.localeCompare(b.dir));
+	const at = dirs.findIndex((d) => d.dir === root);
+	return { id: name, index: at >= 0 ? at + 1 : parsed.index, seed: parsed.seed };
 }
 
 function readJsonSafe<T>(file: string): T | null {
@@ -843,7 +873,15 @@ export function sessionHooks(dataDir: string): {
 	timeline: (id: string, opts: { limit?: number; offset?: number }) => SessionTimelinePage | null;
 } {
 	return {
-		list: () => listSessions(dataDir).map((s) => ({ ...s, savegame: savegameInfo(dataDir, s.id), outcome: withOutcomeClass(s) })),
+		list: () =>
+			listSessions(dataDir).map((s) => ({
+				...s,
+				// Which pair this run belongs to (the arm is in `s.arm`): the
+				// page groups the runs by it and shows the arm (DASHBOARD-VISUALIZATION-PLAN C1/C3).
+				pair: pairOf(dataDir, s.id),
+				savegame: savegameInfo(dataDir, s.id),
+				outcome: withOutcomeClass(s),
+			})),
 		read: (id, limit) => {
 			const one = readSession(dataDir, id, limit ? { limit } : {});
 			return one

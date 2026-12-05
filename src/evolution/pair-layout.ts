@@ -39,6 +39,19 @@ export function pairDirs(root: string): string[] {
 }
 
 /**
+ * The **inverse** of `pairDirName`: what a pair directory's name says.
+ *
+ * 为什么需要（2026-12-04）：Dashboard 要把一批实验的局**按对分组**，而「一对」
+ * 的身份就是这个目录名（**不是种子** —— 同一张地图可以被重跑成另一对）。
+ * 命名规则只有一份 ⇒ 解析也得只有一份（否则 runner 改了命名，页面就认不出对）。
+ */
+export function parsePairDirName(name: string): { index: number; seed: number } | null {
+	const m = /^pair-(\d+)-seed(-?\d+)$/.exec(name);
+	if (!m) return null;
+	return { index: Number(m[1]), seed: Number(m[2]) };
+}
+
+/**
  * The dirs whose ledgers belong to one data dir: **itself** plus every pair
  * directory under it.
  *

@@ -212,6 +212,12 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 		expect(missing, `这些配对排除原因没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
+	it("配对实验的**臂**与**对**的措辞都有词条（臂是一等公民）", () => {
+		const t = terms();
+		const missing = ["arm.control", "arm.treatment", "pair.header"].filter((id) => !t[id]);
+		expect(missing, `这些配对相关的 id 没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
 	it("逐轴指标的措辞都有词条", () => {
 		const t = terms();
 		const missing: string[] = [];

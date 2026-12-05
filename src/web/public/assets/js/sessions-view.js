@@ -81,6 +81,19 @@
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   };
+  /**
+   * The arm's order inside a pair: the **control** first, then the treatment.
+   *
+   * Why: the pair is a comparison; the reader should meet the baseline before
+   * the thing it is compared against (and the runner runs the control first
+   * anyway — the treatment arm gets its dose from the previous run).
+   */
+  const armRank = (meta) => {
+    const arm = (meta || {}).arm;
+    if (arm === "control") return 0;
+    if (arm === "treatment") return 1;
+    return 2;
+  };
   const usageOf = (meta) => ((meta || {}).totals || {}).usage || {};
   const outcomeOf = (meta) => (meta || {}).outcome || {};
 
@@ -304,6 +317,81 @@
         if (!group) return [];
         const ids = new Set(Array.isArray(group.sessions) ? group.sessions : []);
         return base.filter((x) => ids.has(x.id));
+      },
+
+      /**
+       * The runs, grouped by **pair** (the experiment's structure).
+       *
+       * 为什么（2026-12-04 真机，DASHBOARD-VISUALIZATION-PLAN C1/C3）：局表原来按
+       * **时间倒序**排 ⇒ 一对的两个臂（对照 / 有记忆）**散在列表各处** ⇒ 读者分不清
+       * 哪一行是哪一臂 ⇒ 「配对实验」在页面上根本看不见。⇒ 现在：**同一对的两个臂
+       * 相邻**，对照在前；不属于任何一对的局排在最后（它们各自的时间顺序不变）。
+       *
+       * 「一对」的身份由**服务端**给（`s.pair` = 那一对目录；**不是种子** ——
+       * 同一张地图可以被重跑成另一对）。
+       */
+      sessionGroups() {
+        void this.localeTick;
+        const groups = new Map();
+        for (const run of this.visible()) {
+          const pair = run.pair || null;
+          const key = pair ? String(pair.id) : "";
+          if (!groups.has(key)) groups.set(key, { key: key || "__unpaired__", pair: pair, runs: [] });
+          groups.get(key).runs.push(run);
+        }
+        const out = [...groups.values()];
+        out.sort((a, b) => {
+          if (a.pair && b.pair) return a.pair.index - b.pair.index;
+          if (a.pair) return -1;
+          if (b.pair) return 1;
+          return 0;
+        });
+        for (const g of out) {
+          if (!g.pair) continue; // the unpaired runs keep their time order
+          g.runs.sort((a, b) => armRank(a) - armRank(b) || (num(b.startedAt) - num(a.startedAt)));
+        }
+        return out;
+      },
+
+      /**
+       * The runs in **pair order** (the two arms of a pair next to each other),
+       * each one flagged when it starts a pair.
+       *
+       * 为什么是**扁平**的一条列表：页面的静态守卫要求每个 `x-for` 模板**恰好一个
+       * 根元素**（alpine-templates.test.ts）⇒ 「一组的标题 + 组的若干行」不能是
+       * 一个模板的两个根 ⇒ 标题行改成**该组第一行里的一个元素**（`pairHead`）。
+       */
+      orderedRuns() {
+        void this.localeTick;
+        const out = [];
+        for (const g of this.sessionGroups()) {
+          g.runs.forEach((run, i) => {
+            out.push({ ...run, pairHead: Boolean(g.pair) && i === 0 });
+          });
+        }
+        return out;
+      },
+
+      /**
+       * The run's **arm**, as a badge (the arm is a first-class citizen in a
+       * paired experiment: without it the reader cannot tell the control run
+       * from the treated one).
+       */
+      armOf(run) {
+        void this.localeTick;
+        const arm = run && run.arm ? String(run.arm) : "";
+        if (arm !== "control" && arm !== "treatment") return null;
+        const label = U.term(`arm.${arm}`, arm === "control" ? "control" : "treatment");
+        return { label: label, cls: arm === "control" ? "" : "ok", arm: arm };
+      },
+
+      /** The pair's header (which pair this block of runs is). */
+      pairHeader(pair) {
+        void this.localeTick;
+        if (!pair) return "";
+        return U.term("pair.header", "pair {0} (seed {1})")
+          .replace("{0}", String(pair.index))
+          .replace("{1}", String(pair.seed));
       },
 
       /**
