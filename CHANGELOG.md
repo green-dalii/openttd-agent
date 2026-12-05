@@ -316,6 +316,12 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   sessions index now reads the same scope as the ledger (the data dir plus every pair
   directory), the same id is listed once, and a run can be opened, replayed and
   diagnosed from wherever it lives.
+- **One range for every reader of a data dir.** The experiment runner's own
+  verdict read `<dataDir>/sessions` and therefore reported **0 runs** of
+  reflection for a whole experiment (the runs live in `pair-<n>-seed<n>/`).
+  It now sees **8 runs, 73 record-tool calls and 51 saved lessons** on the
+  real experiment. A guard now fails the build when a new reader picks its own
+  scope instead of the shared one (`src/evolution/pair-layout.ts`).
 - **One verdict card for every verdict.** The paired comparison, the two-arm
   comparison and the growth trend now render through the **same** shape: the
   server sends a verdict **id**, the **state** of the reading and the numbers,

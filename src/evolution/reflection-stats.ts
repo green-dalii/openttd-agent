@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { metricStat, type MetricStat } from "./metrics.js";
+import { ledgerDirs } from "./pair-layout.js";
 
 /** One `type:"reflection"` audit record, as written by reflect-run. */
 export interface ReflectionAuditRecord {
@@ -53,19 +54,36 @@ export interface ReflectionStats {
 	lessonsSaved: MetricStat | null;
 }
 
-/** All reflection records found under `<dataDir>/sessions/* / audit.jsonl`. */
+/**
+ * All reflection records found under `<dataDir>/sessions/* / audit.jsonl`.
+ *
+ * 范围（2026-12-04 真机）：实验 runner 给每一对一个自己的 data dir ⇒ 一批实验的
+ * 局散在 `<root>/pair-<n>-seed<n>/sessions/` 下。而这里原来只读**根目录** ⇒
+ * `run-experiment.ts` 的判决（`reflectionStats(args.dir)`）**看不见任何一局** ⇒
+ * runner 报出来的"反思干了多少活"永远是 0 ⇒ 与 Dashboard 那次
+ * 「同一屏两个真相」**同一种病**。⇒ 范围走**那份共享规则**（`ledgerDirs`）。
+ */
 export function readReflectionRecords(dataDir: string): ReflectionAuditRecord[] {
-	const root = join(dataDir, "sessions");
-	if (!existsSync(root)) return [];
+	const out: ReflectionAuditRecord[] = [];
+	for (const root of ledgerDirs(dataDir)) {
+		out.push(...reflectionRecordsIn(root));
+	}
+	return out;
+}
+
+/** The reflection records of one root (the data dir itself, or one pair dir). */
+function reflectionRecordsIn(root: string): ReflectionAuditRecord[] {
+	const sessions = join(root, "sessions");
+	if (!existsSync(sessions)) return [];
 	let dirs: string[];
 	try {
-		dirs = readdirSync(root);
+		dirs = readdirSync(sessions);
 	} catch {
 		return [];
 	}
 	const out: ReflectionAuditRecord[] = [];
 	for (const name of dirs) {
-		const file = join(root, name, "audit.jsonl");
+		const file = join(sessions, name, "audit.jsonl");
 		if (!existsSync(file)) continue;
 		let raw: string;
 		try {
