@@ -125,6 +125,36 @@
           });
         },
 
+        /**
+         * The **paired difference** as a dot plot (one dot per pair).
+         *
+         * Why this chart exists: the pairing is the whole point of the memory
+         * experiment, and it was **invisible** - the run list had no arm column
+         * and every trend chart flattened the two arms into one line (D165–D167).
+         * A dot per pair, against the zero line, says in one glance which arm
+         * was ahead in each map.
+         */
+        drawPairedDiff() {
+          const chart = this.pairedDiffChart();
+          const el = this.$refs.pairedDiff;
+          if (!el) return;
+          this.$nextTick(() => {
+            if (!this.$refs.pairedDiff) return;
+            if (!chart.labels.length) {
+              C.destroy(this.$refs.pairedDiff);
+              return;
+            }
+            C.line(el, {
+              series: chart.series,
+              labels: chart.labels,
+              format: U.fmtMoney,
+              key: "paired-diff",
+              area: false,
+              height: 200,
+            });
+          });
+        },
+
         drawCurve() {
           // Read the reactive data BEFORE the async boundary, or Alpine cannot see
           // the dependency and the effect never re-runs (MEMORY.md B3).

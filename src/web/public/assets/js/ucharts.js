@@ -205,6 +205,11 @@
     // The x axis is the sample index; the label lookup happens in the axis
     // formatter, so the data stays numeric (uPlot's scales expect numbers).
     const n = Math.max(labels.length, ...series.map((s) => (s.data || []).length), 0);
+    // The x values are **indices**: the interval readout below the chart is
+    // written for a **time-like** axis (it measures how much of the range the
+    // pointer covers) ⇒ real x values (the seeds) would make it say nonsense
+    // ("-9 of 2 points (-450%)", 2026-12-04 实测) ⇒ 每一对的身份由**横轴的标签**
+    // 与图下的说明给出，不由 x 的数值给出。
     const x = [];
     for (let i = 0; i < n; i++) x.push(i);
     const rows = [x];
@@ -303,6 +308,20 @@
     };
   }
 
+  /**
+   * The right padding a chart needs so its **last x label** is not clipped.
+   *
+   * Why: uPlot centres the tick label on its tick ⇒ the last one hangs half its
+   * width over the right edge ⇒ "种子 33" became "种子 3" (2026-12-04 真机截图).
+   */
+  function lastLabelPad(labels, font) {
+    const list = Array.isArray(labels) ? labels : [];
+    if (!list.length) return 10;
+    const last = String(list[list.length - 1] ?? "");
+    if (!last) return 10;
+    return Math.min(120, Math.ceil(textWidth(last, font) / 2) + 10);
+  }
+
   function lineOpts(c, series, labels) {
     const t = theme();
     const axis = axisStyle(t);
@@ -317,7 +336,10 @@
       key: c.key === undefined ? "" : String(c.key),
       width: 0, // filled in by the caller-visible element width
       height: c.height || 220,
-      padding: [10, 10, 0, 0],
+      // The right padding must fit **half of the last x label**: uPlot centres
+      // the tick labels on their tick, so the last one hangs over the edge and
+      // gets clipped ("种子 3" instead of "种子 33", 2026-12-04 真机截图).
+      padding: [10, lastLabelPad(labels, axis.font), 0, 0],
       cursor: cursorOpts(),
       // uPlot's legend IS the readout: it lists each series and its value at the
       // cursor. Enabling it replaces both the custom tooltip this project used to
@@ -345,7 +367,10 @@
           values: (_u, vals) => {
             let prev = null;
             return vals.map((v) => {
-              const s = labels[v] === undefined ? "" : String(labels[v]);
+              // With **real** x values the label is looked up by the value
+              // (the seed); with index x it is looked up by the index.
+              const key = labels[v];
+              const s = key === undefined ? "" : String(key);
               if (s === prev) return "";
               prev = s;
               return s;
@@ -364,13 +389,17 @@
         ...series.map((s, i) => ({
           label: s.name || `s${i + 1}`,
           stroke: s.color || colours[i % colours.length],
-          width: 2,
-          points: { show: false },
+          // **只有点、不连线**（`dots`）：有些数据**点与点之间没有连续性**
+          // （配对实验的每一对是**互相独立**的）⇒ 连线会画出一种不存在的连续
+          // （与「训练」图跨过被排除的局连线是同一类错误，D165）。
+          width: s.dots === true ? 0 : s.width === undefined ? 2 : s.width,
+          points: s.dots === true ? { show: true, size: 8 } : { show: false },
           // 图例读数带单位且宽度稳定（见 legendValue）。
           value: legendValue(fmt),
           ...(showArea
             ? { fill: hexA(s.color || colours[i % colours.length], 0.12) }
             : {}),
+          ...(s.muted === true ? { dash: [4, 4] } : {}),
         })),
       ],
     };

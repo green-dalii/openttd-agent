@@ -23,6 +23,23 @@
 /** Element handle returned by `U.$`. Permissive: pages touch many properties. */
 type UiElement = any;
 
+/** The projected verdict card the pages render (the server's shape + words). */
+interface VerdictCardView {
+	id: string;
+	word: string;
+	text: string;
+	state: string;
+	stateWord: string;
+	tone: string;
+	measure: { id: string; label: string; unit: string } | null;
+	value: number | null;
+	ci: number[] | null;
+	requiredN: number | null;
+	requiredUnit: string | null;
+	declaredEffect: number | null;
+	reasons: { id: string; text: string; count: number | null }[];
+}
+
 interface UiModule {
 	// dom
 	$(id: string): UiElement;
@@ -51,6 +68,20 @@ interface UiModule {
 	termUnit(metricId: string, fallback: string): string;
 	/** Make an Alpine component redraw itself when the language changes. */
 	bindLocale(component: any): void;
+	/**
+	 * The **one** verdict card (D165–D167): the server's card projected into
+	 * words and numbers (the verdict's word by **id**, the four states, the
+	 * named reasons). Returns null when the server sent no card.
+	 */
+	verdictCard(card: any): VerdictCardView | null;
+	/** A card's reading, formatted (null = not measured — never 0). */
+	verdictValueText(card: VerdictCardView | null): string;
+	/** A card's interval, formatted (null = the rule produces none). */
+	verdictCiText(card: VerdictCardView | null): string;
+	/** A card's "how much more is needed" line (empty when unknown). */
+	verdictNeedText(card: VerdictCardView | null): string;
+	/** The four states a reading can be in. */
+	VERDICT_STATES: string[];
 	// events
 	categoryOf(e: any): string;
 	categoryClass(c: any): string;

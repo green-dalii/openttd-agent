@@ -977,6 +977,109 @@ function termUnit(metricId, fallback) {
   return term(`metric.${metricId}.unit`, fallback);
 }
 
+/** The four states a reading can be in (the server's closed set). */
+const VERDICT_STATES = ["measured", "not_measured", "failed", "excluded"];
+
+/**
+ * The **one** verdict card (D165–D167).
+ *
+ * The server owns the rule and the numbers (`src/evolution/verdict.ts`): it
+ * hands over an id, a state and the readings. The page **only** formats them:
+ *
+ *   - the verdict's word comes from the **id** (a locale entry) — never from
+ *     the server's English sentence, because that sentence has numbers inside
+ *     and therefore cannot be translated (D166: it leaked into the Chinese
+ *     interface and nobody noticed);
+ *   - the **four states** get **four different forms** (measured / not
+ *     measured / failed / excluded) ⇒ a reader can tell "measured 0" from
+ *     "not measured" (D60's visual form);
+ *   - the reasons are localized **by id** too, and each keeps the server's
+ *     wording as the fallback.
+ *
+ * The numbers are returned **unchanged**: the page formats them with the unit
+ * the server gave (the card does not re-scale a reading).
+ *
+ * Why it is a **projection**, not an Alpine component: Alpine 3.17 does **not**
+ * put an element's attributes into a registered provider's scope (实测：`:card`
+ * 只落在 DOM 属性上，作用域里没有 ⇒ 卡片永远不渲染）⇒ 与其和框架的道具机制
+ * 较劲，不如让**页面组件**先投影好，模板直接照抄（逻辑仍然只有这一份）。
+ */
+/** The reading of a card, formatted (null = not measured — never 0). */
+function verdictValueText(card) {
+  if (!card || card.value === null || card.value === undefined) return "—";
+  const abs = Math.abs(card.value);
+  const body = abs >= 1000 ? fmtInt(Math.round(abs)) : String(Number(abs.toFixed(2)));
+  return `${card.value >= 0 ? "+" : "\u2212"}${body}`;
+}
+
+/** The interval of a card, formatted (null = the rule produces none). */
+function verdictCiText(card) {
+  if (!card || !card.ci) return "—";
+  const fmt = (n) => (Math.abs(n) >= 1000 ? fmtInt(Math.round(n)) : String(Number(n.toFixed(2))));
+  return `[${fmt(card.ci[0])}, ${fmt(card.ci[1])}]`;
+}
+
+/**
+ * How much more is needed, as a line (null = unknown ⇒ **no line at all**).
+ *
+ * Why "no line" and not "unknown": a line that says "unknown" next to a verdict
+ * looks like a missing reading; the rule's own wording ("the required n is
+ * unknown because…") belongs to the server, not to a badge.
+ */
+function verdictNeedText(card) {
+  if (!card || typeof card.requiredN !== "number" || !isFinite(card.requiredN)) return "";
+  const effect = card.declaredEffect === null || card.declaredEffect === undefined
+    ? 20
+    : Math.round(card.declaredEffect * 100);
+  // The **unit** is the server's (pairs vs runs) ⇒ 页面不自己决定。
+  const unit = card.requiredUnit === "runs"
+    ? term("verdictUnit.runs", "run(s)")
+    : term("verdictUnit.pairs", "pair(s)");
+  // The sentence is a **template with placeholders** ⇒ the whole line is one
+  // locale entry ⇒ it can be translated (D166: a composed string never matches
+  // a locale entry, so it stayed English).
+  const tpl = term("verdict.need", "{0} {1} needed for +{2}%");
+  return tpl.replace("{0}", fmtInt(card.requiredN)).replace("{1}", unit).replace("{2}", String(effect));
+}
+
+function verdictCard(card) {
+  if (!card || typeof card !== "object") return null;
+  const id = typeof card.id === "string" ? card.id : "";
+  const state = VERDICT_STATES.indexOf(card.state) >= 0 ? card.state : "not_measured";
+  const measure = card.measure && typeof card.measure === "object"
+    ? {
+        id: String(card.measure.id || ""),
+        label: String(card.measure.label || ""),
+        unit: String(card.measure.unit || ""),
+      }
+    : null;
+  const reasons = (Array.isArray(card.reasons) ? card.reasons : []).map((r) => ({
+    id: String((r && r.id) || ""),
+    text: term(`verdictReason.${(r && r.id) || ""}`, (r && r.text) || ""),
+    count: r && typeof r.count === "number" && isFinite(r.count) ? r.count : null,
+  }));
+  return {
+    id,
+    /** The verdict as a word — the locale's, or the server's sentence. */
+    word: term(`verdict.${id}`, card.text || id),
+    /** The server's own sentence (shown as the explanation under the word). */
+    text: typeof card.text === "string" ? card.text : "",
+    state,
+    /** The state's word (a badge) — "not measured" is not "measured 0". */
+    stateWord: term(`verdictState.${state}`, state),
+    /** The CSS tone that makes the four states look different. */
+    tone: state === "measured" ? "" : state === "failed" ? "bad" : state === "excluded" ? "warn" : "dim",
+    measure,
+    value: typeof card.value === "number" && isFinite(card.value) ? card.value : null,
+    ci: Array.isArray(card.ci) ? [Number(card.ci[0]), Number(card.ci[1])] : null,
+    requiredN: typeof card.requiredN === "number" && isFinite(card.requiredN) ? card.requiredN : null,
+    requiredUnit: card.requiredUnit === "runs" || card.requiredUnit === "pairs" ? card.requiredUnit : null,
+    declaredEffect:
+      typeof card.declaredEffect === "number" && isFinite(card.declaredEffect) ? card.declaredEffect : null,
+    reasons,
+  };
+}
+
 window.UI = {
   // dom
   $, esc,
@@ -985,6 +1088,8 @@ window.UI = {
   deltaClass, deltaChip,
   // i18n
   term, termUnit, bindLocale,
+  // the one verdict card
+  verdictCard, verdictValueText, verdictCiText, verdictNeedText, VERDICT_STATES,
   // events
   categoryOf, categoryClass, categoryLabel, categoryCounts, eventMatches, briefOf,
   // widgets

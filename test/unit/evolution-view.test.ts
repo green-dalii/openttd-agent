@@ -31,15 +31,16 @@ interface EvModel {
 		metric: string;
 		pairs: string;
 		meanDiff: string;
-		ci: string;
+		ciText: string;
 		cv: string;
-		requiredN: string;
+		needText: string;
 		verdict: string;
 		known: boolean;
 		unit: string;
 	}[];
 	pairedVerdictText(): string;
 	pairedNeedText(): string;
+	pairedDiffChart(): { labels: string[]; series: { name: string; data: (number | null)[]; dots?: boolean }[] };
 	pairedExclusions(): { reason: string; pairs: number }[];
 	gameRows(): { id: string; memory: string; hasMemory: boolean; operating: string; lines: string }[];
 	operatingSeries(): { name: string; data: (number | null)[] }[];
@@ -86,6 +87,33 @@ function uiStub() {
 		// Faithful to common.js: unknown pricing must read as "unknown", not "$0".
 		fmtCostKnown: (v: unknown, known?: boolean) => (known === false ? "unknown" : `$${v}`),
 		fmtPct: (v: number, d?: number) => `${((Number(v) || 0) * 100).toFixed(d ?? 1)}%`,
+		// The one verdict card (D165–D167): the projection the pages render.
+		verdictCard: (card: Record<string, unknown> | null) =>
+			card
+				? {
+						id: String(card.id ?? ""),
+						word: String(card.word ?? card.text ?? ""),
+						text: String(card.text ?? ""),
+						state: String(card.state ?? "not_measured"),
+						stateWord: String(card.stateWord ?? card.state ?? ""),
+						tone: String(card.tone ?? "dim"),
+						measure: (card.measure as { id: string; label: string; unit: string }) ?? null,
+						value: typeof card.value === "number" ? card.value : null,
+						ci: Array.isArray(card.ci) ? (card.ci as number[]) : null,
+						requiredN: typeof card.requiredN === "number" ? card.requiredN : null,
+						requiredUnit: card.requiredUnit ?? null,
+						declaredEffect: typeof card.declaredEffect === "number" ? card.declaredEffect : null,
+						reasons: Array.isArray(card.reasons) ? card.reasons : [],
+					}
+				: null,
+		verdictCiText: (card: { ci?: number[] | null }) =>
+			card && card.ci
+				? `[${Number(card.ci[0]).toFixed(2)}, ${Number(card.ci[1]).toFixed(2)}]`
+				: "—",
+		verdictNeedText: (card: { requiredN?: number | null; declaredEffect?: number | null }) =>
+			typeof card.requiredN === "number"
+				? `${card.requiredN} pair(s) needed for +${Math.round((card.declaredEffect ?? 0.2) * 100)}%`
+				: "",
 	};
 }
 
@@ -138,6 +166,20 @@ describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 		requiredN: 13,
 		declaredEffect: 0.2,
 		verdict: "detected",
+		// The server's card (src/evolution/verdict.ts) — the page renders it
+		// as-is (D165–D167).
+		verdictCard: {
+			id: "paired.detected",
+			text: "the interval excludes 0 => the difference is detected under this design",
+			state: "measured",
+			measure: { id: "operatingProfitPerDay", label: "operating profit", unit: "per game day" },
+			value: 7,
+			ci: [1.2, 12.8],
+			requiredN: 13,
+			requiredUnit: "pairs",
+			declaredEffect: 0.2,
+			reasons: [],
+		},
 		message: "paired mean difference 7.000 operating profit (per game day), 95% CI [1.20, 12.80]",
 	};
 
@@ -147,10 +189,10 @@ describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 		expect(cards).toHaveLength(1);
 		expect(cards[0]!.pairs).toBe("2");
 		expect(cards[0]!.meanDiff).toBe("+7.00");
-		expect(cards[0]!.ci).toContain("1.20");
-		expect(cards[0]!.ci).toContain("12.80");
+		expect(cards[0]!.ciText).toContain("1.20");
+		expect(cards[0]!.ciText).toContain("12.80");
 		expect(cards[0]!.cv).toBe("28%");
-		expect(cards[0]!.requiredN).toContain("13");
+		expect(cards[0]!.needText).toContain("13");
 		expect(cards[0]!.known).toBe(true);
 	});
 
@@ -171,13 +213,20 @@ describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 				diffCi95: [2, 17],
 				pairedCv: 0.31,
 				requiredN: 21,
+				verdictCard: {
+					...PAIRED.verdictCard,
+					measure: PAIRED.metricPerDecision,
+					value: 9.5,
+					ci: [2, 17],
+					requiredN: 21,
+				},
 			},
 		});
 		const cards = m.pairedCards();
 		expect(cards).toHaveLength(2);
 		expect(cards[1]!.meanDiff).toBe("+9.50");
-		expect(cards[1]!.ci).toContain("2.00");
-		expect(cards[1]!.requiredN).toContain("21");
+		expect(cards[1]!.ciText).toContain("2.00");
+		expect(cards[1]!.needText).toContain("21");
 		// The two cards must not share a key (Alpine would reuse the node).
 		expect(cards[0]!.key).not.toBe(cards[1]!.key);
 	});
@@ -185,14 +234,25 @@ describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 	it("CI 含 0 ⇒ 页面照抄「不可判定」与服务端的所需对数，不自己下结论", () => {
 		const m = withData({
 			metrics: [],
-			paired: { ...PAIRED, diffCi95: [-4, 18], verdict: "not determinable", requiredN: 42 },
+			paired: {
+				...PAIRED,
+				diffCi95: [-4, 18],
+				verdict: "not determinable",
+				requiredN: 42,
+				verdictCard: {
+					...PAIRED.verdictCard,
+					id: "paired.not_determinable",
+					ci: [-4, 18],
+					requiredN: 42,
+				},
+			},
 		});
 		expect(m.pairedVerdictText()).toContain("not determinable");
 		// The required n is the server's number too (a rule: how many pairs an
 		// effect of this size would need) - the page writes it out, never
 		// computes it.
 		expect(m.pairedNeedText()).toContain("42");
-		expect(m.pairedCards()[0]!.requiredN).toContain("42");
+		expect(m.pairedCards()[0]!.needText).toContain("42");
 		expect(m.pairedCards()[0]!.verdict).toBe("not determinable");
 	});
 
@@ -269,6 +329,49 @@ describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 	});
 });
 
+describe("evolution-view: 配对差的点图（让「配对」在图上看得见）", () => {
+	const PAIRED = {
+		verdict: "not determinable",
+		meanDiff: -25.08,
+		diffCi95: null,
+		pairedCv: 0.14,
+		requiredN: 8,
+		declaredEffect: 0.2,
+		pairs: [
+			{ seed: 11, control: 104.13, treatment: 72.5, diff: -31.62, treatmentDose: 23 },
+			{ seed: 33, control: 27.7, treatment: 9.16, diff: -18.54, treatmentDose: 23 },
+		],
+		exclusions: [],
+	};
+
+	it("每个对一个点，**不连线**（对之间没有连续性）", () => {
+		const m = withData({ paired: PAIRED, pairedPerDecision: null });
+		const chart = m.pairedDiffChart();
+		expect(chart.labels.length).toBe(2);
+		const dots = chart.series.find((x) => x.dots === true);
+		expect(dots).toBeTruthy();
+		expect(dots!.data).toEqual([-31.62, -18.54]);
+		// 别的序列都是**水平线**（零线、均值线）⇒ 没有把对连起来。
+		for (const s of chart.series.filter((x) => x.dots !== true)) {
+			expect(new Set(s.data).size).toBe(1);
+		}
+	});
+
+	it("零线永远在（符号是全部的问题）", () => {
+		const m = withData({ paired: PAIRED, pairedPerDecision: null });
+		const chart = m.pairedDiffChart();
+		expect(chart.series.some((s) => s.data.every((v) => v === 0))).toBe(true);
+	});
+
+	it("没有可用对时，**空图**而不是一张画着 0 的图", () => {
+		const m = withData({ paired: { ...PAIRED, pairs: [], meanDiff: null }, pairedPerDecision: null });
+		const chart = m.pairedDiffChart();
+		expect(chart.labels.length).toBe(0);
+		expect(chart.series.length).toBe(0);
+		expect(chart.labels.length).toBe(0);
+	});
+});
+
 describe("evolution-view: 两臂对照（SPEC §5.2 #3）", () => {
 	it("样本不足时明说不足,而不是给一个结论", () => {
 		const m = withData({
@@ -278,11 +381,34 @@ describe("evolution-view: 两臂对照（SPEC §5.2 #3）", () => {
 				withoutLessons: { count: 1, meanMoney: 200000, meanTokens: 10, builtRate: 1 },
 				moneyDelta: 100000,
 				conclusive: false,
+				// The server's card (D165–D167): the page renders it by id.
+				verdictCard: {
+					id: "arms.not_enough_runs",
+					text: "not enough runs on one of the arms to decide",
+					state: "not_measured",
+					measure: { id: "money", label: "Money", unit: "mean money" },
+					value: null,
+					ci: null,
+					requiredN: null,
+					requiredUnit: null,
+					declaredEffect: null,
+					reasons: [
+						{
+							id: "arms.short_arm",
+							text: "the with-lessons arm has 1 run(s), 5 are needed",
+							count: 4,
+						},
+					],
+				},
 				note: "Not enough runs to compare: need 2 more with-lessons run(s).",
 			},
 		});
 		expect(m.verdictOk()).toBe(false);
-		expect(m.verdictText()).toContain("Not enough runs");
+		// The page says it in **its own** language (the server's sentence has
+		// numbers inside ⇒ it cannot be translated, D166).
+		// The reason's **wording** (the stub falls back to the server's own
+		// sentence for an unknown id; the real page has a Chinese entry).
+		expect(m.verdictText()).toContain("the with-lessons arm has 1 run(s)");
 	});
 
 	it("样本足够时才给出结论", () => {
@@ -293,6 +419,18 @@ describe("evolution-view: 两臂对照（SPEC §5.2 #3）", () => {
 				withoutLessons: { count: 3, meanMoney: 200000, meanTokens: 10, builtRate: 1 },
 				moneyDelta: 100000,
 				conclusive: true,
+				verdictCard: {
+					id: "arms.conclusive",
+					text: "both arms are at the sample floor and comparable",
+					state: "measured",
+					measure: { id: "money", label: "Money", unit: "mean money" },
+					value: 100000,
+					ci: null,
+					requiredN: null,
+					requiredUnit: null,
+					declaredEffect: null,
+					reasons: [],
+				},
 				note: "",
 			},
 		});
@@ -308,6 +446,18 @@ describe("evolution-view: 两臂对照（SPEC §5.2 #3）", () => {
 				withoutLessons: { count: 2, meanMoney: 200000, meanTokens: 10, builtRate: null },
 				moneyDelta: 100000,
 				conclusive: false,
+				verdictCard: {
+					id: "arms.not_enough_runs",
+					text: "not enough runs on one of the arms to decide",
+					state: "not_measured",
+					measure: { id: "money", label: "Money", unit: "mean money" },
+					value: null,
+					ci: null,
+					requiredN: null,
+					requiredUnit: null,
+					declaredEffect: null,
+					reasons: [],
+				},
 				note: "nope",
 			},
 		});

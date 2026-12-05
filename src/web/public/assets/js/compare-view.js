@@ -89,7 +89,18 @@
         splitKnown:
           typeof (m.ability && m.ability.cargoDelivered) === "number" ||
           typeof (m.ability && m.ability.passengersDelivered) === "number",
-        growthMessage: m.growth && m.growth.message ? String(m.growth.message) : "",
+        // 判决卡（the one card, D165–D167）：判决的词 + 四态 + 所需局数。
+        // `growthMessage` 原来直接显示服务端那段**带数字的英文散文** ⇒ 中文界面漏
+        // 英文（D166）⇒ 现在由卡片按 id 翻。
+        growthCard:
+          m.growth && m.growth.verdictCard
+            ? window.UI.verdictCard(m.growth.verdictCard)
+            : null,
+        growthNeed:
+          m.growth && m.growth.verdictCard
+            ? window.UI.verdictNeedText(window.UI.verdictCard(m.growth.verdictCard))
+            : "",
+        growthMessage: "",
         outcomes: outcomeRows(m),
       };
     });

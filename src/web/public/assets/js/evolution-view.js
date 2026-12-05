@@ -68,15 +68,51 @@ window.EvolutionView = (function () {
         ];
       },
 
-      /** The honest headline: a verdict only when the sample supports one. */
+      /**
+       * The honest headline: a verdict only when the sample supports one.
+       *
+       * Why it is built from the **card** and not from the server's prose
+       * (D166): `note` is a sentence with numbers inside ⇒ it cannot be
+       * translated ⇒ it leaked English into the Chinese interface. The card
+       * carries the verdict's id (the page's word), the state and the named
+       * reasons (how many runs are missing, which arm is short) ⇒ the page can
+       * say it in the reader's language.
+       */
       verdictText() {
+        // 读一次 localeTick：切语言时重算（否则判决停在旧语言）。
+        void this.localeTick;
         const a = this.arms();
         if (!a) return "No data yet.";
-        if (!a.conclusive) return a.note || "Not enough runs to compare yet.";
-        const d = a.moneyDelta;
-        const dir = d === null ? "no measurable" : d > 0 ? "better" : d < 0 ? "worse" : "identical";
-        const amount = d === null ? "" : ` by ${U.fmtMoney(Math.abs(d))}`;
-        return `Conclusive: runs with lessons ended ${dir}${amount} on average.`;
+        const card = U.verdictCard(a.verdictCard);
+        if (!card) return "No data yet.";
+        if (card.id === "arms.conclusive") {
+          const d = card.value;
+          const dir = d === null ? "no measurable" : d > 0 ? "better" : d < 0 ? "worse" : "identical";
+          const amount = d === null ? "" : ` by ${U.fmtMoney(Math.abs(d))}`;
+          return `${card.word}: runs with lessons ended ${dir}${amount} on average.`;
+        }
+        // Not conclusive: the word, then **why** (the named reasons).
+        const why = card.reasons.map((r) => r.text).join("; ");
+        return why ? `${card.word} (${why}).` : `${card.word}.`;
+      },
+
+      /** The arms' verdict as a card (the state badge: measured / not measured…). */
+      armsVerdictCard() {
+        const a = this.arms();
+        return a ? U.verdictCard(a.verdictCard) : null;
+      },
+
+      /**
+       * The card's **named reasons**, always an array.
+       *
+       * Why not `armsVerdictCard().reasons` in the template: `x-for` evaluates
+       * on its own, and the card is null before the data loads ⇒
+       * `null.reasons` ⇒ an Alpine expression error (the static guard
+       * `alpine-templates.test.ts` catches exactly this shape).
+       */
+      armsReasons() {
+        const card = this.armsVerdictCard();
+        return card && Array.isArray(card.reasons) ? card.reasons : [];
       },
       verdictOk() {
         const a = this.arms();
@@ -95,6 +131,72 @@ window.EvolutionView = (function () {
       paired() {
         const v = this.data && this.data.paired;
         return v && typeof v === "object" ? v : null;
+      },
+
+      /**
+       * The **paired difference** as a dot plot (one dot per pair).
+       *
+       * Why a dot plot and not a line: the pairs are **independent** ⇒ connecting
+       * them would draw a continuity that does not exist (the same mistake the
+       * training chart makes across excluded runs).
+       *
+       * Why the **zero line**: the sign of the difference *is* the question ⇒ the
+       * reader must see which side of zero each dot sits on. Without it, a chart
+       * of "-31 and -18" and a chart of "+31 and +18" look the same.
+       *
+       * Why the **mean line**: the mean is what the verdict talks about.
+       *
+       * The numbers are the server's (the per-pair diffs and the mean); the page
+       * only draws them.
+       */
+      pairedDiffChart() {
+        void this.localeTick;
+        const p = this.paired();
+        const pairs = p && Array.isArray(p.pairs) ? p.pairs : [];
+        if (!pairs.length) return { labels: [], series: [], x: [], xLabels: {} };
+        const pairLabel = U.term("pairedChart.pair", "seed {0}");
+        const labels = pairs.map((x) => pairLabel.replace("{0}", String(x && x.seed)));
+        const diffs = pairs.map((x) =>
+          x && typeof x.diff === "number" && isFinite(x.diff) ? x.diff : null,
+        );
+        const mean = p && typeof p.meanDiff === "number" && isFinite(p.meanDiff) ? p.meanDiff : null;
+        const series = [];
+        // The zero line first, the mean line next, the dots last ⇒ the dots are
+        // drawn **on top** of the reference lines.
+        series.push({ name: "0", data: pairs.map(() => 0), muted: true });
+        if (mean !== null) {
+          series.push({
+            name: U.term("pairedChart.mean", "mean difference"),
+            data: pairs.map(() => mean),
+            muted: true,
+          });
+        }
+        series.push({
+          name: U.term("pairedChart.difference", "per-pair difference"),
+          data: diffs,
+          dots: true,
+        });
+        return { labels, series };
+      },
+
+      /**
+       * What the dot plot's axes mean.
+       *
+       * Why a caption: the dots are **per pair** and the sign is the question ⇒
+       * the reader must know that up = the treatment arm was ahead, and which
+       * seed each dot is. The x values are indices (the interval readout below
+       * the chart is written for a time-like axis), so the identity comes from
+       * the axis labels + this line - not from the numbers.
+       */
+      pairedDiffCaption() {
+        void this.localeTick;
+        const p = this.paired();
+        const reading = p && p.metric ? p.metric : null;
+        const unit = reading ? U.term(`pairedMetric.${reading.id}.unit`, String(reading.unit ?? "")) : "";
+        const label = reading ? U.term(`pairedMetric.${reading.id}.label`, String(reading.label ?? "")) : "";
+        return U.term("pairedChart.caption", "one dot per pair (same map): up = the treatment arm was ahead")
+          .replace("{0}", label)
+          .replace("{1}", unit);
       },
 
       /** The per-decision report (the same statistic on the other denominator). */
@@ -121,23 +223,29 @@ window.EvolutionView = (function () {
           const reading = p.metric || {};
           const known = Array.isArray(p.pairs) && p.pairs.length > 0;
           const mean = typeof p.meanDiff === "number" && isFinite(p.meanDiff) ? p.meanDiff : null;
-          const ci = Array.isArray(p.diffCi95) ? p.diffCi95 : null;
           const readingId = typeof reading.id === "string" ? reading.id : "";
           const label = U.term(`pairedMetric.${readingId}.label`, String(reading.label ?? ""));
           const unit = U.term(`pairedMetric.${readingId}.unit`, String(reading.unit ?? ""));
+          // The card **is** the row (D165–D167): one shape for every verdict ⇒
+          // 判决的词、读数的四态、差值、区间、所需对数都从**同一个对象**读。
+          const card = U.verdictCard(p.verdictCard);
           out.push({
             // The reading's id is the key: two readings, two nodes (Alpine
             // reuses a node when the key repeats).
+            ...card,
             key: readingId || `reading-${out.length}`,
             metric: unit ? `${label} (${unit})` : label,
             pairs: U.fmtInt(Array.isArray(p.pairs) ? p.pairs.length : 0),
             meanDiff: mean === null ? "—" : `${mean >= 0 ? "+" : ""}${mean.toFixed(2)}`,
-            ci: ci ? `[${Number(ci[0]).toFixed(2)}, ${Number(ci[1]).toFixed(2)}]` : "—",
+            ciText: U.verdictCiText(card),
             cv: typeof p.pairedCv === "number" && isFinite(p.pairedCv) ? U.fmtPct(p.pairedCv, 0) : "—",
-            requiredN:
-              typeof p.requiredN === "number" && isFinite(p.requiredN)
-                ? `${U.fmtInt(p.requiredN)} pair(s) for +${Math.round((p.declaredEffect || 0.2) * 100)}%`
-                : "—",
+            needText: U.verdictNeedText(card),
+            // A card that never arrived (an old server) must not crash the page.
+            state: card ? card.state : "not_measured",
+            stateWord: card ? card.stateWord : "",
+            tone: card ? card.tone : "dim",
+            word: card ? card.word : "",
+            reasons: card ? card.reasons : [],
             // The unit ("per game day" / "per decision") is the server's wording;
             // the page translates it by id, it does not rename the reading.
             unit,

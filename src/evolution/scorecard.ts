@@ -11,7 +11,8 @@
  * 事实来源: docs/SCAFFOLD-CONTRACT.md §3；排除口径见 metrics.ts（SPEC §10.101/§10.102）。
  */
 
-import { learningCurve, metricExclusion, type GameMetric } from "./metrics.js";
+import { learningCurve, metricExclusion, M5_DECLARED_EFFECT, type GameMetric } from "./metrics.js";
+import { growthVerdictCard, type VerdictCard } from "./verdict.js";
 import { normalizeRun } from "./normalized.js";
 import { classifyOutcome, describeOutcome, type OutcomeClass, type OutcomeClassCount } from "./outcome.js";
 
@@ -136,6 +137,14 @@ export interface StabilityAxis {
 export interface GrowthAxis {
 	verdict: "rising" | "falling" | "not determinable";
 	slopePerRun: number | null;
+	/**
+	 * The same verdict as a **card** (one shape for every verdict, D165–D167):
+	 * the id the page localizes, the state, the interval and the required n.
+	 *
+	 * Why: `message` is a sentence **with numbers inside** ⇒ the page cannot
+	 * translate it ⇒ it leaked English into the Chinese interface (D166).
+	 */
+	verdictCard: VerdictCard;
 	message: string;
 }
 
@@ -349,6 +358,14 @@ export function buildScorecard(
 		const growth: GrowthAxis = {
 			verdict: curve.verdict,
 			slopePerRun: curve.slopePerRun,
+			verdictCard: growthVerdictCard({
+				verdict: curve.verdict,
+				slope: curve.slopePerRun,
+				ci: curve.slopeCi95,
+				cv: curve.slopeCv,
+				requiredN: curve.requiredRuns,
+				declaredEffect: M5_DECLARED_EFFECT,
+			}),
 			message: curve.message,
 		};
 

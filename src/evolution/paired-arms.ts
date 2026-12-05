@@ -22,6 +22,7 @@
 
 import { metricExclusion, type GameMetric } from "./metrics.js";
 import { requiredSampleSize } from "./metrics.js";
+import { pairedVerdictCard, type VerdictCard } from "./verdict.js";
 
 /** The readings a paired comparison can be run on. */
 export type PairedArmMetric =
@@ -174,6 +175,15 @@ export interface PairedArmReport {
 	declaredEffect: number;
 	/** "detected" only when the CI excludes 0; otherwise "not determinable". */
 	verdict: "detected" | "not determinable";
+	/**
+	 * The same verdict as a **card**: the id the page localizes, the state
+	 * (measured / not measured / failed / excluded) and the numbers.
+	 *
+	 * Why both: `verdict` + `message` are the **rule** and its English sentence;
+	 * the card is what the dashboard renders (one shape for every verdict,
+	 * D165–D167) ⇒ the page never has to rebuild the wording from prose.
+	 */
+	verdictCard: VerdictCard;
 	/** Human-readable summary; always set. */
 	message: string;
 }
@@ -494,6 +504,16 @@ export function pairedArmComparison(
 		requiredN,
 		declaredEffect,
 		verdict,
+		verdictCard: pairedVerdictCard({
+			pairs: pairs.length,
+			verdict,
+			measure: { id: reading.id, label: reading.label, unit: reading.unit },
+			meanDiff,
+			ci,
+			pairedCv,
+			requiredN,
+			declaredEffect,
+		}),
 		message,
 	};
 }

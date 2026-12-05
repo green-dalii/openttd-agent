@@ -308,7 +308,11 @@ html { scrollbar-gutter: stable; overflow-y: scroll; }
 
 /* ------------------------------ tables ------------------------------ */
 table.kv { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* 中文表头**不许**一个字一行（CJK 可以在任意两字之间断行 ⇒ 窄列里
+   「被排除」会竖着排）。`word-break: keep-all` 让它只在词边界断，
+   `nowrap` 让短表头干脆不断（D167）。 */
 table.kv th { text-align: left; font-weight: 500; color: var(--muted); font-size: 10.5px;
+  white-space: nowrap; word-break: keep-all;
   text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); }
 table.kv td { padding: 4px 6px 4px 0; vertical-align: top; border-bottom: 1px solid #1e272f; }
 table.kv td:first-child { color: var(--muted); width: 36%; }
@@ -598,6 +602,35 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
 /* --- evolution page: memory library + arm comparison -------------------- */
 .verdict { font-size: .95rem; margin: 6px 0 14px; }
 .verdict.ok { color: #7bc96f; }
+
+/* ------------------------------------------------------------------
+   判决卡（the one verdict card, D165–D167）
+   四种读数状态必须**长得不一样**：实测到 0 / 没测到 / 失败 / 被排除
+   —— 只有颜色的区别不够（色弱与灰度打印），所以**形状**也不同：
+   实测 = 实心、没测到 = 虚线空心、失败 = 实心红、被排除 = 斜纹。
+   ------------------------------------------------------------------ */
+.vcard { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 14px; }
+.vcard-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vcard-word { font-size: 1rem; font-weight: 600; }
+.vcard-word.ok { color: #7bc96f; }
+.vcard-word.warn { color: #e5c07b; }
+.vcard-word.bad { color: #f0a0a6; }
+.vcard-word.dim { color: var(--muted); }
+.vcard-state {
+  font-size: 10px; padding: 1px 7px; border-radius: 9px; white-space: nowrap;
+  background: #1e3a24; color: #8fdc8a;
+}
+/* 没测到：虚线空心 —— 它**不是**一个 0。 */
+.vcard-state.not_measured { background: transparent; color: var(--muted); border: 1px dashed #55606e; }
+/* 失败：实心红。 */
+.vcard-state.failed { background: #3a1f22; color: #f0a0a6; }
+/* 被排除：斜纹 —— 它被**排除**了，不是失败了。 */
+.vcard-state.excluded {
+  background: repeating-linear-gradient(135deg, #3a3220 0 4px, #2b2517 4px 8px);
+  color: #e5c07b;
+}
+.vcard-why { font-size: .82rem; color: var(--muted); }
+.vcard-why span { display: inline-block; margin-right: 10px; }
 .arm-card { margin: 0; }
 .arm-label { font-weight: 600; margin-bottom: 8px; }
 /* ---- run health strip（把"为什么不动"变成可读状态）----
@@ -634,6 +667,9 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
 .arm-card .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mem-library { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .mem-library li { display: flex; gap: 10px; align-items: flex-start; font-size: .88rem; line-height: 1.5; }
+/* 尾部的徽章（「已被取代」）：**不许**被挤成竖排 ⇒ 不参与收缩 + 不换行
+   （D167：flex 子项的最小内容宽度 = 一个汉字）。 */
+.mem-library li > .dim { flex: 0 0 auto; white-space: nowrap; }
 .mem-body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .mem-body .dim { font-size: .78rem; }
 .mem-toggle { flex: 0 0 auto; display: flex; gap: 5px; align-items: center; font-size: .78rem; cursor: pointer; }

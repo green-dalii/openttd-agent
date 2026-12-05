@@ -316,6 +316,33 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
   sessions index now reads the same scope as the ledger (the data dir plus every pair
   directory), the same id is listed once, and a run can be opened, replayed and
   diagnosed from wherever it lives.
+- **One verdict card for every verdict.** The paired comparison, the two-arm
+  comparison and the growth trend now render through the **same** shape: the
+  server sends a verdict **id**, the **state** of the reading and the numbers,
+  and the page localizes the id and writes the numbers out. Before this the
+  three verdicts were three different things - the paired one was rebuilt in the
+  page, the other two were the server's English sentences pasted into the
+  Chinese interface (`Not enough runs to compare: ...`, `slope -2.04/run, 95%
+  CI [...] includes 0 ...`), so a reader could not tell them apart and could
+  not read them in their own language.
+- **Four readings, four shapes.** "Measured", "not measured", "failed" and
+  "excluded" are four different facts, so they now look different: a solid
+  badge, a dashed hollow badge, a red badge and a hatched badge. A number that
+  was never taken can no longer be mistaken for a measured zero.
+- **A comparison that is not established shows no number.** Below the sample
+  floor the two-arm verdict reports the **named** gap ("the with-lessons arm has
+  2 runs, 5 are needed") instead of a difference nobody should believe yet.
+- **The pairing is visible.** The memory experiment's pairs are drawn as a dot
+  plot - one dot per pair, against the zero line and the mean - so the reader
+  sees which arm was ahead on each map instead of two arms flattened into one
+  line. The dots are **not** connected: the pairs are independent, and a line
+  between them would draw a continuity that does not exist.
+- **Chinese text stops standing up.** A narrow flex item or table header
+  collapsed Chinese to one character per line ("已/被/取/代" instead of
+  "已被取代"); short labels now keep their words together.
+- **The last label of a chart is no longer cut off.** uPlot centres tick labels
+  on their tick, so the last one hung over the right edge ("种子 3" instead of
+  "种子 33"); the chart now reserves the room it needs.
 - **The Dashboard picks up pairs that finish while it is open.** The experiment's pair
   directories are created *as the experiment runs*, so the directory list has to be
   recomputed per request - computed once, the page never saw the last pairs (the third

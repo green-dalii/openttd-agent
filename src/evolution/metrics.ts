@@ -23,6 +23,7 @@
 import type { SessionMeta } from "../agent/session-store.js";
 import { projectManifest, type RunManifest } from "../agent/manifest.js";
 import { classifyOutcome } from "./outcome.js";
+import { armsVerdictCard, type VerdictCard } from "./verdict.js";
 
 /** Injectable subset for tests and callers that do not have the store handy. */
 export interface SessionMetaLike {
@@ -794,6 +795,16 @@ export interface ArmComparison {
 	/** True only when BOTH arms have MIN_LESSON_SAMPLE runs AND the arms are comparable. */
 	conclusive: boolean;
 	/**
+	 * The same verdict as a **card** (one shape for every verdict, D165–D167):
+	 * the id the page localizes, the state and the numbers.
+	 *
+	 * Why: `note` is a sentence **with numbers inside** ⇒ the page cannot
+	 * translate it ⇒ it leaked English into the Chinese interface (D166).
+	 * The card carries the **facts** (how many runs are missing, which arm is
+	 * short) so the page can say it in its own language.
+	 */
+	verdictCard: VerdictCard;
+	/**
 	 * True when the two arms finished at different stages, which makes money
 	 * uninterpretable. See `compareArms` for the measurement behind this.
 	 */
@@ -1308,6 +1319,15 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 				: withLessons.filter((m) => !injectedSomething(m)).length,
 		confounded,
 		conclusive: enough && !confounded,
+		verdictCard: armsVerdictCard({
+			conclusive: enough && !confounded,
+			confounded,
+			withCount: a.count,
+			withoutCount: b.count,
+			requiredPerArm: MIN_LESSON_SAMPLE,
+			delta: moneyDelta,
+			measure: { id: "money", label: "Money", unit: "mean money" },
+		}),
 		note: confounded ? `${confoundNote}${excluded}` : body,
 	};
 }
@@ -1399,7 +1419,7 @@ export function powerVerdict(args: {
  */
 
 const M5_MAX_N = 10;
-const M5_DECLARED_EFFECT = 0.4; // 预登记：+40%
+export const M5_DECLARED_EFFECT = 0.4; // 预登记：+40%
 
 /** 固定种子的 LCG（bootstrap 可复现——CI 不许每次跑都变）。 */
 function lcg(seed: number): () => number {
@@ -1456,6 +1476,16 @@ export interface LearningCurve {
 	slopeCi95: [number, number] | null;
 	/** "rising" | "falling" | "not determinable"（预登记：CI 含 0 不叫 flat）。 */
 	verdict: "rising" | "falling" | "not determinable";
+	/**
+	 * The observed relative spread of the readings (null when it cannot be
+	 * computed) and the runs needed for the pre-registered effect.
+	 *
+	 * Why they are exposed: the **card** (D165–D167) needs the *facts* to say
+	 * "not determinable, 50 more runs are needed" in the reader's language -
+	 * a sentence with numbers inside cannot be translated.
+	 */
+	slopeCv: number | null;
+	requiredRuns: number | null;
 	message: string;
 }
 
@@ -1472,6 +1502,8 @@ export function learningCurve(points: LearningCurvePoint[]): LearningCurve {
 			slopePerRun: null,
 			slopeCi95: null,
 			verdict: "not determinable",
+			slopeCv: null,
+			requiredRuns: null,
 			message: `only ${n} run(s) - a trend needs >= 3${over ? ` (analysis uses the first ${M5_MAX_N}, pre-registered cap)` : ""}`,
 		};
 	}
@@ -1521,6 +1553,8 @@ export function learningCurve(points: LearningCurvePoint[]): LearningCurve {
 			slopePerRun: slope,
 			slopeCi95: ci,
 			verdict: "not determinable",
+			slopeCv: cv,
+			requiredRuns: need,
 			message: `slope not estimable from ${n} run(s)${overNote}`,
 		};
 	}
@@ -1531,6 +1565,8 @@ export function learningCurve(points: LearningCurvePoint[]): LearningCurve {
 			slopePerRun: slope,
 			slopeCi95: ci,
 			verdict: dir,
+			slopeCv: cv,
+			requiredRuns: need,
 			message: `slope ${slope.toFixed(2)}/run, 95% CI [${ci[0].toFixed(2)}, ${ci[1].toFixed(2)}] excludes 0${overNote}`,
 		};
 	}
@@ -1539,6 +1575,8 @@ export function learningCurve(points: LearningCurvePoint[]): LearningCurve {
 		slopePerRun: slope,
 		slopeCi95: ci,
 		verdict: "not determinable",
+		slopeCv: cv,
+		requiredRuns: need,
 		message:
 			`slope ${slope.toFixed(2)}/run, 95% CI [${ci[0].toFixed(2)}, ${ci[1].toFixed(2)}] includes 0 - ` +
 			`this design cannot decide${overNote}. Observed CV ${cv !== null ? (cv * 100).toFixed(0) + "%" : "unknown"}; ` +

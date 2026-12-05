@@ -368,8 +368,17 @@
                   </div>
                 </td>
                 <td>
-                  <div class="cmp-ax"><span x-text="row.growth.text"></span></div>
-                  <div class="dim cmp-sub" x-text="row.growthMessage"></div>
+                  <!-- 判决卡：判决的词 + 读数的四态（没测到 / 失败 / 被排除 / 实测）
+                       —— 四种**不同的形态**，读者才分得出「测到 0」与「没测到」。 -->
+                  <template x-if="row.growthCard">
+                    <div class="vcard">
+                      <div class="vcard-head">
+                        <span class="vcard-state" :class="row.growthCard.state" x-text="row.growthCard.stateWord"></span>
+                        <span class="vcard-word" :class="row.growthCard.tone" x-text="row.growthCard.word"></span>
+                      </div>
+                      <div class="vcard-why" x-show="row.growthNeed" x-text="row.growthNeed"></div>
+                    </div>
+                  </template>
                 </td>
               </tr>
             </template>

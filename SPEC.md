@@ -1193,33 +1193,27 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
   模型收到的每条相位是 `undefined`；`composePhaseText` 修复。相位事实带 `job`，并经 **GS ack**（job id
   由 GS 分配）接回订下它的 `action`；连接是 **run 级**（施工跨决策窗口）。真机 payload：
   `{"phase":"stB_ok",...,"job":100,"action":"build_bus_route"}`。
-- 度量行 `manifest = {servedModel, thinkingLevel, toolBudget, scaffoldHash}`：`servedModel` 取 provider
-  实际作答（`responseModel ?? model`）；`scaffoldHash` = sha256(系统提示词 + 工具集[name/description/schema]，
+- 度量行 `manifest = {servedModel, thinkingLevel, toolBudget, scaffoldHash}`：`servedModel` 取 provider 实际作答（`responseModel ?? model`）；`scaffoldHash` = sha256(系统提示词 + 工具集[name/description/schema]，
   按顺序) 前 16 位。`classifyOutcome`（派生不存盘）：优先级 人为停止 > 环境事件 > 结果读数，缺失 →
   `unknown`；封闭词表（十类）见 §10.122。
 
 **D4 旋钮可配且记录生效值**
-- `resolveScaffoldKnobs`：`LLM_THINKING`（缺省 off）/`LLM_TOOL_BUDGET`（缺省 12），**非法值抛错**；
-  CLI `--thinking`/`--tool-budget`/`--llm-provider`。顺带修：`applyLlmSettingsFile` 重建
+- `resolveScaffoldKnobs`：`LLM_THINKING`（缺省 off）/`LLM_TOOL_BUDGET`（缺省 12），**非法值抛错**； CLI `--thinking`/`--tool-budget`/`--llm-provider`。顺带修：`applyLlmSettingsFile` 重建
   `LlmConfig` 时漏拷 `scaffold` ⇒ CLI 旋钮被静默丢弃（D63 同型）。真机：`thinking=low
   toolBudget=5` 进了 manifest。
 
 **D5 评测面**
-- `planMatrix`：模型 × seed × 重复，**每格独立 data dir**、世界逐字相同、样本不足**跑前拒绝**（实测 4 局/模型 vs 需要 400 ⇒ 拒绝）。`buildScorecard` + `renderReportMarkdown`：四轴；分母 0 的比率是 `null`；
-  被排除的局计数并报原因；分组用 `servedModel` ⇒ **网关替换可见**（看板侧投影见 §10.121）。
+- `planMatrix`：模型 × seed × 重复，**每格独立 data dir**、世界逐字相同、样本不足**跑前拒绝**（实测 4 局/模型 vs 需要 400 ⇒ 拒绝）。`buildScorecard` + `renderReportMarkdown`：四轴；分母 0 的比率是 `null`； 被排除的局计数并报原因；分组用 `servedModel` ⇒ **网关替换可见**（看板侧投影见 §10.121）。
   `pairedComparison`：按 (seed, repeat) 配对 + 确定性 bootstrap CI；配对 < 3 → `not determinable`。
 
 ### 10.117 一份运行配置真值 + 一个解析器（B1/S2，2026-10-25）
 
-- 事实：`llm.json` 是**唯一**的运行配置真值；合并优先级是
-  **env/CLI 显式提供 > 文件（每次重读） > 默认值**。旧实现 `cfg.llm.x || file.x` 让启动
+- 事实：`llm.json` 是**唯一**的运行配置真值；合并优先级是 **env/CLI 显式提供 > 文件（每次重读） > 默认值**。旧实现 `cfg.llm.x || file.x` 让启动
   快照里的文件值赢过文件本身，于是保存后 `GET /api/llm` 永远回答旧值，只有重启才对
   （复现见 `docs/SELECTION-STATE-CODESIGN.md` §2）。
 - 事实：区分"显式提供"与"默认值"是修法的核心：`LLM_CONTEXT_WINDOW` 没设时的 128000 是默认值，不是选择；`Config.llmProvided` 在造配置时记下**明确的键**，合并处原样携带。
-- 事实：**只有一个推导路径**（`src/agent/selection.ts`）：view（`GET /api/llm`）、 save（`POST /api/llm`）、gate（`runPreflight`）、runner（`buildBrain`）都调它——
-  四条路径各解一次就会各说各话。
-- 真机事故（A5）：门禁的 `buildBrain` **没传 `modelsStore`**，只认打包快照，对只在持久化 覆盖层里的 live-only 模型报 "unknown model"；runner 传了覆盖层，**同一个模型能跑**。 症状：页面列出了这个模型，一按 Start 就被门禁拒绝。修法：两边共用同一份
-  `selectionStores(dataDir)`。
+- 事实：**只有一个推导路径**（`src/agent/selection.ts`）：view（`GET /api/llm`）、 save（`POST /api/llm`）、gate（`runPreflight`）、runner（`buildBrain`）都调它—— 四条路径各解一次就会各说各话。
+- 真机事故（A5）：门禁的 `buildBrain` **没传 `modelsStore`**，只认打包快照，对只在持久化 覆盖层里的 live-only 模型报 "unknown model"；runner 传了覆盖层，**同一个模型能跑**。 症状：页面列出了这个模型，一按 Start 就被门禁拒绝。修法：两边共用同一份 `selectionStores(dataDir)`。
 - 事实：`POST /api/llm` 的成功语义是"**下一局能用**"：catalog 选择必须在目录里 （内置快照 ∪ 持久化覆盖层）找到该模型，并写入**模型自己的** `api`/`contextWindow`/`maxTokens`；找不到 → 400 + `problems[]`，文件不动。
 - 事实：覆盖层的恢复路径（`allowNetwork:false`）**不需要凭据**——用 auth 当闸门会让 "刷新过的 live-only 模型"在重启后变成"未知模型"，而列表里明明有它。视图报**解析后**的 事实而不是文件里存的值（同一局的 `selection.api` = `anthropic-messages`，而 `llm.json` 里存的是旧的 `openai-completions`，D77）；`valid`（选择自洽）与 `usable`（还能**开跑**： 自洽 ∧ 有凭据）分开——一个没有 key 的合法选择不能跑。
 - 真机：不重启时 `custom → catalog` 后 `POST` 与 `GET` 同答；未知模型 400 且 `llm.json` 字节不变；只在覆盖层里的模型在无凭据下仍可保存，门禁对它判 ok。
@@ -1236,6 +1230,9 @@ compaction 冲突）在 `docs/HARNESS-MIGRATION.md` §3（带坐标），此处�
 - 事实：**一行 = 一次决策**（`src/agent/causal-timeline.ts`）：四段 = decision（触发/时刻/ 目标）→ tools → job/相位 → effect（本窗口增量）。归属**靠窗口**（上一次决策之后、下一次 决策之前）；**连接键是 `job`**（D3a）。
 - 事实：**GS 相位必须归档**才可复盘：`signal-hub` 把每个非心跳 exec 事件写成 `gs_exec` 审计记录（此前只在实时流里，跑完的局就查不到了）。**effect = 与下一次决策快照的差**（钱/收入/车/站/交付/游戏日）；最后一个决策没有"下一个快照" ⇒ effect = `null`（**没测到**，D60）。**会话 hook 只有一处构造**（`sessionHooks(dataDir)`）：runner 的 `web.attach({sessions})` 会**替换**掉 server 的 hook ——两份构造曾让时间线在**run 一开始就从页面上消失**；`repo-hygiene` 有守卫。 真机：决策 2 下了 4 个 job，相位与工具、效果同在一行，由 `job` 连接。
 ### 10.121 Compare 视图是**投影**：四轴、判定与排除都不是页面算的（B4，2026-10-25）
+
+- 事实：**判决只有一种形状**（2026-12-04）：服务端给判决的 **id**、读数的**四态**（`measured` / `not_measured` / `failed` / `excluded`）与数字（`src/evolution/verdict.ts`），页面**按 id 翻 + 照抄数字**（`U.verdictCard`）⇒ 配对、两臂、成长三种判决**同形**。四态**形态不同**（实心 / 虚线空心 / 实心红 / 斜纹）⇒ 「没测到」不再长得像「测到 0」（D60 的视觉版）。**没建立的比较不摆数字**：样本不够时只报**具名缺口**（「有记忆那一臂 2 局，需要 5 局」）。⚠ 服务端句子**带数字 ⇒ 不可翻译** ⇒ 「还差多少」必须是**带占位符的模板**（`verdict.need`），拼出来的句子永远漏英文（D166）。
+- 事实：**配对在图上看得见**（2026-12-04）：逐对差画成**点图**（每个 seed 一个点 + 零线 + 均值线），**点不连线**——各对互相独立，连线会画出不存在的连续性。横轴是**索引**（图下的区间读数是按时间轴写的 ⇒ 真实 x 值会让它说「-9 of 2 points (-450%)」）⇒ 身份由**轴标签 + 图注**给出。
 
 - 事实：`GET /api/compare` 是**只读**的：四轴来自 `buildScorecard`，配对判定来自 `pairedComparison`，排除原因来自 `metricExclusion`——**页面一个数都不重算、也不下判断**；分组用**实际服务的模型**（`manifest.servedModel`）⇒ 网关替换**可见**；每局能下钻到 History（`/sessions?run=<id>`）。比较只发生在"同一个问题"之内（2026-11-02，用户决定 (b)）：按 **manifest 自己的三元组**（脚手架 + 观测面结构 + 观测策略）给度量行**分组**，一次只比**一组**，别的组**披露**（`runsOutsideGroup`）、不混进任何数字（默认组 = **局数最多**的那组 ⇒ 2026-10-31 那轮 6 格自成一组）。真机（隔离 data dir，`minimax-cn` / `MiniMax-M3.1-Flash` + 本地 stub，各 2 个 seed）：四轴 + 配对判定（2 对 ⇒ "not determinable"），无价目表一侧写 `not measured`。
 - 事实：**观测面有自己的两枚指纹**（2026-11-02）：`scaffoldHash` 只覆盖提示词 + 工具，**不覆盖观测面**；`payloadShapeHash` 含**世界**（城镇名、产业清单）⇒ **每个 seed 都不同** ⇒ 拿它跨局比较会**误报**"不是同一个问题"（假警报比没警报更坏）。 于是新增 ① `observationShapeHash`：**投影的结构**（有哪些事实、什么类型；值全抹掉、数组长度不计），由**填满所有分支的 探针世界**算出 ⇒ 只依赖代码、**跑前就能算**、两种后端都记录（真机 `f06107cdb4c77a59`，**预览与 manifest 逐字段相同**）； ② `observationPolicy`：**GS 自报**它暴露了世界的哪一部分（`towns=all;industries=top12`）——"看到全部 26 座城"与 "只看到人口前 10"是**两个不同的问题**，哪怕字段结构一模一样 ⇒ 策略也进 manifest。

@@ -139,6 +139,44 @@ window.I18nTerms = {
 	"metric.stability.gsErrorsPerRun.label": "GS 错误",
 	"metric.stability.gsErrorsPerRun.unit": "每局",
 
+	/* ---- 判决（服务端给 id，页面按 id 翻：D104/D166）----
+	 * 判决的 id 是**闭集**（src/evolution/verdict.ts）⇒ 新增一个 id 而忘了翻
+	 * ⇒ 中文界面那一处会**默默回落成服务端英文** ⇒ 覆盖度由单测守。 */
+	"verdict.paired.detected": "已检出",
+	"verdict.paired.not_determinable": "不可判定",
+	"verdict.paired.no_pairs": "没有可比的对",
+	"verdict.arms.conclusive": "可判定",
+	"verdict.arms.not_enough_runs": "不可判定",
+	"verdict.arms.confounded": "两臂不可比",
+	"verdict.arms.no_data": "还没有数据",
+	"verdict.growth.rising": "在上升",
+	"verdict.growth.falling": "在下降",
+	"verdict.growth.not_determinable": "不可判定",
+
+	/* ---- 读数的四态（没测到 / 失败 / 被排除 / 真实零：四种不同的形态）---- */
+	"verdictState.measured": "已测到",
+	"verdictState.not_measured": "没测到",
+	"verdictState.failed": "失败",
+	"verdictState.excluded": "被排除",
+
+	/* ---- 配对差的点图（图的图例与横轴）---- */
+	"pairedChart.pair": "种子 {0}",
+	"pairedChart.mean": "平均差",
+	"pairedChart.difference": "逐对差",
+	"pairedChart.caption": "每一个点是一对（同一张地图）：点在零线之上 = 有记忆那一臂更好（{0} {1}）",
+
+	/* ---- 判决的「还差多少」：整句是一个**带占位符的模板**（拼出来的句子永远
+	   匹配不上词条 ⇒ 永远翻不了，D166）---- */
+	"verdict.need": "还需要 {0} {1} 才能检出 +{2}% 的效应",
+
+	/* ---- 判决的「还差多少」的单位（服务端说的：几**对**还是几**局**）---- */
+	"verdictUnit.pairs": "对",
+	"verdictUnit.runs": "局",
+
+	/* ---- 判决背后的具名理由 ---- */
+	"verdictReason.arms.short_arm": "有记忆那一臂的局数不够",
+	"verdictReason.arms.short_control_arm": "对照那一臂的局数不够",
+
 	/* ---- 旋钮取值（取值本身仍是服务端的 id；这里只是显示名） ---- */
 	"knob.scenario.freeform": "自由开局",
 	"knob.scenario.prebuilt": "预建场景",

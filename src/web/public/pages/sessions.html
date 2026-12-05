@@ -401,7 +401,24 @@
       <!-- The verdict comes from the server. Below MIN_LESSON_SAMPLE per arm it
            says what is missing instead of showing a difference nobody should
            believe yet (SPEC §5.3 forbids speculative conclusions). -->
-      <p class="verdict" :class="verdictOk() ? 'ok' : 'dim'" x-text="verdictText()"></p>
+      <!-- 判决卡（the one card, D165–D167）：判决的词 + 读数的四态 + 具名理由。
+           服务端给 id 与结构，页面只按 id 翻 + 照抄数字 ⇒ 不重算、不拼英文。
+           四种状态**形态不同**（实测 / 虚线 / 斜纹 / 红），读者才分得出
+           「测到 0」与「没测到」。 -->
+      <template x-if="armsVerdictCard()">
+        <div class="vcard">
+          <div class="vcard-head">
+            <span class="vcard-state" :class="armsVerdictCard().state" x-text="armsVerdictCard().stateWord"></span>
+            <span class="vcard-word" :class="armsVerdictCard().tone" x-text="armsVerdictCard().word"></span>
+          </div>
+          <div class="vcard-why" x-show="armsReasons().length">
+            <template x-for="r in armsReasons()" :key="r.id">
+              <span x-text="r.text"></span>
+            </template>
+          </div>
+        </div>
+      </template>
+      <p class="verdict dim" x-text="verdictText()"></p>
       <div class="grid two">
         <template x-for="a in armCards()" :key="a.label">
           <div class="panel arm-card">
@@ -437,12 +454,25 @@
             <div class="kpis">
               <div class="kpi"><div class="kpi-k">Pairs</div><div class="kpi-v" x-text="p.pairs"></div></div>
               <div class="kpi"><div class="kpi-k">Mean difference</div><div class="kpi-v" x-text="p.meanDiff"></div></div>
-              <div class="kpi"><div class="kpi-k">95% CI</div><div class="kpi-v" x-text="p.ci"></div></div>
+              <div class="kpi"><div class="kpi-k">95% CI</div><div class="kpi-v" x-text="p.ciText"></div></div>
               <div class="kpi"><div class="kpi-k">Paired CV</div><div class="kpi-v" x-text="p.cv"></div></div>
             </div>
-            <div class="kpi-hint" x-text="p.requiredN"></div>
+            <div class="kpi-hint" x-text="p.needText"></div>
+            <!-- 判决卡：判决的词 + 四态（两种分母各一张） -->
+            <div class="vcard">
+              <div class="vcard-head">
+                <span class="vcard-state" :class="p.state" x-text="p.stateWord"></span>
+                <span class="vcard-word" :class="p.tone" x-text="p.word"></span>
+              </div>
+            </div>
           </div>
         </template>
+      </div>
+      <!-- 配对差的点图：每个 seed 一个点，零线与均值线作参照。
+           点与点**不连线**（每一对互相独立）⇒ 连线会画出不存在的连续性。 -->
+      <div class="chart-box" x-show="pairedDiffChart().labels.length">
+        <div id="evo-paired-diff" x-ref="pairedDiff" x-effect="drawPairedDiff()"></div>
+        <p class="dim" x-text="pairedDiffCaption()"></p>
       </div>
       <template x-for="e in pairedExclusions()" :key="e.key">
         <p class="dim">

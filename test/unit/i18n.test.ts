@@ -19,6 +19,7 @@ import { PROBLEM_CODES } from "../../src/agent/problems.js";
 import { PAIRED_METRICS } from "../../src/evolution/bench-stats.js";
 import { DELIVERED_MEASURE_ID, SPLIT_MEASURE_ID } from "../../src/evolution/scorecard.js";
 import { PAIRED_ARM_READINGS, PAIRED_ARM_EXCLUSION_IDS } from "../../src/evolution/paired-arms.js";
+import { MEASUREMENT_STATES, VERDICT_IDS } from "../../src/evolution/verdict.js";
 
 const PUBLIC = join(process.cwd(), "src/web/public");
 const ASSETS = join(PUBLIC, "assets/js");
@@ -171,6 +172,18 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 		const t = terms();
 		const missing = PROBLEM_CODES.filter((code) => !t[`problem.${code}`]);
 		expect(missing, `这些问题码没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("判决的 id 都有词条（判决卡按 id 翻 ⇒ 漏一个就默默回落成英文）", () => {
+		const t = terms();
+		const missing: string[] = [];
+		for (const id of VERDICT_IDS) {
+			if (!t[`verdict.${id}`]) missing.push(`verdict.${id}`);
+		}
+		for (const state of MEASUREMENT_STATES) {
+			if (!t[`verdictState.${state}`]) missing.push(`verdictState.${state}`);
+		}
+		expect(missing, `这些判决 id 没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
 	it("度量口径都有词条", () => {
