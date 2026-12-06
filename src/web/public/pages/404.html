@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>openttd-agent · not found</title>
+<link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+<!--
+  The 404 page (P3-2).
+
+  Why it is a **real page in the app shell** and not a bare string:
+  the most common bad state of this dashboard is "I clicked a link and got
+  not found". A bare English string with no theme, no navigation and no
+  language switch reads as "the dashboard is broken" - and in the Chinese
+  interface it also leaks a whole page of English.
+
+  ⇒ This page has the same chrome (common.js `renderChrome()`), the same
+    theme, the same language switch, and it says **which** pages exist.
+
+  The list of pages is the **server's** truth (`GET /api/pages`): the process
+  may be older than the files on disk, and the routes it knows are exactly
+  what it can serve.
+-->
+<div>
+<header>
+  <div class="brand" data-brand="404"></div>
+</header>
+<main class="stack">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Page not found</h2>
+      <span class="dim">nothing is served at this address</span>
+    </div>
+    <p>
+      Nothing is served at
+      <code id="nf-requested"></code>.
+    </p>
+    <p class="hint">
+      These pages exist:
+    </p>
+    <ul class="nf-pages" id="nf-pages"></ul>
+    <p class="hint">
+      If you expected a page here, this dashboard process may be older than the files on
+      disk - restart it so it picks up the current routes.
+    </p>
+  </section>
+</main>
+</div>
+
+<script src="/assets/js/terms.js"></script>
+<script src="/assets/js/locales.js"></script>
+<script src="/assets/js/i18n.js"></script>
+<script src="/assets/js/common.js"></script>
+<script src="/assets/js/notfound.js"></script>
+</body>
+</html>

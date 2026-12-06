@@ -9,7 +9,7 @@
  */
 
 import http from "node:http";
-import { promises as fs, readdirSync, statSync } from "node:fs";
+import { promises as fs, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -272,6 +272,23 @@ export interface WebServerOptions {
 export const HOME_PAGE = "pages/live.html";
 
 /**
+ * The 404 page: a **real page in the app shell** (P3-2).
+ *
+ * 为什么不是一段裸字符串：仪表盘最常见的坏状态就是"点过去看到 not found"
+ * ⇒ 一段没有主题、没有导航、整页英文的字符串读起来像"仪表盘坏了"。
+ */
+export const NOT_FOUND_PAGE = "pages/404.html";
+
+/** Escape a string for HTML text. */
+function escapeHtml(text: string): string {
+	return text
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+}
+
+/**
  * The routes the server serves right now: URL -> file under `public/`.
  *
  * Read from disk on every call, so a page file added while the server runs is
@@ -289,6 +306,10 @@ export function pageRoutes(dir: string = path.join(PUBLIC_DIR, "pages")): Record
 	for (const file of files) {
 		const stem = file.slice(0, -".html".length);
 		if (stem === "live") continue; // the Run page is served at "/"
+		// The 404 page is served **with a 404 status** for unknown addresses,
+		// not as a page of its own (P3-2). It is still a page file, so it
+		// shares the theme, the navigation and the language switch.
+		if (stem === "404") continue;
 		routes[`/${stem}`] = `pages/${file}`;
 	}
 	return routes;
@@ -568,22 +589,27 @@ export class WebServer {
 		requested: string,
 		routes: Record<string, string>,
 	): void {
-		const items = Object.keys(routes)
-			.sort()
-			.map((url) => `<li><a href="${url}">${url === "/" ? "Run" : url.slice(1)}</a></li>`)
-			.join("");
-		const body =
-			`<!doctype html><html lang="en"><head><meta charset="utf-8">` +
-			`<title>Page not found — openttd-agent</title>` +
-			`<style>body{font:15px/1.6 system-ui,sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem}` +
-			`a{color:#f0a500}code{background:#1c1c22;padding:.1rem .35rem;border-radius:.25rem}</style></head><body>` +
-			`<h1>No page is served at <code>${requested}</code></h1>` +
-			`<p>These pages exist:</p><ul>${items}</ul>` +
-			`<p>If you expected a page here, this dashboard process may be older than the files on disk — ` +
-			`restart it so it picks up the current routes.</p></body></html>`;
 		// The operator sees the mismatch in the terminal too: the request, and the
 		// pages this process knows about.
 		console.warn(`[web] 404 ${requested} (pages: ${Object.keys(routes).join(", ")})`);
+		// The body is the **app shell** (P3-2): the same theme, the same
+		// navigation, the same language switch as every other page.
+		//
+		// 为什么不能是一段裸 HTML（2026-12-06）：仪表盘最常见的坏状态就是"点过去
+		// 看到 not found" ⇒ 一段没有主题、没有导航、**整页英文**的字符串读起来
+		// 像"仪表盘坏了"，而且在中文界面里它是一整页英文。
+		const file = path.join(PUBLIC_DIR, NOT_FOUND_PAGE);
+		let body: string;
+		try {
+			body = readFileSync(file, "utf8");
+		} catch {
+			// The shell file is missing (an old checkout): fall back to a short
+			// plain answer rather than a stack trace.
+			body =
+				`<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+				`<title>Page not found — openttd-agent</title></head><body>` +
+				`<h1>No page is served at <code>${escapeHtml(requested)}</code></h1></body></html>`;
+		}
 		res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(body);
 	}
 
@@ -604,6 +630,16 @@ export class WebServer {
 			// GET /api/version — which build produced these logs?
 			if (url.pathname === "/api/version" && req.method === "GET") {
 				return json(200, { version: this.version ?? "unknown" });
+			}
+
+			// GET /api/pages — which pages **this process** serves.
+			//
+			// Why the server owns this: the route table lives in the running
+			// process, so a dashboard older than the files on disk serves fewer
+			// pages than the disk has. The 404 page lists these, so the reader
+			// is never sent to an address that 404s again.
+			if (url.pathname === "/api/pages" && req.method === "GET") {
+				return json(200, { pages: Object.keys(pageRoutes()).sort() });
 			}
 
 			/**

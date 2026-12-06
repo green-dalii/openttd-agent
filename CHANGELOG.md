@@ -28,6 +28,13 @@
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
 
+- **The "page not found" answer is now a page of the dashboard.** It used to be a bare
+  English string with no theme, no navigation and no language switch, which read as "the
+  dashboard is broken" and leaked a whole page of English into the Chinese interface. It
+  now has the same shell as every other page, says which address was asked for, and lists
+  the pages **this process** serves (the route table lives in the running process, so a
+  dashboard older than the files on disk serves fewer pages than the disk has).
+
 - **A Chinese badge can no longer collapse into a vertical strip.** A flex row narrower than
   its label squeezed "已被取代" into four one-character lines - a defect no unit test can see
   and one that only appears when the container is narrow. Short labels now keep their width

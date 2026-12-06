@@ -21,6 +21,14 @@ window.I18nMessages = {
     "History": "历史",
     "Configure": "配置",
 
+    /* ---- 404 页（P3-2：它也在应用外壳里，所以也要能切中文） ---- */
+    "Page not found": "页面不存在",
+    "nothing is served at this address": "这个地址上没有页面",
+    "Nothing is served at": "这个地址上没有页面：",
+    "These pages exist:": "存在的页面有：",
+    "If you expected a page here, this dashboard process may be older than the files on disk - restart it so it picks up the current routes.":
+      "如果你以为这里有页面，那么这个仪表盘进程可能比磁盘上的文件旧 —— 重启它，让它认到现在的路由。",
+
     /* ---- Run 页：冷启动的三步引导 ---- */
     "Choose the model": "选择模型",
     "Set the limits": "设定上限",
@@ -425,6 +433,8 @@ window.I18nMessages = {
     "Change": "变化",
     "No history points yet — the curve fills in as the game runs.": "还没有历史点 —— 局跑起来曲线会自己长出来。",
     "openttd-agent · history": "openttd-agent · 历史",
+    "openttd-agent · not found": "openttd-agent · 页面不存在",
+    "not found": "页面不存在",
     "Conclusion": "结论",
     "run is archived here": "局都归档在这儿",
     "is it getting better — and why a run does not count": "是不是在变好 —— 以及一局为什么不算数",

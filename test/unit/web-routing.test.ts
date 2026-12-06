@@ -65,7 +65,7 @@ describe("web: page routing", () => {
 		}
 	});
 
-	it("answers a URL that is not a page with the page list, not a bare 'not found'", async () => {
+	it("answers a URL that is not a page with the app shell, not a bare 'not found'", async () => {
 		const server = new WebServer({ port: 0 });
 		await server.start();
 		const port = server.actualPort;
@@ -73,11 +73,22 @@ describe("web: page routing", () => {
 			const res = await fetch(`http://127.0.0.1:${port}/no-such-page`);
 			const body = await res.text();
 			expect(res.status).toBe(404);
-			expect(body).toContain("/compare");
-			expect(body).toContain("/sessions");
-			expect(body).toContain("/configure");
+			// The 404 page is a **page in the app shell** (P3-2): same theme,
+			// same navigation, same language switch - not a bare English string.
+			expect(body).toContain("/assets/css/style.css");
+			expect(body).toContain("/assets/js/common.js");
+			expect(body).toContain("/assets/js/i18n.js");
 			// The operator must be able to tell "wrong URL" from "old process".
 			expect(body).toMatch(/restart/i);
+			// The page list is the **server's** truth, fetched by the page.
+			const pages = await fetch(`http://127.0.0.1:${port}/api/pages`);
+			expect(pages.status).toBe(200);
+			const list = (await pages.json()) as { pages: string[] };
+			expect(list.pages).toContain("/compare");
+			expect(list.pages).toContain("/sessions");
+			expect(list.pages).toContain("/configure");
+			// The 404 page itself is not a page of its own.
+			expect(list.pages).not.toContain("/404");
 		} finally {
 			await server.stop();
 		}

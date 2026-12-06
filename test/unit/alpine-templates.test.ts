@@ -38,6 +38,7 @@ function allPageHtml(): Array<{ name: string; html: string }> {
 }
 
 const PAGES_DIR = join(process.cwd(), "src/web/public/pages");
+const url404 = "/404";
 
 describe("alpine: 页面模板结构", () => {
 	const pages = allPageHtml();
@@ -51,6 +52,12 @@ describe("alpine: 页面模板结构", () => {
 		const routes = pageRoutes();
 		for (const p of pages) {
 			const stem = p.name.replace(/\.html$/, "");
+			// The 404 page is served **with a 404 status** for unknown
+			// addresses, not as a page of its own (P3-2) ⇒ it has no route.
+			if (stem === "404") {
+				expect(routes[url404], "404 页不是自己的路由").toBeUndefined();
+				continue;
+			}
 			const url = stem === "live" ? "/" : `/${stem}`;
 			expect(routes[url], `${p.name} -> ${url}`).toBeDefined();
 		}
