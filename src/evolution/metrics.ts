@@ -983,55 +983,92 @@ export function degradationStats(rows: GameMetric[]): {
  *   例如 horizon 未达的局可以进某些统计，但它证明不了任何趋势。
  * 面板把排除**按原因分别计数**（D56：不许把不同原因压成一个数字）。
  */
-export type MetricExclusion =
-	| "stopped (paused)"
-	| "world frozen"
-	| "demo (not a real LLM)"
-	| "interrupted"
-	| "horizon not reached"
-	// Spend caps (P4): a run that was stopped early is not a failed attempt, and
-	// the dashboard counts exclusion reasons separately (D56).
-	| "token cap reached"
-	| "cost cap reached"
-	| "measurement window never opened"
-	| "cadence not honoured"
-	| "provider failed"
-	// The two provider failures are **different endings** (2026-12-03): the
-	// quota ran out (it recovers ⇒ the cell is worth retrying) vs the provider
-	// refused for another reason (a bad key or a broken request shape ⇒
-	// retrying is pointless). The ledger says which one it was.
-	| "provider quota exhausted"
-	| "outcome not measured";
+/**
+ * The named exclusions — a **closed set of ids** (2026-12-05, D-class audit).
+ *
+ * Why an id and not a sentence: the page shows this word to a reader, and the
+ * Chinese interface must not leak the server's English (D104). A sentence with
+ * numbers in it cannot be translated by whole-string matching (the D104 trap),
+ * so the **id** is the join key and the English sentence is only the fallback.
+ *
+ * The two provider failures stay apart (2026-12-03): the quota ran out (it
+ * recovers ⇒ the cell is worth retrying) vs the provider refused for another
+ * reason (a bad key or a broken request shape ⇒ retrying is pointless).
+ */
+export const METRIC_EXCLUSION_IDS = [
+	"not_measured",
+	"stopped_paused",
+	"world_frozen",
+	"demo_faux",
+	"interrupted",
+	"provider_quota_exhausted",
+	"provider_failed",
+	"token_cap",
+	"cost_cap",
+	"horizon_not_reached",
+	"measurement_window_never_opened",
+	"cadence_not_honoured",
+] as const;
+
+export type MetricExclusionId = (typeof METRIC_EXCLUSION_IDS)[number];
+
+/** The server's own wording per id — the fallback the page shows in English. */
+const METRIC_EXCLUSION_TEXT: Record<MetricExclusionId, string> = {
+	not_measured: "outcome not measured",
+	stopped_paused: "stopped (paused)",
+	world_frozen: "world frozen",
+	demo_faux: "demo (not a real LLM)",
+	interrupted: "interrupted",
+	provider_quota_exhausted: "provider quota exhausted",
+	provider_failed: "provider failed",
+	token_cap: "token cap reached",
+	cost_cap: "cost cap reached",
+	horizon_not_reached: "horizon not reached",
+	measurement_window_never_opened: "measurement window never opened",
+	cadence_not_honoured: "cadence not honoured",
+};
+
+/** A named exclusion: the stable id plus the server's wording. */
+export interface MetricExclusion {
+	/** The stable id (the front end localizes by id). */
+	id: MetricExclusionId;
+	/** The server's own wording (the canonical sentence; the fallback). */
+	text: string;
+}
+
+function exclusion(id: MetricExclusionId): MetricExclusion {
+	return { id, text: METRIC_EXCLUSION_TEXT[id] };
+}
 
 export function metricExclusion(m: GameMetric | null | undefined): MetricExclusion | null {
-	if (!m) return "outcome not measured";
+	if (!m) return exclusion("not_measured");
 	// 优先级：先判「被人停/世界冻住」（结果根本没跑完），再判「这是演示/被打断」，
 	// 最后才是「没到窗口/没计量」。一个局只报**第一个**命中原因，可复现。
-	if (m.blockedByPause === true) return "stopped (paused)";
-	if (m.worldFrozen === true) return "world frozen";
-	if (m.llmKind === "faux") return "demo (not a real LLM)";
-	if (m.status === "interrupted") return "interrupted";
+	if (m.blockedByPause === true) return exclusion("stopped_paused");
+	if (m.worldFrozen === true) return exclusion("world_frozen");
+	if (m.llmKind === "faux") return exclusion("demo_faux");
+	if (m.status === "interrupted") return exclusion("interrupted");
 	// **provider 故障结束的局不可比**（D148）：动作被外部截断 ⇒ 这一局说的不是
 	// 模型的事 ⇒ 具名（不许与“没到视界”压成同一个原因：D56）。
 	if (m.providerFailed === true) {
 		// The **kind** decides the name: "the quota ran out" is a cell worth
 		// retrying, "the provider failed" is not (D148 + 2026-12-03).
-		return m.providerFailureKind === "rate_limited" ? "provider quota exhausted" : "provider failed";
+		return exclusion(m.providerFailureKind === "rate_limited" ? "provider_quota_exhausted" : "provider_failed");
 	}
 	if (m.reachedHorizon === false) {
 		// Name the actual stop reason: "horizon not reached" is true but useless
 		// when a declared cap ended the run. Same predicate as the loop (D74).
 		const outcome = classifyOutcome(m);
-		if (outcome === "token_cap") return "token cap reached";
-		if (outcome === "cost_cap") return "cost cap reached";
-		return "horizon not reached";
+		if (outcome === "token_cap") return exclusion("token_cap");
+		if (outcome === "cost_cap") return exclusion("cost_cap");
+		return exclusion("horizon_not_reached");
 	}
 	// **测量窗口没打开的局不可比**（2026-11-16，E2 矩阵）：prebuilt 等不到"可运营
 	// 线路"就超时 ⇒ 窗口从未打开 ⇒ harness 自己的日志写着 "this run is NOT a valid
 	// measurement"。不排除它，矩阵就会拿「管理一条现成线路」与「从零自己建线」这两个
 	// **不同的问题**放在一张表里比（E2：6 格里 2 格如此）。
 	if (m.scenario === "prebuilt" && m.scenarioReason === "timeout") {
-		return "measurement window never opened";
+		return exclusion("measurement_window_never_opened");
 	}
 	// **节拍没生效的局不可比**（D152）：manifest 说这一局用 30 游戏日的决策节拍，
 	// 但冻结（模型思考时世界不动）没有对**每一次**决策生效 ⇒ 世界在模型思考时
@@ -1045,9 +1082,9 @@ export function metricExclusion(m: GameMetric | null | undefined): MetricExclusi
 	if (typeof cadenceDays === "number" && cadenceDays > 0) {
 		const confirmed = m.freeze?.confirmed ?? 0;
 		const watchdogTrips = m.freeze?.watchdogTrips ?? 0;
-		if (confirmed < (m.decisions ?? 0) || watchdogTrips > 0) return "cadence not honoured";
+		if (confirmed < (m.decisions ?? 0) || watchdogTrips > 0) return exclusion("cadence_not_honoured");
 	}
-	if (m.deliveredRun === null || m.deliveredRun === undefined) return "outcome not measured";
+	if (m.deliveredRun === null || m.deliveredRun === undefined) return exclusion("not_measured");
 	return null;
 }
 

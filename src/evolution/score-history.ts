@@ -61,7 +61,7 @@ export function pastRunScores(metrics: GameMetric[], opts: PastRunOptions): Scor
 		if (opts.sinceMs !== undefined && m.startedAt >= opts.sinceMs) continue; // the current run
 		const exclusion = metricExclusion(m);
 		if (exclusion) {
-			excludedReasons.push(exclusion);
+			excludedReasons.push(exclusion.text);
 			continue;
 		}
 		const sameScenario = (m.scenario ?? null) === (opts.scenario ?? null);

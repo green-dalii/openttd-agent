@@ -117,6 +117,22 @@
     return window.UI && typeof window.UI.term === "function" ? window.UI.term(id, fallback) : fallback;
   }
 
+  /**
+   * A named exclusion, localized by id (2026-12-05).
+   *
+   * The server sends `{id, text}`; the page owns no vocabulary of its own.
+   */
+  function exclusionText(excluded) {
+    // `null` stays `null` (not excluded); a reason is always a string.
+    if (excluded === null || excluded === undefined) return null;
+    if (typeof excluded === "string") return excluded;
+    if (window.UI && typeof window.UI.exclusionText === "function") {
+      return window.UI.exclusionText(excluded);
+    }
+    const id = String(excluded.id || "");
+    return term(`exclusion.${id}`, String(excluded.text || id));
+  }
+
   /** The unit of a paired metric, by its id (the server's registry owns the wording). */
   function unitOf(metricId, fallback) {
     return term(`metric.${metricId}.unit`, fallback);
@@ -237,7 +253,7 @@
         id: String((run && run.id) || ""),
         model: String((run && run.model) || "unknown"),
         seed: Number((run && run.seed) || 0),
-        excluded: String((run && run.excluded) || "") || null,
+        excluded: (run && run.excluded ? exclusionText(run.excluded) : "") || null,
         lines: { known: lines !== null, text: lines === null ? "—" : String(lines) },
         deliveredPerLine: oneReading(run && run.deliveredPerLine),
         operatingProfitPerLine: oneReading(run && run.operatingProfitPerLine),
@@ -280,7 +296,13 @@
   /** The runs left out, counted by reason (the server's own reasons). */
   function exclusionRows(payload) {
     const list = payload && Array.isArray(payload.exclusions) ? payload.exclusions : [];
-    return list.map((e) => ({ reason: String(e.reason ?? ""), count: Number(e.count ?? 0) }));
+    // The server sends `{id, reason, count}`: the page localizes by id and
+    // falls back to the server's wording (the reason is a closed set).
+    return list.map((e) => ({
+      id: String(e.id ?? ""),
+      reason: exclusionText({ id: String(e.id ?? ""), text: String(e.reason ?? "") }),
+      count: Number(e.count ?? 0),
+    }));
   }
 
   /**
@@ -499,7 +521,7 @@
       model: String(r.model ?? ""),
       seed: Number(r.seed ?? 0),
       backend: r.backend ? String(r.backend) : "",
-      excluded: r.excluded ? String(r.excluded) : "",
+      excluded: r.excluded ? exclusionText(r.excluded) || "" : "",
       perDay: typeof r.deliveredPerGameDay === "number" ? r.deliveredPerGameDay : null,
       costKnown: r.costKnown === true,
       link: `/sessions?run=${encodeURIComponent(String(r.id ?? ""))}`,

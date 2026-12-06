@@ -11,6 +11,14 @@
 
 ### Added
 
+- **A named exclusion now carries an id, so the Chinese interface stops leaking the server's English.**
+  The server said why a run is not comparable as an English sentence ("provider quota exhausted"), and
+  the page could only copy it - so the Chinese dashboard showed English in the middle of a Chinese
+  sentence, and a sentence with numbers in it cannot be translated by whole-string matching anyway.
+  The exclusion is now a **closed set of ids** (`not_measured`, `provider_quota_exhausted`,
+  `cadence_not_honoured`, ...) with the server's sentence as the fallback: the page localizes by id, the
+  server keeps one canonical wording, and a new id without a translation fails the gate.
+
 - **The History page now shows the paired memory comparison.** The Memory panel gained the statistic
   the memory question is actually asked with: **one card per denominator** (operating profit per game
   day and per decision - the two can disagree, and the company reading is not a strategy reading),

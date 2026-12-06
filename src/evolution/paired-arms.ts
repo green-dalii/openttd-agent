@@ -217,8 +217,8 @@ function readingOf(m: GameMetric, metric: PairedArmMetric): number | null {
  */
 function runExclusion(m: GameMetric): string | null {
 	const reason = metricExclusion(m);
-	if (reason === null || reason === "outcome not measured") return null;
-	return reason;
+	if (reason === null || reason.id === "not_measured") return null;
+	return reason.text;
 }
 
 /** The memory the run actually received (the dose). */

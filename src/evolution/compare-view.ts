@@ -16,7 +16,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { metricExclusion, type GameMetric } from "./metrics.js";
+import { metricExclusion, type GameMetric, type MetricExclusion } from "./metrics.js";
 import { buildScorecard, type BenchConditions, type ModelCard } from "./scorecard.js";
 import { normalizeRun } from "./normalized.js";
 import type { LedgerCollision } from "./store.js";
@@ -34,7 +34,7 @@ export interface CompareRun {
 	backend: string | null;
 	status: string;
 	/** Why the run was left out (null = it counts). */
-	excluded: string | null;
+	excluded: MetricExclusion | null;
 	/** Cargo + passengers delivered per game day (null when either side is unknown). */
 	deliveredPerGameDay: number | null;
 	deliveredRun: number | null;
@@ -69,6 +69,9 @@ export interface CompareRun {
 
 /** How many runs were left out, per reason. */
 export interface ExclusionCount {
+	/** The stable id of the reason (the page localizes by it). */
+	id: string;
+	/** The server's own wording (the fallback). */
 	reason: string;
 	count: number;
 }
@@ -302,14 +305,15 @@ export function buildCompareView(
 	const models = buildScorecard(scoped, opts.conditions ? { conditions: opts.conditions } : {}).models;
 
 	// The exclusions: counted by the existing reason enum.
-	const counts = new Map<string, number>();
+	const counts = new Map<string, { reason: string; count: number }>();
 	for (const m of scoped) {
 		const why = metricExclusion(m);
 		if (!why) continue;
-		counts.set(why, (counts.get(why) ?? 0) + 1);
+		const seen = counts.get(why.id);
+		counts.set(why.id, { reason: why.text, count: (seen?.count ?? 0) + 1 });
 	}
 	const exclusions: ExclusionCount[] = [...counts.entries()]
-		.map(([reason, count]) => ({ reason, count }))
+		.map(([id, v]) => ({ id, reason: v.reason, count: v.count }))
 		.sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
 
 	// The paired comparison: only when exactly two models are selected.

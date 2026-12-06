@@ -30,12 +30,12 @@ function row(over: Record<string, unknown> = {}) {
 describe("报告里的排除原因也点名上限（P4 验收：单列，不并进 horizon）", () => {
 	it("token 上限 → \"token cap reached\"", () => {
 		const row = { reachedHorizon: false, llmKind: "real", status: "aborted", deliveredRun: 0, totalTokens: 9354, manifest: { tokenLimit: 6000 } };
-		expect(metricExclusion(row as never)).toBe("token cap reached");
+		expect(metricExclusion(row as never)).toMatchObject({ id: "token_cap" });
 	});
 
 	it("没有上限时仍是 \"horizon not reached\"（行为不变）", () => {
 		const row = { reachedHorizon: false, llmKind: "real", status: "aborted", deliveredRun: 0, totalTokens: 9354, manifest: {} };
-		expect(metricExclusion(row as never)).toBe("horizon not reached");
+		expect(metricExclusion(row as never)).toMatchObject({ id: "horizon_not_reached" });
 	});
 });
 

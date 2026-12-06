@@ -86,14 +86,14 @@ describe("决策节拍（D152）", () => {
 				...base,
 				freeze: { confirmed: 0, unconfirmed: 3, failures: 0, watchdogTrips: 0, maxHoldMs: 0 },
 			} as unknown as GameMetric),
-		).toBe("cadence not honoured");
+		).toMatchObject({ id: "cadence_not_honoured" });
 		// 冻结成功过，但少于决策数 ⇒ 有一部分决策没冻住 ⇒ 窗口漂了。
 		expect(
 			metricExclusion({
 				...base,
 				freeze: { confirmed: 2, unconfirmed: 1, failures: 0, watchdogTrips: 0, maxHoldMs: 0 },
 			} as unknown as GameMetric),
-		).toBe("cadence not honoured");
+		).toMatchObject({ id: "cadence_not_honoured" });
 		// 每次决策都冻住了 ⇒ 窗口就是声明的那个 ⇒ 不排除。
 		expect(
 			metricExclusion({
@@ -108,7 +108,7 @@ describe("决策节拍（D152）", () => {
 				...base,
 				freeze: { confirmed: 3, unconfirmed: 0, failures: 0, watchdogTrips: 1, maxHoldMs: 900000 },
 			} as unknown as GameMetric),
-		).toBe("cadence not honoured");
+		).toMatchObject({ id: "cadence_not_honoured" });
 		// 没开节拍的局不受这条约束（旧数据照旧）。
 		expect(
 			metricExclusion({

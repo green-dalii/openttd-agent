@@ -66,6 +66,11 @@ interface UiModule {
 	term(id: string, fallback: string): string;
 	/** The unit of a paired metric, by the metric's id. */
 	termUnit(metricId: string, fallback: string): string;
+	/**
+	 * A named exclusion (the server sends `{id, text}`): localized by id.
+	 * `null` stays `null` — that means "not excluded", not "no reason".
+	 */
+	exclusionText(excluded: { id?: string; text?: string } | string | null | undefined): string | null;
 	/** Make an Alpine component redraw itself when the language changes. */
 	bindLocale(component: any): void;
 	/**

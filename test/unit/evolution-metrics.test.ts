@@ -1086,7 +1086,7 @@ describe("测量窗口没打开 ⇒ 不可比", () => {
 	};
 
 	it("prebuilt 超时（窗口没打开）的局被排除，并具名", () => {
-		expect(metricExclusion(base as never)).toBe("measurement window never opened");
+		expect(metricExclusion(base as never)).toMatchObject({ id: "measurement_window_never_opened" });
 	});
 
 	it("正常就绪的局照常可比", () => {

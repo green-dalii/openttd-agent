@@ -125,7 +125,7 @@
     const runs = rows.map((m, i) => {
       const d = m.deliveredRun;
       const deliveredRun = typeof d === "number" && Number.isFinite(d) ? d : null;
-      const excluded = m.excluded === undefined ? "not marked" : m.excluded;
+      const excluded = m.excluded === undefined ? "not marked" : U.exclusionText(m.excluded);
       return {
         key: String(m.id ?? i),
         order: i + 1,

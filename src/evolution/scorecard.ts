@@ -243,7 +243,9 @@ export function buildScorecard(
 		if (m.llmModel) bucket.requested.add(m.llmModel);
 		const why = metricExclusion(m);
 		if (why) {
-			bucket.excluded.push(why);
+			// The CLI prints the server's own sentence; the id travels with it
+			// so a page can localize (the reason is a closed set of ids).
+			bucket.excluded.push(why.text);
 			bucket.excludedRows.push(m);
 		} else bucket.used.push(m);
 	}

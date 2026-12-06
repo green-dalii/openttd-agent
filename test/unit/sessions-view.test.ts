@@ -121,6 +121,14 @@ function load(
 		// The server's vocabulary, localized by id (B5): the badge shows the
 		// translated class name, not the raw id.
 		term: (id: string, fallback: string) => (id === "outcome.delivered" ? "交付了" : fallback),
+		// The named exclusion: the server sends {id, text}; the page localizes
+		// by id and falls back to the server's wording.
+		exclusionText: (v: unknown) => {
+			if (v === null || v === undefined) return null;
+			if (typeof v === "string") return v;
+			const o = v as { id?: string; text?: string };
+			return o.id === "stopped_paused" ? "被人停掉了" : String(o.text ?? o.id ?? "");
+		},
 	};
 	const sandbox: Record<string, unknown> = {
 		document: { getElementById: () => null, addEventListener: () => {}, querySelectorAll: () => [] },

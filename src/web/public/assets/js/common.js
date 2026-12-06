@@ -977,6 +977,22 @@ function termUnit(metricId, fallback) {
   return term(`metric.${metricId}.unit`, fallback);
 }
 
+/**
+ * A **named exclusion** shown to the reader (2026-12-05, D-class audit).
+ *
+ * The server sends `{id, text}` (a closed set of ids); the page owns no
+ * vocabulary of its own ⇒ it localizes by id and falls back to the server's
+ * wording. A legacy row may still carry the plain sentence.
+ */
+function exclusionText(excluded) {
+  // `null` means **not excluded** and must stay `null`: the pages test it to
+  // decide whether a run is comparable (a reason is always a string).
+  if (excluded === null || excluded === undefined) return null;
+  if (typeof excluded === "string") return excluded;
+  const id = String(excluded.id || "");
+  return term(`exclusion.${id}`, String(excluded.text || id));
+}
+
 /** The four states a reading can be in (the server's closed set). */
 const VERDICT_STATES = ["measured", "not_measured", "failed", "excluded"];
 
@@ -1087,7 +1103,7 @@ window.UI = {
   fmtInt, fmtMoney, fmtTok, fmtCost, fmtCostKnown, fmtDuration, fmtAgo, fmtClock, fmtPct, fmtGameDate,
   deltaClass, deltaChip,
   // i18n
-  term, termUnit, bindLocale,
+  term, termUnit, exclusionText, bindLocale,
   // the one verdict card
   verdictCard, verdictValueText, verdictCiText, verdictNeedText, VERDICT_STATES,
   // events

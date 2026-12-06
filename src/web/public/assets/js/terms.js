@@ -159,6 +159,20 @@ window.I18nTerms = {
 	"verdictState.failed": "失败",
 	"verdictState.excluded": "被排除",
 
+	/* ---- 具名排除原因（闭集：服务端给 id，页面按 id 翻）---- */
+	"exclusion.not_measured": "读数没测到",
+	"exclusion.stopped_paused": "被人停掉了",
+	"exclusion.world_frozen": "世界被冻住了",
+	"exclusion.demo_faux": "演示局（不是真模型）",
+	"exclusion.interrupted": "被中断",
+	"exclusion.provider_quota_exhausted": "provider 配额用完（会恢复 ⇒ 这一格值得重跑）",
+	"exclusion.provider_failed": "provider 故障结束",
+	"exclusion.token_cap": "token 上限到了",
+	"exclusion.cost_cap": "花费上限到了",
+	"exclusion.horizon_not_reached": "没到视界",
+	"exclusion.measurement_window_never_opened": "测量窗口从未打开",
+	"exclusion.cadence_not_honoured": "决策节拍没兑现",
+
 	/* ---- 配对差的点图（图的图例与横轴）---- */
 	"pairedChart.pair": "种子 {0}",
 	"pairedChart.mean": "平均差",

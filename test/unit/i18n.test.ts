@@ -20,6 +20,7 @@ import { PAIRED_METRICS } from "../../src/evolution/bench-stats.js";
 import { DELIVERED_MEASURE_ID, SPLIT_MEASURE_ID } from "../../src/evolution/scorecard.js";
 import { PAIRED_ARM_READINGS, PAIRED_ARM_EXCLUSION_IDS } from "../../src/evolution/paired-arms.js";
 import { MEASUREMENT_STATES, VERDICT_IDS } from "../../src/evolution/verdict.js";
+import { METRIC_EXCLUSION_IDS } from "../../src/evolution/metrics.js";
 
 const PUBLIC = join(process.cwd(), "src/web/public");
 const ASSETS = join(PUBLIC, "assets/js");
@@ -184,6 +185,12 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 			if (!t[`verdictState.${state}`]) missing.push(`verdictState.${state}`);
 		}
 		expect(missing, `这些判决 id 没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("排除原因的 id 都有词条（页面按 id 翻 ⇒ 漏一个就默默回落成英文）", () => {
+		const t = terms();
+		const missing = METRIC_EXCLUSION_IDS.filter((id) => !t[`exclusion.${id}`]);
+		expect(missing, `这些排除原因没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
 	it("度量口径都有词条", () => {

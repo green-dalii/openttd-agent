@@ -34,7 +34,7 @@ interface CompareView {
 		splitMeasure: string;
 		splitKnown: boolean;
 	}[];
-	exclusionRows(payload: unknown): { reason: string; count: number }[];
+	exclusionRows(payload: unknown): { id: string; reason: string; count: number }[];
 	comparison(payload: unknown): { verdict: string; message: string; pairs: number; known: boolean } | null;
 	comparisonRows(payload: unknown): {
 		axis: string;
@@ -193,7 +193,7 @@ const PAYLOAD = {
 			growth: { verdict: "not determinable", slopePerRun: null, message: "too few runs" },
 		},
 	],
-	exclusions: [{ reason: "stopped (paused)", count: 1 }],
+	exclusions: [{ id: "stopped_paused", reason: "stopped (paused)", count: 1 }],
 	comparison: {
 		design: "paired",
 		modelA: "model-a",
@@ -278,7 +278,7 @@ describe("CompareView", () => {
 
 	it("shows the exclusion counts by reason", () => {
 		const v = load();
-		expect(v.exclusionRows(PAYLOAD)).toEqual([{ reason: "stopped (paused)", count: 1 }]);
+		expect(v.exclusionRows(PAYLOAD)).toEqual([{ id: "stopped_paused", reason: "stopped (paused)", count: 1 }]);
 	});
 
 	it("shows every outcome class the server counted, with the server's names", () => {
