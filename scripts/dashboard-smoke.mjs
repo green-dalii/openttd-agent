@@ -610,6 +610,49 @@ for (const path of PAGE_URLS) {
     returnByValue: true,
   });
   const zhList = zhTexts.result?.value ?? [];
+  /* --- CJK 竖排塌陷守卫（P2-5 / E1–E2）-------------------------------
+   * 现象：「已被取代」「被排除」这类**中文徽章**被 flex 挤成竖排（每个字一行）。
+   * 根因：flex 子项的**最小内容宽度 = 一个汉字** ⇒ 容器一窄就竖排。
+   * ⇒ 守卫：**元素自己渲染的中文若高到放不下两行，就是塌陷**。
+   *
+   * 为什么必须在**中文界面**下查：塌陷只发生在中文徽章上 ⇒ 英文界面永远通过。
+   * 为什么必须永久守卫：它是**视觉**缺陷，单测看不见；而且只在**窄容器**里
+   * 出现 ⇒ 宽屏通过、真实布局失败（2026-12-04 实测）。
+   * ------------------------------------------------------------------ */
+  const cjk = await send("Runtime.evaluate", {
+    expression: `(() => {
+      const CJK = /[\u4e00-\u9fff]/;
+      const bad = [];
+      for (const el of document.querySelectorAll("body *")) {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        // The text this element renders ITSELF (not its children's).
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join("").trim();
+        if (!own || !CJK.test(own)) continue;
+        const count = (own.match(/[\u4e00-\u9fff]/g) || []).length;
+        if (count < 2) continue;
+        const fs = parseFloat(cs.fontSize) || 16;
+        const lh = parseFloat(cs.lineHeight) || fs * 1.4;
+        // 竖排的**签名**有两个条件，缺一不可：
+        //   ① 宽度放不下**两个**汉字（⇒ 每行只有一个字）；
+        //   ② 高度超过**两行**（⇒ 真的有字被拆成了多行）。
+        // 只看高度会把「一段中文换行」误判成竖排（真机 2026-12-06 实测：
+        // 七个空态提示全部误报）。
+        const fitsTwoGlyphs = rect.width >= fs * 1.9;
+        const spansTwoLines = rect.height >= lh * 1.9;
+        if (!fitsTwoGlyphs && spansTwoLines) {
+          bad.push({ tag: el.tagName, cls: el.className && String(el.className).slice(0, 60), text: own.slice(0, 30), h: Math.round(rect.height), w: Math.round(rect.width) });
+        }
+      }
+      return bad.slice(0, 10);
+    })()`,
+    returnByValue: true,
+  });
+  for (const b of cjk.result?.value || []) {
+    pageProblems.push(`${path}: <${b.tag} class="${b.cls}"> "${b.text}" 是竖排（${b.w}x${b.h}px）`);
+  }
   const enTexts = await send("Runtime.evaluate", {
     expression: `(async () => { window.I18n && window.I18n.setLocale('en'); await new Promise(r => setTimeout(r, 600)); return ${I18N_COLLECT}; })()`,
     awaitPromise: true,

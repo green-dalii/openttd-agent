@@ -28,6 +28,12 @@
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
 
+- **A Chinese badge can no longer collapse into a vertical strip.** A flex row narrower than
+  its label squeezed "已被取代" into four one-character lines - a defect no unit test can see
+  and one that only appears when the container is narrow. Short labels now keep their width
+  and never break, and the smoke check walks every page in the Chinese interface and fails
+  if any element renders two or more Chinese characters one per line.
+
 - **The Memory panel now separates what the agent did from how the game ended.**
   The lesson library was one wall of text in which a reader could not find "what did the
   agent do last time". Lessons are now two collapsible groups - **actions** (the executor

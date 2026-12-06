@@ -685,6 +685,18 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
 /* 尾部的徽章（「已被取代」）：**不许**被挤成竖排 ⇒ 不参与收缩 + 不换行
    （D167：flex 子项的最小内容宽度 = 一个汉字）。 */
 .mem-library li > .dim { flex: 0 0 auto; white-space: nowrap; }
+/* --- CJK 竖排塌陷的**通用**守卫（P2-5）--------------------------------
+   根因：flex 子项的**最小内容宽度 = 一个汉字** ⇒ 容器一窄，"已被取代"就被
+   拆成"已/被/取/代"四行（D167 的真实截图）。
+   ⇒ 规则：**任何 flex 行里的短徽章都不可收缩、不断行**。
+   这里覆盖的是全站通用的一组"短标签"类；**冒烟检查**（scripts/dashboard-smoke.mjs）
+   另有一道运行时守卫：中文界面里出现"每行只有一个字"的元素就报错。
+   -------------------------------------------------------------------- */
+.mem-kind, .badge, .tag, .chip, .vcard-state, .cmp-group-facts span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  word-break: keep-all;
+}
 .mem-body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 /* lesson 行：徽章 + 首行 + 元信息 + 取代徽章 ⇒ **一行**（E3）。 */
 .memory-section .mem-library li { align-items: baseline; gap: 8px; }
