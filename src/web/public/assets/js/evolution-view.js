@@ -82,18 +82,29 @@ window.EvolutionView = (function () {
         // 读一次 localeTick：切语言时重算（否则判决停在旧语言）。
         void this.localeTick;
         const a = this.arms();
-        if (!a) return "No data yet.";
+        if (!a) return U.term("verdict.arms.noData", "No data yet.");
         const card = U.verdictCard(a.verdictCard);
-        if (!card) return "No data yet.";
+        if (!card) return U.term("verdict.arms.noData", "No data yet.");
         if (card.id === "arms.conclusive") {
+          // The sentence is a **template with placeholders** (D169): a sentence
+          // with a number in it can never be matched by whole-string lookup ⇒
+          // the frame and the direction word are both translated here.
           const d = card.value;
-          const dir = d === null ? "no measurable" : d > 0 ? "better" : d < 0 ? "worse" : "identical";
-          const amount = d === null ? "" : ` by ${U.fmtMoney(Math.abs(d))}`;
-          return `${card.word}: runs with lessons ended ${dir}${amount} on average.`;
+          const dirId =
+            d === null ? "none" : d > 0 ? "better" : d < 0 ? "worse" : "identical";
+          const dir = U.term(`verdict.direction.${dirId}`, dirId);
+          const amount = d === null ? "" : ` ${U.fmtMoney(Math.abs(d))}`;
+          return U.term("verdict.arms.sentence.conclusive", "{0}: runs with lessons ended {1}{2} on average.")
+            .replace("{0}", card.word)
+            .replace("{1}", dir)
+            .replace("{2}", amount);
         }
         // Not conclusive: the word, then **why** (the named reasons).
-        const why = card.reasons.map((r) => r.text).join("; ");
-        return why ? `${card.word} (${why}).` : `${card.word}.`;
+        const join = U.term("verdict.arms.reasonJoin", "; ");
+        const why = card.reasons.map((r) => r.text).join(join);
+        return why
+          ? U.term("verdict.arms.withReasons", "{0} ({1}).").replace("{0}", card.word).replace("{1}", why)
+          : `${card.word}.`;
       },
 
       /** The arms' verdict as a card (the state badge: measured / not measured…). */

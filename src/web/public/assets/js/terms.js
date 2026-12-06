@@ -213,6 +213,20 @@ window.I18nTerms = {
 	/* ---- 判决背后的具名理由 ---- */
 	"verdictReason.arms.short_arm": "有记忆那一臂的局数不够",
 	"verdictReason.arms.short_control_arm": "对照那一臂的局数不够",
+	/* ---- 两臂判决的**句子**（页面自己拼的框架 ⇒ 必须是模板）----
+	 *
+	 * 为什么在 terms.js 而不是 locales.js：locales.js 是**整串**匹配（键 = 源文），
+	 * 而这些句子**带数字**（"… by £12 on average"）⇒ 整串匹配不上（D169）⇒
+	 * 做成**带占位符的模板**由页面回填。
+	 */
+	"verdict.arms.sentence.conclusive": "{0}：有记忆的臂平均{1}{2}。",
+	"verdict.arms.noData": "还没有数据。",
+	"verdict.arms.withReasons": "{0}（{1}）。",
+	"verdict.arms.reasonJoin": "；",
+	"verdict.direction.better": "更好",
+	"verdict.direction.worse": "更差",
+	"verdict.direction.identical": "持平",
+	"verdict.direction.none": "没有可比的差异",
 
 	/* ---- 旋钮取值（取值本身仍是服务端的 id；这里只是显示名） ---- */
 	"knob.scenario.freeform": "自由开局",

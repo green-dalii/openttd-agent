@@ -28,6 +28,11 @@
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
 
+- **The two-arm verdict sentence is now a template.** The page composed it in English with the
+  difference in it ("runs with lessons ended better by \u00a312 on average") - a sentence with a number
+  in it can never be matched by whole-string lookup, so the Chinese interface showed English. The
+  frame and the direction words are now vocabulary entries, and the page fills the numbers in.
+
 - **A named exclusion now carries an id, so the Chinese interface stops leaking the server's English.**
   The server said why a run is not comparable as an English sentence ("provider quota exhausted"), and
   the page could only copy it - so the Chinese dashboard showed English in the middle of a Chinese
