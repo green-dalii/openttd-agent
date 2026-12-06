@@ -28,6 +28,11 @@
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
 
+- **The History page has one navigation, not two.** The header had four anchor chips
+  (conclusion / training / runs / memory) *and* a main navigation, so a reader could not
+  tell which one to use. The chips are gone; the section titles now stick below the header
+  instead, so scrolling says where you are without a second control to click.
+
 - **The "page not found" answer is now a page of the dashboard.** It used to be a bare
   English string with no theme, no navigation and no language switch, which read as "the
   dashboard is broken" and leaked a whole page of English into the Chinese interface. It

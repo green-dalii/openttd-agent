@@ -851,6 +851,33 @@ function renderChrome() {
   // 统一页头时删掉，而不是把它复制到另外三页。
   el.innerHTML = `<h1>openttd-agent <span class="dim">${esc(label)}</span></h1>` + renderNav(active);
   renderLangSwitch(el.parentElement || el);
+  syncHeaderHeight();
+}
+
+/**
+ * The sticky header's height, published as `--header-h`.
+ *
+ * 为什么需要：分节标题（.group）要**吸在顶栏下面**（P3-1）⇒ 它必须知道顶栏有多高。
+ * 而顶栏高度是**内容决定的**（窄屏时 runbar 会换行）⇒ 写死一个像素值会在某个
+ * 宽度下错位（标题被顶栏盖住，或者留一道缝）。
+ *
+ * 变化时重算：窗口改宽、runbar 的数字变长（局数变了）都会改高度 ⇒ 监听
+ * ResizeObserver；没有它就退化成只在首屏算一次（错位一次）。
+ */
+function syncHeaderHeight() {
+  const header = document.querySelector("header");
+  if (!header) return;
+  const apply = () => {
+    const h = Math.round(header.getBoundingClientRect().height);
+    if (h > 0) document.documentElement.style.setProperty("--header-h", h + "px");
+  };
+  apply();
+  if (typeof ResizeObserver === "undefined") {
+    window.addEventListener("resize", apply);
+    return;
+  }
+  const ro = new ResizeObserver(apply);
+  ro.observe(header);
 }
 
 /**

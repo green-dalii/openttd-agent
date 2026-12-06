@@ -139,10 +139,9 @@ main { padding: var(--sp-4) var(--sp-5) 64px; max-width: 1360px; margin: 0 auto;
 
 /* ------------------------- History: TOC + folded evidence -------------------------
  * 整页是"结论 → 列表 → 选中局的证据"，需要定位手段（审计 A9）与折叠的证据层（A10/A12）。 */
-.toc { display: flex; flex-wrap: wrap; gap: var(--sp-2); font-size: 11.5px; }
-.toc a { color: var(--muted); text-decoration: none; padding: 2px 9px; border: 1px solid var(--line);
-  border-radius: 999px; }
-.toc a:hover { color: var(--ink); border-color: var(--line-strong); }
+/* 页内锚点芯片（.toc）**已退役**（P3-1）：它与顶部的主导航构成"一屏两套导航"。
+   保留这几行只为让旧样式不至于误用；页面里不再有 .toc 元素。 */
+.toc { display: none; }
 details.evidence { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 10px; margin: 10px 0; }
 details.evidence > summary { cursor: pointer; font-size: 12px; color: var(--ink-dim); }
 details.evidence > summary:hover { color: var(--ink); }
@@ -206,7 +205,19 @@ details.evidence[open] > summary { margin-bottom: 6px; }
 .snap-legend .lg-depot i { background: #5ac8fa; }
 
 /* ------------------------------ grouping ------------------------------ */
-.group { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 calc(-1 * var(--sp-1)); }
+/* 分节标题：**吸顶**（P3-1）。页内不再有第二套锚点导航 ⇒ 读者靠它定位：
+   滚到哪一节，那一节的标题就停在顶栏下面。
+   ⇒ 粘性定位的约束范围是**包含块**（父元素的内容盒）⇒ 每个分节用 .sec 把自己
+     的标题与内容包在一起（`src/web/public/pages/sessions.html`）⇒ 标题只在自己
+     那一节里吸顶，滚过这一节就跟着走 ⇒ 不会几节标题叠在一起。 */
+.sec { position: relative; }
+.group {
+  display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 calc(-1 * var(--sp-1));
+  position: sticky; top: var(--header-h, 52px); z-index: 20;
+  padding: 6px 0 4px; background: var(--bg);
+}
+/* 页首的引导（不是分节标题）⇒ 不吸顶。 */
+.group.intro { position: static; }
 .group h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
 .group .rule { flex: 1; height: 1px; background: var(--line); }
 

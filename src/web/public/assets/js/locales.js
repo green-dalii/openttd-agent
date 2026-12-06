@@ -82,6 +82,7 @@ window.I18nMessages = {
     "Result / Efficiency / Reliability / Growth": "成绩 / 效率 / 可靠性 / 成长",
     "Model": "模型",
     "Runs": "局数",
+    "every game, and the one you are looking at": "每一局，以及你正在看的那一局",
     "Excluded": "被排除",
     "Result": "成绩",
     "Efficiency": "效率",

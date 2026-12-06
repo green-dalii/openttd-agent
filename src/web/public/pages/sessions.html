@@ -44,19 +44,19 @@
         </div>
       </template>
     </section>
-    <!-- 页内目录（不是站点导航：站点导航只有 common.js 的 renderChrome() 一个来源，
-         见本页的可测守卫）。role=navigation 让它仍是可识别的导航地标。 -->
     <p class="hint" x-show="collisionNote()" x-text="collisionNote()"></p>
-    <div class="toc" role="navigation" aria-label="sections">
-      <a href="#conclusion" x-show="metrics.length">Conclusion</a>
-      <a href="#training">Training</a>
-      <a href="#runs">Runs</a>
-      <a href="#memory">Memory</a>
-    </div>
+    <!-- 页内**没有第二套导航**（P3-1）：原来这里有一排锚点芯片（结论/训练/局数/记忆），
+         顶部又有一套主导航 ⇒ 一屏两套导航，读者不知道该用哪个。
+         ⇒ 现在只有顶部那套；页内的定位靠**粘性分节标题**（.group 吸顶）——
+         滚到哪一节，标题就停在顶上，不需要再点一次。 -->
 
-    <div class="group"><h2>History</h2><div class="rule"></div>
+    <div class="group intro"><h2>History</h2><div class="rule"></div>
       <span class="dim">every <code>--watch</code> / <code>--agent</code> run is archived here</span></div>
 
+    <!-- 每个分节**自己**包住它的标题与内容（P3-1）：粘性定位的约束范围是
+         **包含块**（父元素的内容盒）⇒ 标题与内容同属一个 .sec 时，标题只在这一节
+         里吸顶，滚过这一节就跟着走 ⇒ 不会几节标题叠在一起。 -->
+    <div class="sec">
     <div class="group"><h2>Training</h2><div class="rule"></div>
       <span class="dim">is it getting better &mdash; and why a run does not count</span></div>
 
@@ -89,6 +89,11 @@
       <p class="dim">deliveredRun = cargo + passengers delivered per run window (game days). Filled points are comparable runs;
         hollow points are excluded, each with its named reason (a stopped run is not a failed run).</p>
     </section>
+    </div><!-- /.sec -->
+
+    <div class="sec">
+    <div class="group"><h2>Runs</h2><div class="rule"></div>
+      <span class="dim">every game, and the one you are looking at</span></div>
 
     <section class="grid split-12" id="runs">
       <div class="panel">
@@ -360,6 +365,7 @@
         </template>
       </ol>
     </section>
+    </div><!-- /.sec -->
 
     <section class="panel" x-show="compareOpen" :hidden="!compareOpen">
       <div class="panel-head"><h2>Comparison <span class="dim">selected vs. another run</span></h2>
