@@ -28,6 +28,14 @@
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
 
+- **The Memory panel now separates what the agent did from how the game ended.**
+  The lesson library was one wall of text in which a reader could not find "what did the
+  agent do last time". Lessons are now two collapsible groups - **actions** (the executor
+  reported which builds) and **results** (a reading of how the game ended) - and the split
+  is the server's call (`src/evolution/lesson-kind.ts`), not the page's. Each lesson is one
+  line with its evidence folded away, so the actions fit on one screen. The retired `do` /
+  `avoid` badge is gone: experience is an observation, not an instruction.
+
 - **An unknown cost now says why it is unknown.** A model with no price table reports no
   spend, and the bare word "unknown" did not say **which** reading was missing - the token
   count sits right next to it, so the reader took the token number for the price. The cost

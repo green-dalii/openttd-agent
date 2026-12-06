@@ -49,7 +49,9 @@ interface EvModel {
 	operatingLabels(): string[];
 	moneySeries(): { data: number[] }[];
 	moneyLabels(): string[];
-	lessonRows(): { text: string; kindLabel: string; superseded: boolean; evidence: string }[];
+	lessonRows(): { text: string; kind: string; kindLabel: string; superseded: boolean; evidence: string }[];
+	actionLessons(): { text: string; kind: string; kindLabel: string }[];
+	resultLessons(): { text: string; kind: string; kindLabel: string }[];
 	strategyRows(): {
 		id: string;
 		label: string;
@@ -523,22 +525,44 @@ describe("evolution-view: lesson 库", () => {
 		expect(m.lessonRows().map((l) => l.text)).toEqual(["high", "low"]);
 	});
 
-	it("区分 do / avoid 并带证据与来源(用户要能判断可信度)", () => {
+	it("按服务端给的类别分组，并带证据与来源(用户要能判断可信度)", () => {
 		const m = withData({
 			lessons: [
 				{
-					text: "avoid long routes",
-					kind: "dont",
+					text: "route job 101 was reported built",
+					kind: "action",
+					kindLabel: "what was done",
 					confidence: 0.6,
 					evidence: ["money -40000", "routes 3"],
 					sourceSessionId: "prev-1",
 					sourceSeed: 7,
 				},
+				{
+					text: "the run finished with 3 stations",
+					kind: "result",
+					kindLabel: "how it ended",
+					confidence: 0.5,
+					evidence: ["stations 3"],
+					sourceSessionId: "prev-1",
+					sourceSeed: 7,
+				},
 			],
 		});
-		const row = m.lessonRows()[0]!;
-		expect(row.kindLabel).toBe("avoid");
+		const row = m.lessonRows().find((l) => l.text === "route job 101 was reported built")!;
+		expect(row.kind).toBe("action");
 		expect(row.evidence).toContain("money -40000");
+		// The page groups by the id the server gave - it never decides itself.
+		expect(m.actionLessons().map((l) => l.text)).toEqual(["route job 101 was reported built"]);
+		expect(m.resultLessons().map((l) => l.text)).toEqual(["the run finished with 3 stations"]);
+	});
+
+	it("退役的 do / avoid 徽标不再出现(R2：经验是观测，不是指令)", () => {
+		const m = withData({
+			lessons: [{ text: "old shape", kind: "dont", confidence: 0.6, evidence: ["e"] }],
+		});
+		const row = m.lessonRows()[0]!;
+		expect(row.kindLabel).not.toBe("avoid");
+		expect(row.kindLabel).not.toBe("dont");
 	});
 
 	it("标出已被覆盖的教训(它不会被注入)", () => {

@@ -211,6 +211,17 @@ window.I18nTerms = {
 	"verdictUnit.runs": "局",
 
 	/* ---- 判决背后的具名理由 ---- */
+	/* ---- lesson 分类（P2-4：动作 vs 结果；分类由服务端给，页面按 id 翻）---- */
+	"lesson.kind.action.label": "动作",
+	"lesson.kind.action.hint": "agent 做了什么，以及引擎随后报告了什么",
+	"lesson.kind.result.label": "结果",
+	"lesson.kind.result.hint": "这一局结束时的读数",
+	"lesson.superseded": "已被取代",
+	"lesson.evidence": "证据",
+	/* 分组标题带条数 ⇒ 必须是**带占位符的模板**（D166：拼出来的整句匹配不上词条） */
+	"lesson.group.action": "动作 —— agent 做了什么（{0} 条）",
+	"lesson.group.result": "结果 —— 这一局结束了什么样（{0} 条）",
+
 	/* ---- 局表摘要：token 与花费**各带自己的词**（P2-6：读者别把 token 当钱）---- */
 	"run.tokens": "token",
 	"run.spend": "花费",

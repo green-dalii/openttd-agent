@@ -521,13 +521,13 @@
         <template x-for="m in ['delivered','operating']" :key="'cm-' + m">
           <button type="button" class="btn sm" :class="{ primary: capabilityMetric === m }"
                   @click="capabilityMetric = m"
-                  x-text="m === 'delivered' ? 'delivered' : 'operating profit'"></button>
+                  x-text="$ui.term('chart.metric.' + m, m === 'delivered' ? 'delivered' : 'operating profit')"></button>
         </template>
         <span class="dim">per</span>
         <template x-for="d in ['line','vehicle','decision']" :key="'cd-' + d">
           <button type="button" class="btn sm" :class="{ primary: capabilityDenom === d }"
                   @click="capabilityDenom = d"
-                  x-text="d === 'line' ? 'line' : (d === 'vehicle' ? 'vehicle' : 'decision')"></button>
+                  x-text="$ui.term('chart.denom.' + d, d === 'line' ? 'line' : (d === 'vehicle' ? 'vehicle' : 'decision'))"></button>
         </template>
       </div>
       <div class="chart-box">
@@ -562,24 +562,59 @@
     </section>
 
     <!-- ========================== ③ lessons ========================== -->
+    <!-- Two kinds, two lists (P2-4): what the agent DID, and how the game ENDED.
+         Mixing them made one wall of text in which the reader could not find
+         "what did the agent do last time". The kind is the SERVER's call
+         (`lessonKindId`), so the page only groups by the id it was given. -->
     <section class="panel" x-show="!loading && !error && lessons().length">
       <div class="panel-head">
         <h2>Lessons</h2>
         <span class="dim">distilled from finished games; injected when confirmed</span>
       </div>
-      <ol class="mem-library">
-        <template x-for="l in lessonRows()" :key="l.text">
-          <li :class="l.kind === 'dont' ? 'mem-dont' : 'mem-do'">
-            <span class="mem-kind" x-text="l.kindLabel"></span>
-            <span class="mem-body">
-              <span x-text="l.text"></span>
-              <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
-              <span class="dim" x-text="'evidence: ' + l.evidence"></span>
-            </span>
-            <span class="dim" x-show="l.superseded">superseded</span>
-          </li>
-        </template>
-      </ol>
+      <details class="evidence" x-show="actionLessons().length" :open="actionLessons().length">
+        <summary>
+          <span x-text="$ui.term('lesson.group.action', 'Actions — what the agent did ({0})').replace('{0}', actionLessons().length)"></span>
+        </summary>
+        <p class="dim" x-text="$ui.term('lesson.kind.action.hint', 'what the agent did, and what the engine reported afterwards')"></p>
+        <ol class="mem-library">
+          <template x-for="l in actionLessons()" :key="l.text">
+            <li>
+              <span class="mem-kind" x-text="l.kindLabel"></span>
+              <span class="mem-line" x-text="l.text"></span>
+              <span class="mem-meta">
+                <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
+                <details class="evidence">
+                  <summary x-text="$ui.term('lesson.evidence', 'evidence')"></summary>
+                  <span class="dim" x-text="l.evidence"></span>
+                </details>
+              </span>
+              <span class="dim" x-show="l.superseded" x-text="$ui.term('lesson.superseded', 'superseded')"></span>
+            </li>
+          </template>
+        </ol>
+      </details>
+      <details class="evidence" x-show="resultLessons().length">
+        <summary>
+          <span x-text="$ui.term('lesson.group.result', 'Results — how the game ended ({0})').replace('{0}', resultLessons().length)"></span>
+        </summary>
+        <p class="dim" x-text="$ui.term('lesson.kind.result.hint', 'a reading of how the game ended')"></p>
+        <ol class="mem-library">
+          <template x-for="l in resultLessons()" :key="l.text">
+            <li>
+              <span class="mem-kind" x-text="l.kindLabel"></span>
+              <span class="mem-line" x-text="l.text"></span>
+              <span class="mem-meta">
+                <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
+                <details class="evidence">
+                  <summary x-text="$ui.term('lesson.evidence', 'evidence')"></summary>
+                  <span class="dim" x-text="l.evidence"></span>
+                </details>
+              </span>
+              <span class="dim" x-show="l.superseded" x-text="$ui.term('lesson.superseded', 'superseded')"></span>
+            </li>
+          </template>
+        </ol>
+      </details>
     </section>
 
     <!-- ========================= ④ strategies ========================= -->

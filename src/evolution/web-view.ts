@@ -24,6 +24,7 @@ import {
 } from "./paired-arms.js";
 import { readLessons, readMetrics, readMetricsWithCollisions, readStrategies, setStrategyEnabled } from "./store.js";
 import { ledgerDirs } from "./pair-layout.js";
+import { describeLessonKind, lessonKindId } from "./lesson-kind.js";
 import type { ArmComparison } from "./metrics.js";
 
 /** A strategy card plus the server's verdict on whether it may ever be injected. */
@@ -159,6 +160,13 @@ function buildEvolutionView(
 	strategies: AnnotatedStrategy[],
 	by: CompareBy,
 ): EvolutionView {
+	// P2-4：每条 lesson 带上**它讲的是动作还是结果**（服务端分类，页面不判断）。
+	// 没有这条，页面只能把所有 lesson 排成一张字墙 ⇒ 读者找不到「上一局做了什么」。
+	const withKind = lessons.map((l) => {
+		const raw = l as { outcome?: { metric?: string } };
+		const kind = describeLessonKind(lessonKindId(raw?.outcome));
+		return { ...(raw as object), kind: kind.id, kindLabel: kind.label, kindHint: kind.hint };
+	});
 	// D3b/S8: derive the outcome class for every row. Derived, never stored -
 	// so it can never disagree with the facts it are computed from.
 	//
@@ -196,7 +204,7 @@ function buildEvolutionView(
 				decisions: n.decisions,
 			};
 		});
-	return { metrics: withClass, lessons, strategies, arms: compareArms(metrics, by), normalizedSeries, paired, pairedPerDecision };
+	return { metrics: withClass, lessons: withKind, strategies, arms: compareArms(metrics, by), normalizedSeries, paired, pairedPerDecision };
 }
 
 export { setStrategyEnabled };

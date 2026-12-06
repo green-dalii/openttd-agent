@@ -679,11 +679,31 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
 
 .arm-card .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mem-library { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+/* lesson 列表：条目之间**更紧** ⇒ 一屏能看完一批行动指南（P2-4 的验收）。 */
+.memory-section .mem-library { gap: 4px; }
 .mem-library li { display: flex; gap: 10px; align-items: flex-start; font-size: .88rem; line-height: 1.5; }
 /* 尾部的徽章（「已被取代」）：**不许**被挤成竖排 ⇒ 不参与收缩 + 不换行
    （D167：flex 子项的最小内容宽度 = 一个汉字）。 */
 .mem-library li > .dim { flex: 0 0 auto; white-space: nowrap; }
 .mem-body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+/* lesson 行：徽章 + 首行 + 元信息 + 取代徽章 ⇒ **一行**（E3）。 */
+.memory-section .mem-library li { align-items: baseline; gap: 8px; }
+/* 一条 lesson 的**首行**：一行讲完（E3：一堵字墙 ⇒ 读者找不到该看哪一条）。
+   全文与证据都在折叠里 ⇒ 首行只留"这一条讲什么"。 */
+.mem-line {
+  display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+/* lesson 里的**元信息**（置信度 + 种子 + 证据折叠）：**与首行同一行** ⇒ 一条
+   lesson 折叠时只占一行（E3：字墙 ⇒ 一屏看完行动指南）。
+   全文与证据在折叠里 ⇒ 首行只留"这一条讲什么"。 */
+.mem-meta { display: flex; align-items: baseline; gap: 8px; flex: 0 0 auto; white-space: nowrap; }
+/* 证据折叠：紧凑版（不占一整块 margin）⇒ 折叠状态下不撑高列表。 */
+.mem-meta > details.evidence { margin: 0; padding: 0; border: 0; }
+.mem-meta > details.evidence > summary { font-size: .74rem; display: inline-block; }
+.mem-meta > details.evidence[open] > summary { margin-bottom: 2px; }
+.mem-meta > details.evidence > span { display: block; font-size: .74rem; line-height: 1.45; }
+.mem-meta > details.evidence > span.dim { margin-top: 4px; }
 .mem-body .dim { font-size: .78rem; }
 .mem-toggle { flex: 0 0 auto; display: flex; gap: 5px; align-items: center; font-size: .78rem; cursor: pointer; }
 

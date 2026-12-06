@@ -497,20 +497,48 @@ window.EvolutionView = (function () {
       },
 
       /* --------------------------- ③ lesson library ------------------------ */
+      /**
+       * The lesson rows, projected for display.
+       *
+       * The **kind is the server's** (`lessonKindId`): the page groups by the id
+       * it was handed and never decides it here (P2-4 / D104). The old
+       * `do`/`dont` badge is gone — that vocabulary was retired in R2 because
+       * experience is an observation, not an instruction, and a badge that
+       * said "do" turned it back into one.
+       */
       lessonRows() {
         return this.lessons()
           .slice()
           .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
-          .map((l) => ({
+          .map((l) => {
+            // The kind is the **server's** call, but the page still normalizes it
+            // to the closed set: an unknown id must not reach the screen as
+            // itself (a raw id is a code, not a fact - D104).
+            const kind = l.kind === "action" ? "action" : "result";
+            // The fallback is the **server's wording** when the kind is one it
+            // sent; otherwise a plain English phrase. Never the raw id.
+            const fallback = kind === "action" ? "what was done" : "how it ended";
+            return {
             text: l.text,
-            kind: l.kind === "dont" ? "dont" : "do",
-            kindLabel: l.kind === "dont" ? "avoid" : "do",
+            kind,
+            kindLabel: U.term(`lesson.kind.${kind}.label`, l.kindLabel || fallback),
             confidence: U.fmtPct(l.confidence || 0, 0),
             evidence: (Array.isArray(l.evidence) ? l.evidence : []).join(" · "),
             source: l.sourceSessionId || "—",
             seed: String(l.sourceSeed),
             superseded: Boolean(l.supersededBy),
-          }));
+            };
+          });
+      },
+
+      /** The lessons that are about what the agent DID. */
+      actionLessons() {
+        return this.lessonRows().filter((l) => l.kind === "action");
+      },
+
+      /** The lessons that are readings of how the game ENDED. */
+      resultLessons() {
+        return this.lessonRows().filter((l) => l.kind !== "action");
       },
 
       /* ------------------------- ④ strategy candidates --------------------- */

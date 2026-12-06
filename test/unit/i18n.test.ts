@@ -21,6 +21,7 @@ import { DELIVERED_MEASURE_ID, SPLIT_MEASURE_ID } from "../../src/evolution/scor
 import { PAIRED_ARM_READINGS, PAIRED_ARM_EXCLUSION_IDS } from "../../src/evolution/paired-arms.js";
 import { MEASUREMENT_STATES, VERDICT_IDS } from "../../src/evolution/verdict.js";
 import { METRIC_EXCLUSION_IDS } from "../../src/evolution/metrics.js";
+import { LESSON_KIND_IDS } from "../../src/evolution/lesson-kind.js";
 
 const PUBLIC = join(process.cwd(), "src/web/public");
 const ASSETS = join(PUBLIC, "assets/js");
@@ -191,6 +192,20 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 		const t = terms();
 		const missing = METRIC_EXCLUSION_IDS.filter((id) => !t[`exclusion.${id}`]);
 		expect(missing, `这些排除原因没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("lesson 分类的 id 都有词条（P2-4：页面按 id 翻分类与分组标题）", () => {
+		const t = terms();
+		const missing: string[] = [];
+		for (const id of LESSON_KIND_IDS) {
+			for (const suffix of ["label", "hint"]) {
+				const key = `lesson.kind.${id}.${suffix}`;
+				if (!t[key]) missing.push(key);
+			}
+			if (!t[`lesson.group.${id}`]) missing.push(`lesson.group.${id}`);
+		}
+		if (!t["lesson.superseded"]) missing.push("lesson.superseded");
+		expect(missing, `这些 lesson 词条没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
 	it("度量口径都有词条", () => {
