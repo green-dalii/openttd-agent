@@ -143,14 +143,21 @@ function fmtTok(n) {
 }
 
 /**
- * Format a run's cost, or "unknown" when the model had no price table.
+ * Format a run's cost, or **why** it is unknown when the model had no price
+ * table.
  *
  * `costKnown === false` means the number is 0 for lack of pricing, not because
  * the run was free (custom endpoints register zero prices). Printing "$0" there
  * would make the efficiency axis lie.
+ *
+ * Why the reason is spelled out (DASHBOARD-VISUALIZATION-PLAN P2-6, F1–F2):
+ * a bare "unknown" does not say **which** reading is unknown, and the token
+ * count sits right next to it in the same column ⇒ the reader takes the token
+ * number for money. Naming the cause ("no price table") tells them what to
+ * fix.
  */
 function fmtCostKnown(n, costKnown) {
-  if (costKnown === false) return "unknown";
+  if (costKnown === false) return "unknown (no price table)";
   return fmtCost(n);
 }
 

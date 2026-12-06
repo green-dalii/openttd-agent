@@ -211,6 +211,9 @@ window.I18nTerms = {
 	"verdictUnit.runs": "局",
 
 	/* ---- 判决背后的具名理由 ---- */
+	/* ---- 局表摘要：token 与花费**各带自己的词**（P2-6：读者别把 token 当钱）---- */
+	"run.tokens": "token",
+	"run.spend": "花费",
 	"verdictReason.arms.short_arm": "有记忆那一臂的局数不够",
 	"verdictReason.arms.short_control_arm": "对照那一臂的局数不够",
 	/* ---- 两臂判决的**句子**（页面自己拼的框架 ⇒ 必须是模板）----

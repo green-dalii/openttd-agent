@@ -28,6 +28,12 @@
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
 
+- **An unknown cost now says why it is unknown.** A model with no price table reports no
+  spend, and the bare word "unknown" did not say **which** reading was missing - the token
+  count sits right next to it, so the reader took the token number for the price. The cost
+  now reads "unknown (no price table)", and the run list labels tokens and spend with their
+  own words.
+
 - **The two-arm verdict sentence is now a template.** The page composed it in English with the
   difference in it ("runs with lessons ended better by \u00a312 on average") - a sentence with a number
   in it can never be matched by whole-string lookup, so the Chinese interface showed English. The

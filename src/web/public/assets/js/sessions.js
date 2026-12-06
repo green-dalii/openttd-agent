@@ -364,16 +364,25 @@
           return s.kind === "tool" ? `${s.tool} — ${s.summary || ""}` : (s.model || "assistant");
         },
 
-        /** One-line summary for a list row (kept here: it is presentation, not rule). */
+        /**
+         * One-line summary for a list row (kept here: it is presentation, not rule).
+         *
+         * Why **tokens and spend are labelled separately** (P2-6, F2): they sit
+         * next to each other, one is a count and one is money, and the spend is
+         * often unreadable (no price table) ⇒ without their own words the
+         * reader takes the token number for the price.
+         */
         runSummary(s) {
           const t = s.totals || {};
           const o = s.outcome || {};
           const u = t.usage || {};
           const fail = t.toolFailures
             ? ` (${U.fmtInt(t.toolFailures)} failed)` : "";
+          const tokens = U.term("run.tokens", "tokens");
+          const spend = U.term("run.spend", "spend");
           return `${U.fmtMoney(o.money)} · ${U.fmtInt(o.vehicles)} veh · ${U.fmtInt(o.stations)} stn · ` +
             `${U.fmtInt(t.decisions)} decisions · ${U.fmtInt(t.toolCalls)} tools${fail} · ` +
-            `${U.fmtTok(u.totalTokens)} tok · ${U.fmtCostKnown(u.costTotal, u.costKnown)}`;
+            `${U.fmtTok(u.totalTokens)} ${tokens} · ${spend} ${U.fmtCostKnown(u.costTotal, u.costKnown)}`;
         },
 
         /** Events matching the search box, newest first, capped for the DOM. */

@@ -92,6 +92,7 @@ window.I18nMessages = {
     "not determinable": "不可判定",
     "not measured": "未测到",
     "unknown": "未知",
+    "unknown (no price table)": "未知（没有价目表）",
     "Outcomes": "结局",
     "Paired comparison": "配对比较",
     "Excluded runs": "被排除的局",
