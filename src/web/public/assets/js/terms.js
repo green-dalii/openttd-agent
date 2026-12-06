@@ -160,6 +160,13 @@ window.I18nTerms = {
 	"verdictState.excluded": "被排除",
 
 	/* ---- 具名排除原因（闭集：服务端给 id，页面按 id 翻）---- */
+	/* ---- 局表里的「判决」事实（页面自己的词：按 id 翻）---- */
+	"verdict.stopped_paused": "被人停掉了 —— 不可比",
+	"verdict.world_frozen": "世界被冻住了 —— 不可比",
+	"verdict.gs_errors": "{0} 个 GS 错误",
+	"verdict.token_cap": "token 上限到了",
+	"verdict.cost_cap": "花费上限到了",
+	"verdict.horizon_not_reached": "没到视界",
 	"exclusion.not_measured": "读数没测到",
 	"exclusion.stopped_paused": "被人停掉了",
 	"exclusion.world_frozen": "世界被冻住了",

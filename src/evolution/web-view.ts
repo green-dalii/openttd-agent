@@ -12,7 +12,7 @@
  * 页面只负责显示服务端给出的结论。
  */
 
-import { classifyOutcome } from "./outcome.js";
+import { classifyOutcome, describeOutcome } from "./outcome.js";
 import { normalizeRun } from "./normalized.js";
 import { type CompareBy, compareArms, metricExclusion, type GameMetric} from "./metrics.js";
 import { buildCompareView } from "./compare-view.js";
@@ -161,7 +161,15 @@ function buildEvolutionView(
 ): EvolutionView {
 	// D3b/S8: derive the outcome class for every row. Derived, never stored -
 	// so it can never disagree with the facts it are computed from.
-	const withClass = metrics.map((m) => ({ ...m, outcomeClass: classifyOutcome(m) }));
+	//
+	// The row also carries the **server's wording** for that class (2026-12-05,
+	// D 类审计): the class is an id, and the page localizes ids by lookup ⇒
+	// without the server's sentence the fallback would be the id itself
+	// (`provider_failed` on screen - a code, not a fact).
+	const withClass = metrics.map((m) => {
+		const outcomeClass = classifyOutcome(m);
+		return { ...m, outcomeClass, outcomeLabel: describeOutcome(outcomeClass).label };
+	});
 	// The paired (same seed) comparison of the two memory arms - the statistic
 	// the memory question is actually asked with (SPEC §10.126). Both readings
 	// are computed here so the page never picks a denominator of its own.

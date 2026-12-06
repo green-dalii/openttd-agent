@@ -962,13 +962,55 @@ function bindLocale(component) {
 }
 
 /**
+ * The **shared locale counter** (2026-12-05, D-class audit).
+ *
+ * Why it exists: Alpine re-runs an expression only when a **reactive
+ * dependency** it read changes. The locale used to be a dependency only where a
+ * getter happened to read `this.localeTick` - so a getter that forgot it
+ * **froze in the language of the first paint** (measured on hardware: the
+ * Chinese interface showed `provider_failed` and English reason prose, because
+ * those expressions were computed while the locale was still English).
+ *
+ * Why it is shared: fixing that by adding `void this.localeTick` to every
+ * getter is a rule nobody can enforce - the next getter forgets it and the
+ * leak comes back. Instead the **lookup itself** depends on the locale:
+ * `term()` reads this counter, so *any* expression that shows a localized
+ * value re-runs when the language changes, with no per-getter bookkeeping.
+ *
+ * Why it must be an **Alpine reactive** object: a plain object would not
+ * trigger a redraw (the whole point is the redraw).
+ */
+let localeCounter = null;
+
+/** The reactive counter (created on first use: Alpine may not be loaded yet). */
+function localeCounterRef() {
+  if (localeCounter === null) {
+    const alpine = typeof window !== "undefined" ? window.Alpine : null;
+    localeCounter =
+      alpine && typeof alpine.reactive === "function" ? alpine.reactive({ v: 0 }) : { v: 0 };
+  }
+  return localeCounter;
+}
+
+/** Bump the counter: every expression that showed a localized value re-runs. */
+function bumpLocale() {
+  const counter = localeCounterRef();
+  counter.v += 1;
+}
+
+/**
  * Translate a **server-owned term** by id (B5: the server keeps one canonical
  * wording; the front end localises by id and falls back to that wording).
  *
  * Why it lives here and not in every view: the lookup must be the **same**
  * everywhere (a second implementation is a second list of ids).
+ *
+ * Why it reads the locale counter: that read is what makes the caller
+ * **reactive to the language** (see `localeCounterRef`).
  */
 function term(id, fallback) {
+  // Read the counter ⇒ Alpine re-runs this expression when the language changes.
+  void localeCounterRef().v;
   return window.I18n && typeof window.I18n.term === "function" ? window.I18n.term(id, fallback) : fallback;
 }
 
@@ -995,6 +1037,19 @@ function exclusionText(excluded) {
 
 /** The four states a reading can be in (the server's closed set). */
 const VERDICT_STATES = ["measured", "not_measured", "failed", "excluded"];
+/**
+ * The English wording of the four states.
+ *
+ * Why: the fallback of `term(id, fallback)` is what the **English** interface
+ * shows, and the raw id ("not_measured") is not English - it is a code.
+ * The ids stay the join key; this is only the default-language rendering.
+ */
+const VERDICT_STATE_WORDS = {
+  measured: "measured",
+  not_measured: "not measured",
+  failed: "failed",
+  excluded: "excluded",
+};
 
 /**
  * The **one** verdict card (D165–D167).
@@ -1082,7 +1137,7 @@ function verdictCard(card) {
     text: typeof card.text === "string" ? card.text : "",
     state,
     /** The state's word (a badge) — "not measured" is not "measured 0". */
-    stateWord: term(`verdictState.${state}`, state),
+    stateWord: term(`verdictState.${state}`, VERDICT_STATE_WORDS[state] || state),
     /** The CSS tone that makes the four states look different. */
     tone: state === "measured" ? "" : state === "failed" ? "bad" : state === "excluded" ? "warn" : "dim",
     measure,
@@ -1103,9 +1158,10 @@ window.UI = {
   fmtInt, fmtMoney, fmtTok, fmtCost, fmtCostKnown, fmtDuration, fmtAgo, fmtClock, fmtPct, fmtGameDate,
   deltaClass, deltaChip,
   // i18n
-  term, termUnit, exclusionText, bindLocale,
+  term, termUnit, exclusionText, bindLocale, bumpLocale,
   // the one verdict card
   verdictCard, verdictValueText, verdictCiText, verdictNeedText, VERDICT_STATES,
+  VERDICT_STATE_WORDS,
   // events
   categoryOf, categoryClass, categoryLabel, categoryCounts, eventMatches, briefOf,
   // widgets

@@ -355,6 +355,19 @@ export interface GameMetric {
 	 * on the row by hand.
 	 */
 	outcomeClass?: string;
+	/**
+	 * The **server's** wording for that class (2026-12-05, D 类审计).
+	 *
+	 * Why the row needs it: the class is an **id**, and the page localizes ids
+	 * by lookup. But the lookup only exists in the Chinese table ⇒ the English
+	 * interface (and any locale without an entry) needs the server's own
+	 * sentence as the fallback ⇒ without this field the fallback was the id
+	 * itself (`provider_failed`) ⇒ the UI showed a code instead of a fact.
+	 *
+	 * Shape: the same `{id, text}` idea as `metricExclusion` — the id is the
+	 * join key, the text is the server's canonical wording (B5).
+	 */
+	outcomeLabel?: string;
 }
 
 /** Minimum runs per arm before a difference is worth reporting (SPEC §5.3). */

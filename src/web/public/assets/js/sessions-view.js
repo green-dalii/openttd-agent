@@ -190,7 +190,7 @@
     const lim = (session && session.manifest) || {};
     const u = (session && session.totals && session.totals.usage) || {};
     if (typeof lim.tokenLimit === "number" && typeof u.totalTokens === "number" && u.totalTokens >= lim.tokenLimit) {
-      return "token cap reached";
+      return { id: "verdict.token_cap", text: "token cap reached" };
     }
     if (
       typeof lim.costLimit === "number" &&
@@ -198,7 +198,7 @@
       typeof u.costTotal === "number" &&
       u.costTotal >= lim.costLimit
     ) {
-      return "cost cap reached";
+      return { id: "verdict.cost_cap", text: "cost cap reached" };
     }
     return null;
   }
@@ -254,14 +254,18 @@
 
     // ③ 有效性标记：不该进平均的局，在列表里就要看得见（W1/W2 的事实）
     if (o.blockedByPause === true) {
-      out.push({ k: "verdict", v: "stopped (paused) — exclude", tone: "bad" });
+      out.push({ k: "verdict", v: U.term("verdict.stopped_paused", "stopped (paused) — exclude"), tone: "bad" });
     } else if (o.worldFrozen === true) {
-      out.push({ k: "verdict", v: "world frozen — exclude", tone: "bad" });
+      out.push({ k: "verdict", v: U.term("verdict.world_frozen", "world frozen — exclude"), tone: "bad" });
     } else if (o.gsErrors !== undefined && o.gsErrors !== null && o.gsErrors > 0) {
-      out.push({ k: "verdict", v: int(o.gsErrors) + " GS errors", tone: "warn" });
+      out.push({ k: "verdict", v: U.term("verdict.gs_errors", "{0} GS errors").replace("{0}", int(o.gsErrors)), tone: "warn" });
     } else if (o.reachedHorizon === false) {
       const cap = capVerdict(session);
-      out.push({ k: "verdict", v: cap || "horizon not reached", tone: "warn" });
+      out.push({
+        k: "verdict",
+        v: cap ? U.term(cap.id, cap.text) : U.term("verdict.horizon_not_reached", "horizon not reached"),
+        tone: "warn",
+      });
     }
 
     // ④ 存档位置：服务器已经把 savegame 挂在每个列表项上（serve.ts），
@@ -696,6 +700,8 @@
        * 页面只决定颜色，不解释、不改写（服务端才是唯一文案来源）。
        */
       outcomeBadge(session) {
+        // 读一次 localeTick：切语言时重算（否则徽标停在旧语言）。
+        void this.localeTick;
         const id = session && session.id;
         if (!id) return null;
         const row = (Array.isArray(this.metrics) ? this.metrics : []).find((m) => m && m.id === id);
@@ -703,7 +709,12 @@
         if (!cls) return null;
         // The label is the server's vocabulary, localized **by id** (B5): the
         // Chinese interface must not show a raw class id.
-        const label = U.term(`outcome.${cls}`, cls);
+        // The fallback is the **server's** wording (the ledger row carries the
+        // class's own sentence), not the raw id: the English interface must not
+        // show a code (`provider_failed`).
+        const own = session && session.outcome ? session.outcome : null;
+        const fallback = String((row && row.outcomeLabel) || (own && own.label) || cls);
+        const label = U.term(`outcome.${cls}`, fallback);
         // The tone says what the class means for the run:
         //   - broken (the provider cut the run short) ⇒ bad;
         //   - a legitimate end by design (the action budget) ⇒ dim;

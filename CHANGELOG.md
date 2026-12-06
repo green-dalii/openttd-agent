@@ -11,6 +11,23 @@
 
 ### Added
 
+- **The outcome class reaches the page with the server's own wording.**
+  A run's outcome class (`provider_failed`, `action_budget_spent`, ...) is an **id**, and the page
+  localizes ids by lookup - but the ledger row carried only the id, so the fallback was the id
+  itself and the dashboard showed a **code** where a fact should be (`provider_failed`). The row now
+  carries the server's sentence as well (`outcomeLabel`), and the page falls back to that.
+
+- **Localized values now follow the language, everywhere.**
+  Alpine re-runs an expression only when a reactive dependency it read changes, and the language
+  used to be a dependency only where a getter happened to read `this.localeTick` - so a getter that
+  forgot it froze in the language of the first paint (measured on hardware: the Chinese interface
+  showed `provider_failed` and English reason prose after switching to Chinese). The **lookup itself**
+  now depends on the language (a shared counter that `term()` reads), so any expression showing a
+  localized word re-runs on a language switch, with no per-getter bookkeeping to forget.
+
+- **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
+  fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
+
 - **A named exclusion now carries an id, so the Chinese interface stops leaking the server's English.**
   The server said why a run is not comparable as an English sentence ("provider quota exhausted"), and
   the page could only copy it - so the Chinese dashboard showed English in the middle of a Chinese

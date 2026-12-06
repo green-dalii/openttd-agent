@@ -255,6 +255,18 @@
         console.warn("[i18n] listener failed", e);
       }
     }
+    // 推动**共享的语言计数器**（common.js）：显示本地化词汇的表达式会重算。
+    //
+    // 为什么必须在这里推（而不是每个 getter 自己读 `localeTick`）：
+    //   `translateTree` 只能翻**已经在 DOM 里的静态文字**；按 id 翻出来的词
+    //   （结局类、排除原因、度量口径）不在 DOM 里 ⇒ 它们只会在表达式重算时
+    //   变 ⇒ 没有这一推，界面就停在旧语言（真机 2026-12-05：中文界面显示
+    //   `provider_failed` 与英文理由散文）。
+    try {
+      if (window.UI && typeof window.UI.bumpLocale === "function") window.UI.bumpLocale();
+    } catch (e) {
+      console.warn("[i18n] locale bump failed", e);
+    }
     return locale;
   }
 

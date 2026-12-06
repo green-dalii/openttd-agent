@@ -74,6 +74,17 @@ interface UiModule {
 	/** Make an Alpine component redraw itself when the language changes. */
 	bindLocale(component: any): void;
 	/**
+	 * Bump the **shared locale counter**: every expression that showed a
+	 * localized value re-runs (2026-12-05, D-class audit).
+	 *
+	 * Why it exists: Alpine re-runs an expression only when a reactive
+	 * dependency it read changes. `term()` reads this counter ⇒ any expression
+	 * showing a localized word is locale-dependent, with no per-getter
+	 * bookkeeping (a getter that forgot `localeTick` used to freeze in the
+	 * language of the first paint).
+	 */
+	bumpLocale(): void;
+	/**
 	 * The **one** verdict card (D165–D167): the server's card projected into
 	 * words and numbers (the verdict's word by **id**, the four states, the
 	 * named reasons). Returns null when the server sent no card.
@@ -87,6 +98,11 @@ interface UiModule {
 	verdictNeedText(card: VerdictCardView | null): string;
 	/** The four states a reading can be in. */
 	VERDICT_STATES: string[];
+	/**
+	 * The English wording of the four states ("not measured", not
+	 * `not_measured`): the fallback of a by-id lookup must be a **word**.
+	 */
+	VERDICT_STATE_WORDS: Record<string, string>;
 	// events
 	categoryOf(e: any): string;
 	categoryClass(c: any): string;
