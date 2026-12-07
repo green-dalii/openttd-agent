@@ -1149,6 +1149,77 @@ function verdictNeedText(card) {
   return tpl.replace("{0}", fmtInt(card.requiredN)).replace("{1}", unit).replace("{2}", String(effect));
 }
 
+/**
+ * The **next step** as a line (empty when there is nothing to do).
+ *
+ * Why it is a projection and not a getter on the page: "how many more pairs"
+ * and "which arm is short" are the **server's** rules (power arithmetic and
+ * assignment) ⇒ the page must not recompute them (D104/D166). The server
+ * sends an id + numbers; this function only turns them into a sentence.
+ *
+ * Why every sentence is a **template with placeholders**: a composed string
+ * never matches a locale entry ⇒ it stays English forever (D166).
+ */
+function nextStepText(step) {
+  if (!step || typeof step !== "object") return "";
+  const id = typeof step.id === "string" ? step.id : "";
+  if (!id) return "";
+  const count = typeof step.count === "number" && isFinite(step.count) ? step.count : null;
+  const unit = step.unit === "runs" ? term("verdictUnit.runs", "run(s)") : term("verdictUnit.pairs", "pair(s)");
+  const arm = step.arm === "treatment"
+    ? term("arm.treatment", "with-memory arm")
+    : step.arm === "control"
+      ? term("arm.control", "control arm")
+      : "";
+  const seeds = Array.isArray(step.seeds) ? step.seeds : [];
+  const seedText = seeds.length
+    ? seeds
+        .map((s) => term("nextStep.seeds", "seed {0}").replace("{0}", String(s)))
+        .join(term("nextStep.seedsJoin", ", "))
+    : "";
+  let text = "";
+  switch (id) {
+    case "collect_pairs":
+      text = term("nextStep.collect_pairs", "collect {0} {1} more.").replace("{0}", fmtInt(count ?? 0)).replace("{1}", unit);
+      break;
+    case "collect_arm_runs":
+      // The arm word **already names the arm** ("干预臂" / "with-memory arm")
+      // ⇒ the template must not append another "臂" / "arm" (it would read
+      // "干预臂臂" / "with-memory arm arm").
+      text = term("nextStep.collect_arm_runs", "run {1} more {2} on the {0}.")
+        .replace("{0}", arm)
+        .replace("{1}", fmtInt(count ?? 0))
+        .replace("{2}", unit);
+      break;
+    case "collect_runs":
+      text = term("nextStep.collect_runs", "run {0} {1} more.").replace("{0}", fmtInt(count ?? 0)).replace("{1}", unit);
+      break;
+    case "retry_excluded":
+      text = term("nextStep.retry_excluded", "retry the {0} {1} the provider's quota cut off ({2}) - they are missing samples, not bad ones.")
+        .replace("{0}", fmtInt(count ?? 0))
+        .replace("{1}", unit)
+        .replace("{2}", seedText);
+      break;
+    case "resolve_confound":
+      text = term("nextStep.resolve_confound", "the arms are not comparable - fix that first; more runs will not help.");
+      break;
+    case "design_cannot_decide":
+      text = term("nextStep.design_cannot_decide", "this axis's pre-registered cap decides it - more runs will not change the answer.");
+      break;
+    default:
+      return "";
+  }
+  // "And after the retries, how many pairs are still missing?" — a second
+  // fact, so a second template (one sentence cannot carry both counts).
+  const thenPairs = typeof step.thenPairs === "number" && isFinite(step.thenPairs) ? step.thenPairs : null;
+  if (thenPairs !== null && thenPairs > 0) {
+    text += " " + term("nextStep.thenPairs", "after that, {0} {1} are still missing.")
+      .replace("{0}", fmtInt(thenPairs))
+      .replace("{1}", term("verdictUnit.pairs", "pair(s)"));
+  }
+  return text;
+}
+
 function verdictCard(card) {
   if (!card || typeof card !== "object") return null;
   const id = typeof card.id === "string" ? card.id : "";
@@ -1196,7 +1267,7 @@ window.UI = {
   // i18n
   term, termUnit, exclusionText, bindLocale, bumpLocale,
   // the one verdict card
-  verdictCard, verdictValueText, verdictCiText, verdictNeedText, VERDICT_STATES,
+  verdictCard, verdictValueText, verdictCiText, verdictNeedText, nextStepText, VERDICT_STATES,
   VERDICT_STATE_WORDS,
   // events
   categoryOf, categoryClass, categoryLabel, categoryCounts, eventMatches, briefOf,

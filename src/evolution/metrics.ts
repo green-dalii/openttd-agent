@@ -24,6 +24,7 @@ import type { SessionMeta } from "../agent/session-store.js";
 import { projectManifest, type RunManifest } from "../agent/manifest.js";
 import { classifyOutcome } from "./outcome.js";
 import { armsVerdictCard, type VerdictCard } from "./verdict.js";
+import { nextStepForArms, type NextStep } from "./next-step.js";
 
 /** Injectable subset for tests and callers that do not have the store handy. */
 export interface SessionMetaLike {
@@ -818,6 +819,14 @@ export interface ArmComparison {
 	 */
 	verdictCard: VerdictCard;
 	/**
+	 * What to do next (null = nothing to do).
+	 *
+	 * Why it is here and not in the page: "which arm is short" is an
+	 * **assignment** and "how many more" is a **floor** ⇒ both are the
+	 * server's rules (D104/D166) ⇒ the page only localizes the id.
+	 */
+	nextStep: NextStep | null;
+	/**
 	 * True when the two arms finished at different stages, which makes money
 	 * uninterpretable. See `compareArms` for the measurement behind this.
 	 */
@@ -1378,6 +1387,13 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 			delta: moneyDelta,
 			measure: { id: "money", label: "Money", unit: "mean money" },
 		}),
+		nextStep: nextStepForArms({
+			conclusive: enough && !confounded,
+			confounded,
+			withCount: a.count,
+			withoutCount: b.count,
+			requiredPerArm: MIN_LESSON_SAMPLE,
+		}),
 		note: confounded ? `${confoundNote}${excluded}` : body,
 	};
 }
@@ -1468,7 +1484,14 @@ export function powerVerdict(args: {
  * 成绩分布。没被任何经验覆盖的局不冒充"某经验的效果"。
  */
 
-const M5_MAX_N = 10;
+/**
+ * The most runs the M5 trend analysis reads (pre-registered cap).
+ *
+ * Why it is exported: the **next step** must know whether a required n is
+ * reachable at all ⇒ "run 44 more" when only the first 10 are analysed would
+ * be a promise the design cannot keep.
+ */
+export const M5_MAX_N = 10;
 export const M5_DECLARED_EFFECT = 0.4; // 预登记：+40%
 
 /** 固定种子的 LCG（bootstrap 可复现——CI 不许每次跑都变）。 */

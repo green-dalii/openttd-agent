@@ -436,6 +436,8 @@
               <span x-text="r.text"></span>
             </template>
           </div>
+          <!-- 下一步（P3-3）：该做什么（服务端算，页面只翻 + 照抄数字）。 -->
+          <div class="vcard-next" x-show="armsNextStepText()" x-text="armsNextStepText()"></div>
         </div>
       </template>
       <p class="verdict dim" x-text="verdictText()"></p>
@@ -484,6 +486,9 @@
                 <span class="vcard-state" :class="p.state" x-text="p.stateWord"></span>
                 <span class="vcard-word" :class="p.tone" x-text="p.word"></span>
               </div>
+              <!-- 下一步（P3-3）：「不可判定」时，读者要知道**该做什么**。
+                   句子由服务端给的 id + 数字拼成（页面不重算功效算术）⇒ 可翻。 -->
+              <div class="vcard-next" x-show="p.nextStepText" x-text="p.nextStepText"></div>
             </div>
           </div>
         </template>

@@ -34,12 +34,16 @@ interface EvModel {
 		ciText: string;
 		cv: string;
 		needText: string;
+		/** The server's next step, turned into one sentence (P3-3). */
+		nextStepText: string;
 		verdict: string;
 		known: boolean;
 		unit: string;
 	}[];
 	pairedVerdictText(): string;
 	pairedNeedText(): string;
+	/** The two-arm comparison's next step (P3-3). */
+	armsNextStepText(): string;
 	pairedDiffChart(): { labels: string[]; series: { name: string; data: (number | null)[]; dots?: boolean }[] };
 	pairedExclusions(): { reason: string; pairs: number }[];
 	gameRows(): { id: string; memory: string; hasMemory: boolean; operating: string; lines: string }[];
@@ -116,6 +120,19 @@ function uiStub() {
 			typeof card.requiredN === "number"
 				? `${card.requiredN} pair(s) needed for +${Math.round((card.declaredEffect ?? 0.2) * 100)}%`
 				: "",
+		nextStepText: (step: { id?: string; count?: number | null; unit?: string | null; arm?: string | null; thenPairs?: number | null; seeds?: number[] } | null) => {
+			if (!step || !step.id) return "";
+			const unit = step.unit === "runs" ? "run(s)" : "pair(s)";
+			let out = "";
+			if (step.id === "collect_pairs") out = `collect ${step.count} ${unit} more`;
+			else if (step.id === "collect_arm_runs") out = `run ${step.count} more ${unit} on the ${step.arm} arm`;
+			else if (step.id === "collect_runs") out = `run ${step.count} ${unit} more`;
+			else if (step.id === "retry_excluded") out = `retry ${step.count} ${unit} (${(step.seeds ?? []).join(", ")})`;
+			else if (step.id === "resolve_confound") out = "the arms are not comparable";
+			else return "";
+			if (typeof step.thenPairs === "number" && step.thenPairs > 0) out += ` after that, ${step.thenPairs} pair(s) are still missing`;
+			return out;
+		},
 	};
 }
 
@@ -151,39 +168,41 @@ const METRIC = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
-	const PAIRED = {
-		metric: { id: "operatingProfitPerDay", label: "operating profit", unit: "per game day" },
-		metricPerDecision: { id: "operatingProfitPerDecision", label: "operating profit", unit: "per decision" },
-		pairs: [
-			{ seed: 11, controlId: "c1", treatmentId: "t1", control: 10, treatment: 18, diff: 8, treatmentDose: 3 },
-			{ seed: 22, controlId: "c2", treatmentId: "t2", control: 20, treatment: 26, diff: 6, treatmentDose: 4 },
-		],
-		exclusions: [
-			{ seed: 33, runId: "t3", reason: "the intervention did not arrive (the treatment arm received no memory)" },
-		],
-		meanDiff: 7,
-		diffCi95: [1.2, 12.8],
-		pairedCv: 0.28,
+const PAIRED = {
+	metric: { id: "operatingProfitPerDay", label: "operating profit", unit: "per game day" },
+	metricPerDecision: { id: "operatingProfitPerDecision", label: "operating profit", unit: "per decision" },
+	pairs: [
+		{ seed: 11, controlId: "c1", treatmentId: "t1", control: 10, treatment: 18, diff: 8, treatmentDose: 3 },
+		{ seed: 22, controlId: "c2", treatmentId: "t2", control: 20, treatment: 26, diff: 6, treatmentDose: 4 },
+	],
+	exclusions: [
+		{ seed: 33, runId: "t3", reason: "the intervention did not arrive (the treatment arm received no memory)" },
+	],
+	meanDiff: 7,
+	diffCi95: [1.2, 12.8],
+	pairedCv: 0.28,
+	requiredN: 13,
+	declaredEffect: 0.2,
+	verdict: "detected",
+	// The server's card (src/evolution/verdict.ts) — the page renders it
+	// as-is (D165–D167).
+	verdictCard: {
+		id: "paired.detected",
+		text: "the interval excludes 0 => the difference is detected under this design",
+		state: "measured",
+		measure: { id: "operatingProfitPerDay", label: "operating profit", unit: "per game day" },
+		value: 7,
+		ci: [1.2, 12.8],
 		requiredN: 13,
+		requiredUnit: "pairs",
 		declaredEffect: 0.2,
-		verdict: "detected",
-		// The server's card (src/evolution/verdict.ts) — the page renders it
-		// as-is (D165–D167).
-		verdictCard: {
-			id: "paired.detected",
-			text: "the interval excludes 0 => the difference is detected under this design",
-			state: "measured",
-			measure: { id: "operatingProfitPerDay", label: "operating profit", unit: "per game day" },
-			value: 7,
-			ci: [1.2, 12.8],
-			requiredN: 13,
-			requiredUnit: "pairs",
-			declaredEffect: 0.2,
-			reasons: [],
-		},
-		message: "paired mean difference 7.000 operating profit (per game day), 95% CI [1.20, 12.80]",
-	};
+		reasons: [],
+	},
+	message: "paired mean difference 7.000 operating profit (per game day), 95% CI [1.20, 12.80]",
+};
+
+
+describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 
 	it("逐对差、CI、配对 CV 与所需对数都来自服务端（页面不重算）", () => {
 		const m = withData({ metrics: [], paired: PAIRED });
@@ -830,5 +849,51 @@ describe("evolution-view: 能力图（每条线 / 每辆车）", () => {
 	it("没给序列时是空序列（页面不炸）", () => {
 		const m = withData({ metrics: [] });
 		expect(m.capabilitySeries("delivered", "line")).toEqual([{ name: expect.any(String), data: [] }]);
+	});
+});
+
+describe("evolution-view: 下一步（P3-3：读者要知道该做什么）", () => {
+	const PAIRED_WITH_STEP = {
+		...PAIRED,
+		verdict: "not determinable",
+		nextStep: { id: "collect_pairs", count: 6, unit: "pairs", arm: null, thenPairs: 0, seeds: [] },
+	};
+
+	it("配对卡把服务端的下一步显示出来（页面不重算）", () => {
+		const m = withData({ metrics: [], paired: PAIRED_WITH_STEP });
+		const cards = m.pairedCards();
+		expect(cards[0]!.nextStepText).toContain("6");
+		expect(cards[0]!.nextStepText).toContain("pair");
+	});
+
+	it("服务端说「没有下一步」⇒ 页面不编一个出来", () => {
+		const m = withData({ metrics: [], paired: { ...PAIRED_WITH_STEP, nextStep: null } });
+		expect(m.pairedCards()[0]!.nextStepText).toBe("");
+	});
+
+	it("配额挡住的格子 ⇒ 下一步是「重跑」（不是「再收」）", () => {
+		const m = withData({
+			metrics: [],
+			paired: {
+				...PAIRED_WITH_STEP,
+				nextStep: { id: "retry_excluded", count: 2, unit: "runs", arm: null, thenPairs: 4, seeds: [22, 44] },
+			},
+		});
+		const text = m.pairedCards()[0]!.nextStepText;
+		expect(text).toContain("retry");
+		expect(text).toContain("22");
+		expect(text).toContain("4");
+	});
+
+	it("两臂的下一步也是服务端的（哪个臂短是归属，不是页面的事）", () => {
+		const m = withData({
+			metrics: [],
+			arms: {
+				verdictCard: PAIRED.verdictCard,
+				nextStep: { id: "collect_arm_runs", count: 3, unit: "runs", arm: "treatment", thenPairs: null, seeds: [] },
+			},
+		});
+		expect(m.armsNextStepText()).toContain("treatment");
+		expect(m.armsNextStepText()).toContain("3");
 	});
 });

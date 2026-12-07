@@ -96,6 +96,13 @@ interface UiModule {
 	verdictCiText(card: VerdictCardView | null): string;
 	/** A card's "how much more is needed" line (empty when unknown). */
 	verdictNeedText(card: VerdictCardView | null): string;
+	/**
+	 * The **next step** as a line (empty when there is nothing to do).
+	 *
+	 * The server sends `{id, count, unit, arm, thenPairs, seeds}`; this turns
+	 * them into one localized sentence. The page never recomputes them.
+	 */
+	nextStepText(step: any): string;
 	/** The four states a reading can be in. */
 	VERDICT_STATES: string[];
 	/**

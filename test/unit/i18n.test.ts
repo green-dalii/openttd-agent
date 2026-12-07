@@ -21,6 +21,7 @@ import { DELIVERED_MEASURE_ID, SPLIT_MEASURE_ID } from "../../src/evolution/scor
 import { PAIRED_ARM_READINGS, PAIRED_ARM_EXCLUSION_IDS } from "../../src/evolution/paired-arms.js";
 import { MEASUREMENT_STATES, VERDICT_IDS } from "../../src/evolution/verdict.js";
 import { METRIC_EXCLUSION_IDS } from "../../src/evolution/metrics.js";
+import { NEXT_STEP_IDS } from "../../src/evolution/next-step.js";
 import { LESSON_KIND_IDS } from "../../src/evolution/lesson-kind.js";
 
 const PUBLIC = join(process.cwd(), "src/web/public");
@@ -186,6 +187,15 @@ describe("服务端词汇按 id 翻（terms.js）", () => {
 			if (!t[`verdictState.${state}`]) missing.push(`verdictState.${state}`);
 		}
 		expect(missing, `这些判决 id 没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("下一步的 id 都有词条（P3-3：页面按 id 翻下一步 ⇒ 漏一个就默默回落成英文）", () => {
+		const t = terms();
+		const missing: string[] = [];
+		for (const id of NEXT_STEP_IDS) {
+			if (!t[`nextStep.${id}`]) missing.push(`nextStep.${id}`);
+		}
+		expect(missing, `这些下一步 id 没有中文词条：${missing.join(", ")}`).toEqual([]);
 	});
 
 	it("排除原因的 id 都有词条（页面按 id 翻 ⇒ 漏一个就默默回落成英文）", () => {

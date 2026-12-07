@@ -114,6 +114,18 @@ window.EvolutionView = (function () {
       },
 
       /**
+       * The **next step** of the two-arm comparison (P3-3).
+       *
+       * The server computed it (which arm is short is an **assignment**, the
+       * count is a **floor**) ⇒ the page only turns the id and the numbers
+       * into a sentence.
+       */
+      armsNextStepText() {
+        const a = this.arms();
+        return a ? U.nextStepText(a.nextStep) : "";
+      },
+
+      /**
        * The card's **named reasons**, always an array.
        *
        * Why not `armsVerdictCard().reasons` in the template: `x-for` evaluates
@@ -251,6 +263,10 @@ window.EvolutionView = (function () {
             ciText: U.verdictCiText(card),
             cv: typeof p.pairedCv === "number" && isFinite(p.pairedCv) ? U.fmtPct(p.pairedCv, 0) : "—",
             needText: U.verdictNeedText(card),
+            // The **next step** (P3-3): what the reader should do now. The
+            // server computed it (power arithmetic + assignment) ⇒ the page
+            // only turns the id and the numbers into a sentence.
+            nextStepText: U.nextStepText(p.nextStep),
             // A card that never arrived (an old server) must not crash the page.
             state: card ? card.state : "not_measured",
             stateWord: card ? card.stateWord : "",

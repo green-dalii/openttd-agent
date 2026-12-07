@@ -11,8 +11,9 @@
  * 事实来源: docs/SCAFFOLD-CONTRACT.md §3；排除口径见 metrics.ts（SPEC §10.101/§10.102）。
  */
 
-import { learningCurve, metricExclusion, M5_DECLARED_EFFECT, type GameMetric } from "./metrics.js";
+import { learningCurve, metricExclusion, M5_DECLARED_EFFECT, M5_MAX_N, type GameMetric } from "./metrics.js";
 import { growthVerdictCard, type VerdictCard } from "./verdict.js";
+import { nextStepForGrowth, type NextStep } from "./next-step.js";
 import { normalizeRun } from "./normalized.js";
 import { classifyOutcome, describeOutcome, type OutcomeClass, type OutcomeClassCount } from "./outcome.js";
 
@@ -145,6 +146,13 @@ export interface GrowthAxis {
 	 * translate it ⇒ it leaked English into the Chinese interface (D166).
 	 */
 	verdictCard: VerdictCard;
+	/**
+	 * What to do next (null = nothing to do: the trend is decided).
+	 *
+	 * Why: the same as everywhere else — the required n is a **power
+	 * arithmetic** ⇒ the server's rule ⇒ the page only localizes the id.
+	 */
+	nextStep: NextStep | null;
 	message: string;
 }
 
@@ -367,6 +375,14 @@ export function buildScorecard(
 				cv: curve.slopeCv,
 				requiredN: curve.requiredRuns,
 				declaredEffect: M5_DECLARED_EFFECT,
+			}),
+			nextStep: nextStepForGrowth({
+				verdict: curve.verdict,
+				runs: used.length,
+				requiredN: curve.requiredRuns,
+				// The trend analysis reads at most M5_MAX_N runs ⇒ a required n
+				// above that is **unreachable** ⇒ don't promise more runs.
+				maxRuns: M5_MAX_N,
 			}),
 			message: curve.message,
 		};

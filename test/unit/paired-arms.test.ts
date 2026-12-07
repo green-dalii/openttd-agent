@@ -307,3 +307,41 @@ describe("类型出口", () => {
 		expect(ok).toBe("operatingProfitPerDecision");
 	});
 });
+
+describe("配对对照：下一步（读者要知道该做什么）", () => {
+	it("配额挡住的局是**值得重跑**的，不是坏样本 ⇒ 报告说得出「重跑哪几个」", () => {
+		const report = pairedArmComparison([
+			control(11, 100),
+			treatment(11, 120),
+			control(22, 90),
+			treatment(22, 0, { providerFailed: true, providerFailureKind: "rate_limited" }),
+		]);
+		// 配额打断的局：**缺样本**（D162）⇒ 值得重跑。
+		expect(report.excludedRetryable.length).toBe(1);
+		expect(report.excludedRetryable[0]!.seed).toBe(22);
+		expect(report.nextStep?.id).toBe("retry_excluded");
+		expect(report.nextStep?.count).toBe(1);
+		expect(report.nextStep?.seeds).toEqual([22]);
+	});
+
+	it("provider **故障**（不是配额）⇒ 不可重跑 ⇒ 不出现在「重跑」里", () => {
+		const report = pairedArmComparison([
+			control(11, 100),
+			treatment(11, 120),
+			control(22, 90),
+			treatment(22, 0, { providerFailed: true, providerFailureKind: "other" }),
+		]);
+		expect(report.excludedRetryable.length).toBe(0);
+	});
+
+	it("没有排除 ⇒ 下一步是「还差几对」（差值，不是总数）", () => {
+		const report = pairedArmComparison([
+			control(11, 100),
+			treatment(11, 120),
+			control(22, 90),
+			treatment(22, 95),
+		]);
+		expect(report.nextStep?.id).toBe("collect_pairs");
+		expect(report.nextStep?.unit).toBe("pairs");
+	});
+});

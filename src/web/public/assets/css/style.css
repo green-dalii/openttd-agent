@@ -655,6 +655,10 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
 }
 .vcard-why { font-size: .82rem; color: var(--muted); }
 .vcard-why span { display: inline-block; margin-right: 10px; }
+/* 下一步（P3-3）：判决卡下的那一行。它是**动作**，不是又一句判决 ⇒
+   用正色（与 muted 的“理由”区分开），否则读者分不出哪句是结论、哪句是动作。 */
+.vcard-next { margin-top: 6px; font-size: .85rem; color: var(--fg); }
+.vcard-next::before { content: "→ "; color: var(--muted); }
 .arm-card { margin: 0; }
 .arm-label { font-weight: 600; margin-bottom: 8px; }
 /* ---- run health strip（把"为什么不动"变成可读状态）----

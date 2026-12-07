@@ -210,6 +210,19 @@ window.I18nTerms = {
 	"verdictUnit.pairs": "对",
 	"verdictUnit.runs": "局",
 
+	/* ---- 下一步（P3-3）：判决为「不可判定」时，读者要知道**该做什么**。
+	   每个句子都是**带占位符的模板**（拼出来的句子永远匹配不上词条 ⇒ 永远翻不了，
+	   D166）；数字由服务端给，页面照抄。 ---- */
+	"nextStep.collect_pairs": "再收 {0} {1}。",
+	"nextStep.collect_arm_runs": "再在{0}跑 {1} {2}。",
+	"nextStep.collect_runs": "再跑 {0} {1}。",
+	"nextStep.retry_excluded": "重跑被配额打断的 {0} {1}（{2}）—— 它们是缺样本，不是坏样本。",
+	"nextStep.resolve_confound": "两臂不可比 —— 先解决这个，再多的局也不解决问题。",
+	"nextStep.design_cannot_decide": "这个轴的预登记上限就决定了它判不了 —— 再多的局也不会改变结论。",
+	"nextStep.thenPairs": "重跑完还差 {0} {1}。",
+	"nextStep.seeds": "seed {0}",
+	"nextStep.seedsJoin": "、",
+
 	/* ---- 判决背后的具名理由 ---- */
 	/* ---- lesson 分类（P2-4：动作 vs 结果；分类由服务端给，页面按 id 翻）---- */
 	"lesson.kind.action.label": "动作",

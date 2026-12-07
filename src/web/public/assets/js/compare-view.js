@@ -100,6 +100,10 @@
           m.growth && m.growth.verdictCard
             ? window.UI.verdictNeedText(window.UI.verdictCard(m.growth.verdictCard))
             : "",
+        // 下一步（P3-3）：服务端算好的（还差几局）⇒ 页面只翻 + 照抄数字。
+        // 无下一步时**不碰** window.UI（没有要显示的东西 ⇒ 没有依赖）。
+        growthNextStep:
+          m.growth && m.growth.nextStep ? window.UI.nextStepText(m.growth.nextStep) : "",
         growthMessage: "",
         outcomes: outcomeRows(m),
       };

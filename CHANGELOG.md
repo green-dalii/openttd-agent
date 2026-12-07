@@ -11,23 +11,37 @@
 
 ### Added
 
+- **The verdict now says what to do next.**
+  A verdict card answered "is it decided" and "why", but never "what now" - so a reader who saw
+  "not determinable" had to guess between *collect more pairs*, *collect more runs on one arm* and
+  *retry the cells the provider's quota cut off*. Those are three different actions, and the
+  dashboard said none of them. The server now sends a structured next step (`id`, `count`, `unit`,
+  `arm`, `thenPairs`, `seeds`) and the page turns it into one localized line under the card.
+  Measured on real data: the two quota-killed pairs (seed 22, 44) are reported as **worth
+  retrying** (they are missing samples, not bad ones), and after the retry the reader still learns
+  that 4 more pairs are needed.
+
+- **A next step never promises what the design cannot deliver.**
+  The growth axis analyses at most the first 10 runs (a pre-registered cap), so its required n can
+  exceed what more runs could ever reach - the dashboard used to say "run 44 more" for a number
+  that would never be read. It now says the axis cannot be decided under its cap.
+
 - **The outcome class reaches the page with the server's own wording.**
   A run's outcome class (`provider_failed`, `action_budget_spent`, ...) is an **id**, and the page
   localizes ids by lookup - but the ledger row carried only the id, so the fallback was the id
-  itself and the dashboard showed a **code** where a fact should be (`provider_failed`). The row now
-  carries the server's sentence as well (`outcomeLabel`), and the page falls back to that.
+  itself and the dashboard showed a **code** where a fact should be. The row now carries the
+  server's sentence as well (`outcomeLabel`), and the page falls back to that.
 
 - **Localized values now follow the language, everywhere.**
   Alpine re-runs an expression only when a reactive dependency it read changes, and the language
   used to be a dependency only where a getter happened to read `this.localeTick` - so a getter that
   forgot it froze in the language of the first paint (measured on hardware: the Chinese interface
   showed `provider_failed` and English reason prose after switching to Chinese). The **lookup itself**
-  now depends on the language (a shared counter that `term()` reads), so any expression showing a
-  localized word re-runs on a language switch, with no per-getter bookkeeping to forget.
+  now depends on the language (a shared counter `term()` reads), so any expression showing a
+  localized word re-runs on a switch, with no per-getter bookkeeping to forget.
 
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
   fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
-
 - **The History page has one navigation, not two.** The header had four anchor chips
   (conclusion / training / runs / memory) *and* a main navigation, so a reader could not
   tell which one to use. The chips are gone; the section titles now stick below the header

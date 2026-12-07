@@ -20,8 +20,9 @@
  *      （预登记效应量下的功效算术）。
  */
 
-import { metricExclusion, type GameMetric } from "./metrics.js";
+import { metricExclusion, type GameMetric, type MetricExclusionId } from "./metrics.js";
 import { requiredSampleSize } from "./metrics.js";
+import { nextStepForPaired, type NextStep } from "./next-step.js";
 import { pairedVerdictCard, type VerdictCard } from "./verdict.js";
 
 /** The readings a paired comparison can be run on. */
@@ -151,6 +152,25 @@ export interface PairedArmReport {
 	pairs: PairedArmPair[];
 	/** Everything that was excluded, each with a reason. */
 	exclusions: PairedArmExclusion[];
+	/**
+	 * The runs that were cut off by the provider's **quota** — the cells that
+	 * are worth **retrying** (a missing sample, not a broken one, D162).
+	 *
+	 * Why this is a separate list and not a filter over `exclusions`: the
+	 * next step has to tell the reader *which cells to re-run*, and "retry the
+	 * quota ones" is an action, not a description.
+	 */
+	excludedRetryable: PairedArmExclusion[];
+	/**
+	 * What to do next (null = nothing to do: the verdict is decided, or the
+	 * gap is unknown).
+	 *
+	 * Why it lives here and not in the page: "how many more pairs" is a
+	 * **power arithmetic** and "which arm is short" is an **assignment** ⇒
+	 * both are the server's rules (D104/D166) ⇒ the page only localizes the
+	 * id and copies the numbers.
+	 */
+	nextStep: NextStep | null;
 	/** Mean of the per-pair differences (null when there is no usable pair). */
 	meanDiff: number | null;
 	/**
@@ -219,6 +239,20 @@ function runExclusion(m: GameMetric): string | null {
 	const reason = metricExclusion(m);
 	if (reason === null || reason.id === "not_measured") return null;
 	return reason.text;
+}
+
+/**
+ * Why this run cannot be compared at all — as an **id** (null when it can).
+ *
+ * Why the id and not the text: the next step has to know whether the run is
+ * **worth retrying**. The quota is a rate limit ⇒ the cell is a *missing
+ * sample* that will come back (D162) ⇒ retry it. A provider *fault* is not ⇒
+ * retrying it changes nothing. The id says which; the text says why.
+ */
+function runExclusionId(m: GameMetric): MetricExclusionId | null {
+	const reason = metricExclusion(m);
+	if (reason === null || reason.id === "not_measured") return null;
+	return reason.id;
 }
 
 /** The memory the run actually received (the dose). */
@@ -322,6 +356,14 @@ export function pairedArmComparison(
 	const rows = (Array.isArray(metrics) ? metrics : []).filter((m) => m && typeof m === "object");
 
 	const exclusions: PairedArmExclusion[] = [];
+	/**
+	 * The runs killed by the provider's **quota** ⇒ worth retrying (D162).
+	 *
+	 * Collected as the exclusion happens (not by filtering `exclusions` at the
+	 * end): the filter would have to guess which of the paired reasons is the
+	 * run-level one, and a mistake there silently loses a retryable cell.
+	 */
+	const excludedRetryable: PairedArmExclusion[] = [];
 	const bySeed = new Map<number, { control: GameMetric[]; treatment: GameMetric[] }>();
 	for (const m of rows) {
 		const arm = armOf(m);
@@ -352,13 +394,18 @@ export function pairedArmComparison(
 			// is excluded **by name** — one excluded side voids that pairing.
 			const cExcl = runExclusion(c);
 			if (cExcl) {
-				exclusions.push({
+				const cExclId = runExclusionId(c);
+				const cEntry: PairedArmExclusion = {
 					seed,
 					runId: c.id,
 					reasonId: "control_run_excluded",
 					reason: cExcl,
 					detail: cExcl,
-				});
+				};
+				exclusions.push(cEntry);
+				// The quota is a rate limit ⇒ this cell is a **missing sample**
+				// ⇒ it is worth retrying (D162) ⇒ the reader must be told.
+				if (cExclId === "provider_quota_exhausted") excludedRetryable.push(cEntry);
 				exclusions.push({
 					seed,
 					runId: t.id,
@@ -373,13 +420,16 @@ export function pairedArmComparison(
 			}
 			const tExcl = runExclusion(t);
 			if (tExcl) {
-				exclusions.push({
+				const tExclId = runExclusionId(t);
+				const tEntry: PairedArmExclusion = {
 					seed,
 					runId: t.id,
 					reasonId: "treatment_run_excluded",
 					reason: tExcl,
 					detail: tExcl,
-				});
+				};
+				exclusions.push(tEntry);
+				if (tExclId === "provider_quota_exhausted") excludedRetryable.push(tEntry);
 				exclusions.push({
 					seed,
 					runId: c.id,
@@ -475,6 +525,16 @@ export function pairedArmComparison(
 	const verdict: PairedArmReport["verdict"] =
 		ci !== null && (ci[0] > 0 || ci[1] < 0) ? "detected" : "not determinable";
 
+	// The next step: what the reader should do now. The rules (how many more
+	// pairs, which cells are worth retrying) are the server's, not the page's.
+	const nextStep = nextStepForPaired({
+		verdict,
+		pairs: pairs.length,
+		requiredN,
+		excludedRetryable: excludedRetryable.length,
+		excludedSeeds: excludedRetryable.map((e) => e.seed).filter((s): s is number => s !== null),
+	});
+
 	const what = `${reading.label} (${reading.unit})`;
 	let message: string;
 	if (pairs.length === 0) {
@@ -498,6 +558,8 @@ export function pairedArmComparison(
 		metric: reading,
 		pairs,
 		exclusions,
+		excludedRetryable,
+		nextStep,
 		meanDiff,
 		diffCi95: ci,
 		pairedCv,

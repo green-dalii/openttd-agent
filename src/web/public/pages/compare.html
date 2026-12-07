@@ -377,6 +377,8 @@
                         <span class="vcard-word" :class="row.growthCard.tone" x-text="row.growthCard.word"></span>
                       </div>
                       <div class="vcard-why" x-show="row.growthNeed" x-text="row.growthNeed"></div>
+                      <!-- 下一步（P3-3）：该做什么（服务端算，页面只翻 + 照抄数字）。 -->
+                      <div class="vcard-next" x-show="row.growthNextStep" x-text="row.growthNextStep"></div>
                     </div>
                   </template>
                 </td>
