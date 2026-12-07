@@ -12,6 +12,7 @@
  */
 
 import { createSelectionResolver, resolveCustomSelection, type SelectionFacts } from "./selection.js";
+import type { PriceTable } from "./price-table.js";
 import type { ModelsStore } from "@earendil-works/pi-ai";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
 import type { CredentialStore, Model, Models, ProviderStreams } from "@earendil-works/pi-ai";
@@ -74,6 +75,13 @@ export interface BuildBrainOptions {
 	 * snapshot is runnable without another network call.
 	 */
 	modelsStore?: ModelsStore;
+	/**
+	 * The operator's price table (P3-4).
+	 *
+	 * Why it is passed in: the resolver does not know the data dir ⇒ the caller
+	 * that knows it reads the file ⇒ **one** place decides what a price is.
+	 */
+	priceTable?: PriceTable | null;
 }
 
 /**
@@ -109,6 +117,9 @@ async function buildCatalogBrain(llm: LlmConfig, opts: BuildBrainOptions): Promi
 	const resolver = createSelectionResolver({
 		...(opts.credentials ? { credentials: opts.credentials } : {}),
 		...(opts.modelsStore ? { modelsStore: opts.modelsStore } : {}),
+		// The operator's price table (P3-4). Without it the spend stays "not
+		// measured" and a cost cap is refused by name.
+		...(opts.priceTable !== undefined ? { priceTable: opts.priceTable } : {}),
 	});
 	const resolved = await resolver.resolve(llm);
 	if (!resolved.valid || !resolved.catalog) {

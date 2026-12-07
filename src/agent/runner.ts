@@ -483,7 +483,13 @@ async function runEpisode(
 		// endpoint (docs/DASHBOARD-API.md §6.5).
 		// The overlay (models the Providers page refreshed) is restored inside the
 		// resolver, so a model newer than pi-ai's bundled snapshot is runnable.
-		const built = await buildBrain(cfg.llm, stores);
+		const built = await buildBrain(cfg.llm, {
+			...(stores.credentials ? { credentials: stores.credentials } : {}),
+			...(stores.modelsStore ? { modelsStore: stores.modelsStore } : {}),
+			// The operator's price table (P3-4) ⇒ the spend is measurable and
+			// a cost cap can actually stop the run.
+			priceTable: stores.priceTable ?? null,
+		});
 		streamFn = built.streamFn as unknown as AgentOptionsStreamFn;
 		model = built.model;
 		models = built.models;

@@ -145,6 +145,17 @@ or set environment variables — explicit environment wins over the file:
 | `LLM_API` | `openai-completions` | Streaming API: `openai-completions` or `anthropic-messages` |
 | `LLM_SOURCE` | *(auto)* | `catalog` (built-in provider) or `custom` (your own endpoint) |
 
+**Prices.** A model whose catalog price is 0 has no measurable spend, so a spend cap
+cannot be enforced and the server refuses it by name. To state what a model costs, write
+`<OPENTTD_DATA_DIR>/prices.json` (mode 0600):
+
+```json
+{ "minimax-cn": { "MiniMax-M3.1-Flash": { "input": 0.3, "output": 1.2 } } }
+```
+
+Prices are **USD per 1M tokens** (the same unit as pi-ai's `model.cost`). No file means no
+price table: the spend stays "not measured" and a spend cap is refused by name.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `OPENTTD_BINARY` | macOS Steam path derived from `$HOME` | OpenTTD executable |

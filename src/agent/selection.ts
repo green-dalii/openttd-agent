@@ -22,6 +22,7 @@ import { FileCredentialStore } from "./file-credential-store.js";
 import { createLiveCatalog, type LiveCatalog } from "./live-catalog.js";
 import { JsonModelsStore, modelsCachePath } from "./models-store.js";
 import { isCatalogProvider } from "./provider-catalog.js";
+import { loadPriceTable, priceTableFor, type ModelPrice, type PriceTable } from "./price-table.js";
 import { resolveLlmSource } from "./llm-settings.js";
 import type { Problem } from "./problems.js";
 
@@ -88,6 +89,15 @@ export interface SelectionStores {
 	credentials?: CredentialStore;
 	/** Persisted overlay of models the provider reported live (pi-ai `ModelsStore`). */
 	modelsStore?: ModelsStore;
+	/**
+	 * The **price table** the operator wrote (P3-4).
+	 *
+	 * Why it is a store and not read inside the resolver: the resolver does not
+	 * know the data dir (it is handed stores) ⇒ the caller that knows the data
+	 * dir reads the file and hands it over ⇒ **one** place decides what a price
+	 * is.
+	 */
+	priceTable?: PriceTable | null;
 }
 
 /** The standard stores for a data dir (one place, so no caller builds its own). */
@@ -95,6 +105,9 @@ export function selectionStores(dataDir: string): SelectionStores {
 	return {
 		credentials: new FileCredentialStore(path.join(dataDir, "credentials.json")),
 		modelsStore: new JsonModelsStore(modelsCachePath(dataDir)),
+		// The operator's price table (P3-4). Absent ⇒ no price table ⇒ the
+		// spend stays "not measured" and a cost cap is refused by name.
+		priceTable: loadPriceTable(dataDir),
 	};
 }
 
@@ -126,7 +139,7 @@ export function createSelectionResolver(
 			...(stores.credentials ? { credentials: stores.credentials } : {}),
 			...(stores.modelsStore ? { modelsStore: stores.modelsStore } : {}),
 		});
-	return { resolve: (llm) => resolveWithCatalog(owned, llm) };
+	return { resolve: (llm) => resolveWithCatalog(owned, llm, stores.priceTable ?? null) };
 }
 
 /** Any non-zero price means the cost is measurable (same rule as the brain). */
@@ -138,6 +151,39 @@ export function hasPriceTable(model: Model<string>): boolean {
 	return [c.input, c.output, c.cacheRead, c.cacheWrite].some(
 		(v) => typeof v === "number" && v > 0,
 	);
+}
+
+/**
+ * Apply the operator's price to a model (P3-4).
+ *
+ * Why a **copy** and not a mutation: the registry is shared by every model of
+ * that provider ⇒ mutating it would price *other* models too ⇒ a silent
+ * wrong number (D60's visual version: a wrong price is worse than no price).
+ *
+ * Why the catalog's price is only a **fallback**: the operator's table wins,
+ * because the operator knows what they pay and the catalog's 0 means
+ * "unknown", not "free".
+ */
+function applyPriceTable(model: Model<string>, price: ModelPrice | null): Model<string> {
+	if (!price) return model;
+	const current = (model.cost ?? {}) as {
+		input?: number;
+		output?: number;
+		cacheRead?: number;
+		cacheWrite?: number;
+	};
+	const merged = {
+		input: price.input ?? current.input ?? 0,
+		output: price.output ?? current.output ?? 0,
+		cacheRead: price.cacheRead ?? current.cacheRead ?? 0,
+		cacheWrite: price.cacheWrite ?? current.cacheWrite ?? 0,
+	};
+	// Rule ②: a table whose every number is 0 is **no** price table ⇒ the model
+	// keeps the catalog's own prices (and its "not measured" reading).
+	if (![merged.input, merged.output, merged.cacheRead, merged.cacheWrite].some((v) => v > 0)) {
+		return model;
+	}
+	return { ...model, cost: merged } as Model<string>;
 }
 
 /**
@@ -190,6 +236,7 @@ export function resolveCustomSelection(llm: LlmConfig): ResolvedSelection {
 export async function resolveWithCatalog(
 	catalog: LiveCatalog,
 	llm: LlmConfig,
+	priceTable: PriceTable | null = null,
 ): Promise<ResolvedSelection> {
 	const source = resolveLlmSource(llm);
 	const problems: Problem[] = [];
@@ -278,6 +325,17 @@ export async function resolveWithCatalog(
 		};
 	}
 
+	// The operator's price table (P3-4) wins over the catalog's price: the
+	// catalog says 0 for `minimax-cn` (⇒ "not measured"), but the operator
+	// knows what they actually pay ⇒ **the price is an external fact, and the
+	// operator is the one who knows it**.
+	//
+	// Why it is applied to the **model** and not only to the facts: pi-ai's
+	// `calculateCost` reads `model.cost` ⇒ the spend the run reports is the
+	// spend the operator declared ⇒ the cap and the reading agree by
+	// construction.
+	const priced = applyPriceTable(model, priceTableFor(priceTable, providerId, llm.model));
+
 	return {
 		intent: { source, providerId, model: llm.model },
 		facts: {
@@ -287,12 +345,12 @@ export async function resolveWithCatalog(
 			baseUrl: String((model as { baseUrl?: string }).baseUrl ?? ""),
 			contextWindow: picked.contextWindow,
 			maxTokens: picked.maxTokens,
-			costKnown: hasPriceTable(model),
+			costKnown: hasPriceTable(priced),
 			providerKnown: true,
 			modelKnown: true,
 		},
 		valid: true,
 		problems,
-		catalog: { model, models: catalog.registry },
+		catalog: { model: priced, models: catalog.registry },
 	};
 }

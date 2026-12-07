@@ -6,7 +6,7 @@
  * 禁止: 联网（catalog 恢复只读本地 store）。
  */
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLiveCatalog } from "../../src/agent/live-catalog.js";
@@ -20,6 +20,7 @@ import { buildBrain } from "../../src/agent/provider.js";
 import { createLlmApi } from "../../src/agent/llm-api.js";
 import { loadConfig } from "../../src/config.js";
 import type { LlmConfig } from "../../src/config.js";
+import { priceTablePath } from "../../src/agent/price-table.js";
 
 function tmp(): string {
 	return mkdtempSync(path.join(tmpdir(), "selection-"));
@@ -218,6 +219,64 @@ describe("createLiveCatalog + resolver agree on the same overlay", () => {
 
 			const r = await resolveWithCatalog(catalog, catalogCfg("MiniMax-M3.1-Flash"));
 			expect(r.valid).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("价目表让「花费」这条轴可测（P3-4）", () => {
+	it("本地价目表里的价格 ⇒ costKnown=true，且模型的 cost 被换成那个价", async () => {
+		const dir = tmp();
+		try {
+			await writeOverlay(dir);
+			writeFileSync(
+				priceTablePath(dir),
+				JSON.stringify({ [PROVIDER]: { "MiniMax-M3.1-Flash": { input: 1.5, output: 3 } } }),
+			);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			const r = await resolver.resolve(catalogCfg("MiniMax-M3.1-Flash"));
+			expect(r.valid).toBe(true);
+			// 有了价目表 ⇒ 花费**可测**（而「可测」是花费上限能执行的前提）。
+			expect(r.facts.costKnown).toBe(true);
+			// 模型的 cost 被换成操作者说的那个价（pi-ai 的 calculateCost 读它）。
+			const cost = r.catalog?.model?.cost as { input?: number; output?: number };
+			expect(cost.input).toBe(1.5);
+			expect(cost.output).toBe(3);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("没有价目表 ⇒ 一切不变（costKnown=false、cost 仍是 0）", async () => {
+		const dir = tmp();
+		try {
+			await writeOverlay(dir);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			const r = await resolver.resolve(catalogCfg("MiniMax-M3.1-Flash"));
+			expect(r.facts.costKnown).toBe(false);
+			const cost = r.catalog?.model?.cost as { input?: number; output?: number };
+			expect(cost.input).toBe(0);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("价目表只覆盖它写了的模型（别的模型仍用它自己的价目表）", async () => {
+		const dir = tmp();
+		try {
+			await writeOverlay(dir);
+			writeFileSync(
+				priceTablePath(dir),
+				JSON.stringify({ [PROVIDER]: { "MiniMax-M3.1-Flash": { input: 1.5, output: 3 } } }),
+			);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			// MiniMax-M2.7 在 pi-ai 的快照里**有**价（input 0.3 / output 1.2）
+			// ⇒ 价目表没有写它 ⇒ 它仍然是「有价目表」，且**用的是目录自己的价**。
+			const other = await resolver.resolve(catalogCfg("MiniMax-M2.7"));
+			expect(other.facts.costKnown).toBe(true);
+			const cost = other.catalog?.model?.cost as { input?: number; output?: number };
+			expect(cost.input).toBe(0.3);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

@@ -139,6 +139,16 @@ pnpm run cli --serve --web-port 8187
 | `LLM_API` | `openai-completions` | 流式 API：`openai-completions` 或 `anthropic-messages` |
 | `LLM_SOURCE` | *(自动)* | `catalog`（内置 provider）或 `custom`（自建端点）|
 
+**价格。** 目录里价格为 0 的模型**花费不可测** ⇒ 花费上限无法执行 ⇒ 服务端具名拒绝。
+要说明某个模型多少钱，写 `<OPENTTD_DATA_DIR>/prices.json`（权限 0600）：
+
+```json
+{ "minimax-cn": { "MiniMax-M3.1-Flash": { "input": 0.3, "output": 1.2 } } }
+```
+
+价格单位是**每 1M token 的美元**（与 pi-ai 的 `model.cost` 同义）。没有文件 = 没有价目表：
+花费仍是「没测到」，花费上限仍被具名拒绝。
+
 | 变量 | 默认 | 含义 |
 |---|---|---|
 | `OPENTTD_BINARY` | 由 `$HOME` 推导的 macOS Steam 路径 | OpenTTD 可执行文件 |

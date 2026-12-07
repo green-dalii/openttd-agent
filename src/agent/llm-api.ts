@@ -29,6 +29,7 @@ import {
 import { FileCredentialStore } from "./file-credential-store.js";
 import { createLiveCatalog } from "./live-catalog.js";
 import { createSelectionResolver, type ResolvedSelection } from "./selection.js";
+import { loadPriceTable } from "./price-table.js";
 import { ProblemError } from "./problems.js";
 import { JsonModelsStore, modelsCachePath } from "./models-store.js";
 import type { CatalogHooks, WebServerOptions } from "../web/server.js";
@@ -101,7 +102,13 @@ export function createLlmApi(deps: LlmApiDeps): LlmApi {
 	 * answer and the runner would use another.
 	 */
 	const resolver = createSelectionResolver(
-		{ credentials: store, modelsStore: new JsonModelsStore(modelsCachePath(deps.dataDir)) },
+		{
+			credentials: store,
+			modelsStore: new JsonModelsStore(modelsCachePath(deps.dataDir)),
+			// The operator's price table (P3-4): without it the spend is
+			// "not measured" and a cost cap is refused by name.
+			priceTable: loadPriceTable(deps.dataDir),
+		},
 		liveCatalog,
 	);
 
