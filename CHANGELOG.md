@@ -14,23 +14,21 @@
 - **The verdict now says what to do next.**
   A verdict card answered "is it decided" and "why", but never "what now" - so a reader who saw
   "not determinable" had to guess between *collect more pairs*, *collect more runs on one arm* and
-  *retry the cells the provider's quota cut off*. Those are three different actions, and the
-  dashboard said none of them. The server now sends a structured next step (`id`, `count`, `unit`,
-  `arm`, `thenPairs`, `seeds`) and the page turns it into one localized line under the card.
-  Measured on real data: the two quota-killed pairs (seed 22, 44) are reported as **worth
-  retrying** (they are missing samples, not bad ones), and after the retry the reader still learns
+  *retry the cells the provider's quota cut off*. The server now sends a structured next step
+  (`id`, `count`, `unit`, `arm`, `thenPairs`, `seeds`) and the page turns it into one localized
+  line under the card. Measured on real data: the two quota-killed pairs (seed 22, 44) are reported
+  as **worth retrying** (missing samples, not bad ones), and after the retry the reader still learns
   that 4 more pairs are needed.
 
 - **A next step never promises what the design cannot deliver.**
   The growth axis analyses at most the first 10 runs (a pre-registered cap), so its required n can
   exceed what more runs could ever reach - the dashboard used to say "run 44 more" for a number
   that would never be read. It now says the axis cannot be decided under its cap.
-
 - **The outcome class reaches the page with the server's own wording.**
   A run's outcome class (`provider_failed`, `action_budget_spent`, ...) is an **id**, and the page
-  localizes ids by lookup - but the ledger row carried only the id, so the fallback was the id
-  itself and the dashboard showed a **code** where a fact should be. The row now carries the
-  server's sentence as well (`outcomeLabel`), and the page falls back to that.
+  localizes ids by lookup - but the ledger row carried only the id, so the dashboard showed a
+  **code** where a fact should be. The row now carries the server's sentence as well
+  (`outcomeLabel`), and the page falls back to that.
 
 - **Localized values now follow the language, everywhere.**
   Alpine re-runs an expression only when a reactive dependency it read changes, and the language
@@ -41,8 +39,7 @@
   localized word re-runs on a switch, with no per-getter bookkeeping to forget.
 
 - **A guard for the pages' own words.** Every id the pages look up must have a Chinese entry, and a
-  fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).
-- **The History page has one navigation, not two.** The header had four anchor chips
+  fallback must never be a raw id (`not_measured` is a code, "not measured" is a fact).- **The History page has one navigation, not two.** The header had four anchor chips
   (conclusion / training / runs / memory) *and* a main navigation, so a reader could not
   tell which one to use. The chips are gone; the section titles now stick below the header
   instead, so scrolling says where you are without a second control to click.
@@ -68,11 +65,14 @@
   line with its evidence folded away, so the actions fit on one screen. The retired `do` /
   `avoid` badge is gone: experience is an observation, not an instruction.
 
-- **An unknown cost now says why it is unknown.** A model with no price table reports no
-  spend, and the bare word "unknown" did not say **which** reading was missing - the token
-  count sits right next to it, so the reader took the token number for the price. The cost
-  now reads "unknown (no price table)", and the run list labels tokens and spend with their
-  own words.
+- **An unknown cost now says why it is unknown, in every language.** A model with no price
+  table reports no spend, and the bare word "unknown" did not say **which** reading was missing
+  - the token count sits right next to it, so the reader took the token number for the price.
+  The cost now reads "unknown (no price table)", and the run list labels tokens and spend with
+  their own words. That phrase was then glued into a longer line, so the message table's
+  whole-text rule never matched it and the Chinese interface showed "花费 unknown (no price
+  table)" (measured on the real experiment); it is now looked up **by id**, so it is already in
+  the reader's language wherever it lands.
 
 - **The two-arm verdict sentence is now a template.** The page composed it in English with the
   difference in it ("runs with lessons ended better by \u00a312 on average") - a sentence with a number

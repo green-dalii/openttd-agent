@@ -238,6 +238,10 @@ window.I18nTerms = {
 	/* ---- 局表摘要：token 与花费**各带自己的词**（P2-6：读者别把 token 当钱）---- */
 	"run.tokens": "token",
 	"run.spend": "花费",
+	/* 花费未知的措辞（**按 id 翻**，不是按整串）：这句话会被**嵌进更长的句子**
+	   （局表摘要：「… token · 花费 unknown (no price table)」）⇒ 整串匹配的
+	   翻不到 ⇒ 真机实测中文界面漏了 English（D166 的第三种形态）。 */
+	"cost.unknown": "未知（没有价目表）",
 	"verdictReason.arms.short_arm": "有记忆那一臂的局数不够",
 	"verdictReason.arms.short_control_arm": "对照那一臂的局数不够",
 	/* ---- 两臂判决的**句子**（页面自己拼的框架 ⇒ 必须是模板）----

@@ -70,3 +70,59 @@ describe("花费未知时要说清是「没有价目表」", () => {
 		expect(SESSIONS, "摘要里的 token 没有自己的标签").toMatch(/tok/);
 	});
 });
+
+describe("花费未知的措辞在**整句里**也要翻得动（2026-12-06 真机）", () => {
+	/**
+	 * Load the real page stack (i18n engine + both word tables + common.js)
+	 * and ask it for the phrase.
+	 *
+	 * Why the real stack: the leak was **invisible** to the old unit tests
+	 * because they only checked that the phrase exists in the table. The phrase
+	 * existed — but the table's exact-match rule needs the **whole** text node,
+	 * so a phrase glued into a longer sentence (the run summary) never matched
+	 * ⇒ "花费 unknown (no price table)" stayed English in the Chinese UI.
+	 *
+	 * The fix is therefore **by id**: the phrase is resolved *before* the
+	 * sentence is composed ⇒ it is already in the reader's language wherever
+	 * it lands.
+	 */
+	function costTextIn(locale: "zh" | "en"): string {
+		const sandbox: Record<string, unknown> = {
+			console, JSON, Object, Array, Number, String, Math, Date, RegExp, Map, Set, Intl,
+			document: {
+				readyState: "complete",
+				addEventListener() {},
+				querySelectorAll() { return []; },
+				body: {},
+				documentElement: { setAttribute() {} },
+				createTreeWalker() { return { nextNode() { return false; } }; },
+			},
+			localStorage: { getItem() { return null; }, setItem() {} },
+			NodeFilter: { SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1 },
+		};
+		sandbox.window = sandbox;
+		sandbox.globalThis = sandbox;
+		vm.createContext(sandbox);
+		vm.runInContext(readFileSync(join(PUBLIC_DIR, "assets/js/locales.js"), "utf8"), sandbox);
+		vm.runInContext(readFileSync(join(PUBLIC_DIR, "assets/js/terms.js"), "utf8"), sandbox);
+		vm.runInContext(readFileSync(join(PUBLIC_DIR, "assets/js/i18n.js"), "utf8"), sandbox);
+		vm.runInContext(COMMON, sandbox);
+		const win = sandbox.window as {
+			I18n: { setLocale(l: string): void };
+			UI: { fmtCostKnown(n: number, known?: boolean): string };
+		};
+		win.I18n.setLocale(locale);
+		return win.UI.fmtCostKnown(0, false);
+	}
+
+	it("中文界面里这句话**本身**就是中文（⇒ 嵌进整句也已经是中文）", () => {
+		const zh = costTextIn("zh");
+		expect(zh, "中文界面里「花费未知」必须是中文").not.toMatch(/unknown/);
+		expect(zh).toMatch(/未知/);
+		expect(zh).toMatch(/价目表/);
+	});
+
+	it("英文界面原样保留（不能为了中文把英文弄坏）", () => {
+		expect(costTextIn("en")).toContain("unknown (no price table)");
+	});
+});

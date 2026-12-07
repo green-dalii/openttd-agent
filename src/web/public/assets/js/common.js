@@ -155,9 +155,19 @@ function fmtTok(n) {
  * count sits right next to it in the same column ⇒ the reader takes the token
  * number for money. Naming the cause ("no price table") tells them what to
  * fix.
+ *
+ * Why the wording is looked up **by id** and not written here (2026-12-06 真机):
+ * this phrase is **glued into a longer sentence** (the run summary: "... tokens
+ * · spend unknown (no price table)"). The i18n layer translates a text node by
+ * its **whole** text, or by a `{0}` pattern of the whole text, or by splitting
+ * on " · " — a fixed phrase matches **none** of those once it is embedded ⇒
+ * the Chinese interface showed "花费 unknown (no price table)" (measured on
+ * the real experiment). A **by-id** lookup is resolved **before** the sentence
+ * is composed ⇒ the phrase is already in the reader's language wherever it
+ * lands.
  */
 function fmtCostKnown(n, costKnown) {
-  if (costKnown === false) return "unknown (no price table)";
+  if (costKnown === false) return term("cost.unknown", "unknown (no price table)");
   return fmtCost(n);
 }
 
