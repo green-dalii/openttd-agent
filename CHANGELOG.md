@@ -51,6 +51,15 @@
 - **The next step no longer proposes retrying a cell that already has a pair.** A cell the
   provider's quota cut off is worth retrying - until it has been retried successfully.
 
+- **Re-running a pair now measures the same thing as the first attempt.** A pair's dose is what
+  *that* pair's control arm produced, so the memory ledgers are cleared before each pair (the
+  metric rows stay - they are the record). Without this, a retry injected the previous pair's
+  lessons as well, so the dose grew with every retry and that pair's treatment was not the same
+  treatment as the other pairs'.
+- **The same map is not two samples.** If a seed ends up with two usable pairs - which is what a
+  re-run leaves behind - the second is now excluded by name instead of being counted. Counting it
+  would understate the spread and make the interval come out too narrow.
+
 - **A next step never promises what the design cannot deliver.**
   The growth axis analyses at most the first 10 runs (a pre-registered cap), so its required n can
   exceed what more runs could ever reach - the dashboard used to say "run 44 more" for a number
