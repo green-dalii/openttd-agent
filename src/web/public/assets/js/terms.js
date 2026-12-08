@@ -172,7 +172,7 @@ window.I18nTerms = {
 	"exclusion.world_frozen": "世界被冻住了",
 	"exclusion.demo_faux": "演示局（不是真模型）",
 	"exclusion.interrupted": "被中断",
-	"exclusion.provider_quota_exhausted": "provider 配额用完（会恢复 ⇒ 这一格值得重跑）",
+	"exclusion.provider_quota_exhausted": "provider 配额用完（会恢复）",
 	"exclusion.provider_failed": "provider 故障结束",
 	"exclusion.token_cap": "token 上限到了",
 	"exclusion.cost_cap": "花费上限到了",

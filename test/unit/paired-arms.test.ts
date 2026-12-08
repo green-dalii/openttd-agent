@@ -324,6 +324,21 @@ describe("配对对照：下一步（读者要知道该做什么）", () => {
 		expect(report.nextStep?.seeds).toEqual([22]);
 	});
 
+	it("已经重跑成功的那一格**不再**出现在「重跑」里（真机 2026-12-08，seed 55）", () => {
+		// 真机形状：treatment 的第一次尝试被配额打断 ⇒ 重跑成功 ⇒ **这一对已经有
+		// 读数了** ⇒ 「重跑 seed 55」是**浪费配额**的建议（它已经有配对）。
+		const report = pairedArmComparison([
+			control(55, 40),
+			treatment(55, 0, { id: "trt-55-attempt1", providerFailed: true, providerFailureKind: "rate_limited" }),
+			treatment(55, 75, { id: "trt-55-attempt2", startedAt: 100 }),
+		]);
+		// 这一对**测到了**（跳过了被排除的那一次尝试）。
+		expect(report.pairs.length).toBe(1);
+		// 但「重跑」的建议必须**去掉**这个 seed —— 它不缺样本。
+		expect(report.excludedRetryable.map((e) => e.seed)).not.toContain(55);
+		expect(report.nextStep?.seeds ?? []).not.toContain(55);
+	});
+
 	it("provider **故障**（不是配额）⇒ 不可重跑 ⇒ 不出现在「重跑」里", () => {
 		const report = pairedArmComparison([
 			control(11, 100),

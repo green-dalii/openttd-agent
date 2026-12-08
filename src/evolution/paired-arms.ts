@@ -527,12 +527,19 @@ export function pairedArmComparison(
 
 	// The next step: what the reader should do now. The rules (how many more
 	// pairs, which cells are worth retrying) are the server's, not the page's.
+	//
+	// **已经重跑成功的那一格不再算「值得重跑」**（2026-12-08 真机，seed 55）：
+	// 它的第一次尝试被配额打断 ⇒ 被记进 `excludedRetryable` ⇒ 但**重跑已经
+	// 成功** ⇒ 那一对**已经有读数** ⇒ 再建议「重跑 seed 55」是**白花配额**。
+	// ⇒ 只保留**还没有可用配对**的 seed。
+	const pairedSeeds = new Set(pairs.map((p) => p.seed));
+	const retryable = excludedRetryable.filter((e) => e.seed === null || !pairedSeeds.has(e.seed));
 	const nextStep = nextStepForPaired({
 		verdict,
 		pairs: pairs.length,
 		requiredN,
-		excludedRetryable: excludedRetryable.length,
-		excludedSeeds: excludedRetryable.map((e) => e.seed).filter((s): s is number => s !== null),
+		excludedRetryable: retryable.length,
+		excludedSeeds: retryable.map((e) => e.seed).filter((s): s is number => s !== null),
 	});
 
 	const what = `${reading.label} (${reading.unit})`;
@@ -558,7 +565,7 @@ export function pairedArmComparison(
 		metric: reading,
 		pairs,
 		exclusions,
-		excludedRetryable,
+		excludedRetryable: retryable,
 		nextStep,
 		meanDiff,
 		diffCi95: ci,
