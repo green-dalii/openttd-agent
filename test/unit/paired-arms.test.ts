@@ -360,3 +360,23 @@ describe("配对对照：下一步（读者要知道该做什么）", () => {
 		expect(report.nextStep?.unit).toBe("pairs");
 	});
 });
+
+describe("配对对照：同一个种子只算一对", () => {
+	it("同一张地图被跑了两次 ⇒ **只算一对**（否则区间会假窄）", () => {
+		// 真机形状：这一对被重跑过一次（配额挡了第一次）⇒ 同一个 data dir 里有
+		// 两个 control 与两个 treatment ⇒ 若两对都进统计，**同一张地图**就被算了
+		// 两次 ⇒ 方差被低估 ⇒ 区间假窄 ⇒ 结论可能假「检出」。
+		const report = pairedArmComparison([
+			control(11, 100, { id: "ctl-11-a", startedAt: 1 }),
+			treatment(11, 120, { id: "trt-11-a", startedAt: 2 }),
+			control(11, 110, { id: "ctl-11-b", startedAt: 3 }),
+			treatment(11, 130, { id: "trt-11-b", startedAt: 4 }),
+		]);
+		// **只有一对**进统计。
+		expect(report.pairs.length).toBe(1);
+		// 多出来的那一对我**具名排除**（不许静默消失）。
+		const extra = report.exclusions.find((e) => e.reasonId === "seed_already_paired");
+		expect(extra, "多出来的配对必须被具名排除").toBeDefined();
+		expect(extra!.seed).toBe(11);
+	});
+});

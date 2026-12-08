@@ -115,7 +115,12 @@ export type PairedArmExclusionId =
 	/** The treatment arm received no memory ⇒ the pair measured nothing. */
 	| "intervention_not_arrived"
 	/** The reading itself was not measured for one of the two runs. */
-	| "reading_not_measured";
+	| "reading_not_measured"
+	/**
+	 * The seed already has a pair: this map was measured twice, and counting it
+	 * twice would understate the spread (the same map is not two samples).
+	 */
+	| "seed_already_paired";
 
 /** Every id the server can produce (the front end's vocabulary is closed). */
 export const PAIRED_ARM_EXCLUSION_IDS: readonly PairedArmExclusionId[] = [
@@ -127,6 +132,7 @@ export const PAIRED_ARM_EXCLUSION_IDS: readonly PairedArmExclusionId[] = [
 	"pair_void_treatment",
 	"intervention_not_arrived",
 	"reading_not_measured",
+	"seed_already_paired",
 ];
 
 /** A run or a pair that did NOT make it into the statistics, and why. */
@@ -467,6 +473,23 @@ export function pairedArmComparison(
 				});
 				if (cv === null) ci += 1;
 				else ti += 1;
+				continue;
+			}
+			// **同一个种子只算一对**（2026-12-08）：一次重跑会在同一个 data dir 里
+			// 留下**第二个** control 与**第二个** treatment ⇒ 若两对都进统计，
+			// **同一张地图**就被算了两次 ⇒ 方差被低估 ⇒ 区间假窄 ⇒ 结论可能假
+			// 「检出」（D158 的同一条纪律：配对键必须是**一张不同的地图**）。
+			// ⇒ 多出来的那一对我**具名排除**（不许静默消失）。
+			if (pairs.some((p) => p.seed === seed)) {
+				exclusions.push({
+					seed,
+					runId: t.id,
+					reasonId: "seed_already_paired",
+					reason: "this seed already has a pair (the same map is not two samples)",
+					detail: null,
+				});
+				ci += 1;
+				ti += 1;
 				continue;
 			}
 			pairs.push({

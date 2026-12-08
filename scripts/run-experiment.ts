@@ -23,7 +23,7 @@ import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { runCellWithRetry } from "./lib/cell-retry.js";
-import { snapshotMemoryLedger, restoreMemoryLedger } from "./lib/memory-snapshot.js";
+import { snapshotMemoryLedger, restoreMemoryLedger, resetMemoryLedger } from "./lib/memory-snapshot.js";
 import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
 
@@ -417,6 +417,13 @@ for (const pair of plan.pairs) {
 		copyFileSync(source, join(pair.dir, file));
 		chmodSync(join(pair.dir, file), 0o600);
 	}
+	// **每一对从零开始**（2026-12-08）：重跑这一对时，这个目录里**已经有一对的
+	// 产物**了（上一对的 route facts / lessons）⇒ 不归零的话，treatment 臂会
+	// 注入「上一对的记忆 + 这一对的 control 的记忆」⇒ **剂量比第一遍大** ⇒
+	// 这一对的 treatment 与其它对的 treatment 不是同一个东西 ⇒ 配对比较里混进
+	// 了「剂量不同」这个变量。⇒ 归零的**只有记忆台账**；度量行（metrics.jsonl）
+	// 是**记录**，必须留下（被排除的那一次尝试要能被具名看到）。
+	resetMemoryLedger(pair.dir);
 	for (const arm of [pair.first, pair.second]) {
 		cleanupGame(pair.dir);
 		spawnSync("sleep", ["2"]);

@@ -76,3 +76,29 @@ export function restoreMemoryLedger(dataDir: string, snapshot: MemoryLedgerSnaps
 		writeFileSync(path, content);
 	}
 }
+
+/**
+ * Put the memory ledgers back to **zero** (every pair starts from zero).
+ *
+ * Why this is separate from `restoreMemoryLedger` (2026-12-08): the snapshot
+ * restores **one cell's** pre-attempt state ⇒ a *retry* of that cell starts
+ * from the same dose the plan promised. But **re-running a whole pair** in a
+ * directory that already holds a pair's output is a different thing: the
+ * directory still has the **old** pair's lessons / route facts ⇒ the treatment
+ * arm would inject *those* **plus** the new control's ⇒ **the dose would be
+ * bigger than the first attempt's** ⇒ that pair's treatment is not the same
+ * treatment as the other pairs' ⇒ the comparison would mix in "more memory".
+ *
+ * ⇒ **Every pair starts from zero**: the pair's dose is exactly what **this
+ * pair's** control arm produced.
+ *
+ * Only the **memory** ledgers are cleared — `metrics.jsonl` is a **record**
+ * ("what happened in this cell") and must survive, so an excluded attempt
+ * stays visible and named.
+ */
+export function resetMemoryLedger(dataDir: string): void {
+	for (const name of MEMORY_LEDGER_FILES) {
+		const path = ledgerPath(dataDir, name);
+		if (existsSync(path)) rmSync(path, { force: true });
+	}
+}
