@@ -92,11 +92,14 @@ describe("classifyOutcome（0 分也要有成因）", () => {
 	});
 
 	it("agent 自己按了暂停 → paused_by_agent（不是“没学会”）", () => {
-		expect(classifyOutcome(row({ deliveredRun: 0, blockedByPause: true }))).toBe("paused_by_agent");
+		// **没跑到视界**才是「被人停掉」的前提（2026-12-08）：节拍制度下最后一轮
+		// 决策结束时世界**本来就是冻结的** ⇒ 跑完了视界的局收尾时也是冻结的，
+		// 但那一局**没有**被人停掉（见 pause-does-not-void-completed-runs）。
+		expect(classifyOutcome(row({ deliveredRun: 0, reachedHorizon: false, blockedByPause: true }))).toBe("paused_by_agent");
 	});
 
 	it("世界冻住 → world_frozen", () => {
-		expect(classifyOutcome(row({ deliveredRun: 0, worldFrozen: true }))).toBe("world_frozen");
+		expect(classifyOutcome(row({ deliveredRun: 0, reachedHorizon: false, worldFrozen: true }))).toBe("world_frozen");
 	});
 
 	it("墙钟到点 → wall_clock_cap", () => {
@@ -108,9 +111,9 @@ describe("classifyOutcome（0 分也要有成因）", () => {
 	});
 
 	it("成因有优先级：暂停比“没建成”更具体", () => {
-		expect(classifyOutcome(row({ deliveredRun: 0, constructionDone: false, blockedByPause: true }))).toBe(
-			"paused_by_agent",
-		);
+		expect(
+			classifyOutcome(row({ deliveredRun: 0, constructionDone: false, reachedHorizon: false, blockedByPause: true })),
+		).toBe("paused_by_agent");
 	});
 });
 

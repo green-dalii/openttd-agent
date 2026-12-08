@@ -147,7 +147,8 @@ describe("buildScorecard（四轴，缺失不折零）", () => {
 	it("被排除的局单独计数并说明原因（不能静默消失）", () => {
 		const card = buildScorecard([
 			row({ llmModel: "a" }),
-			row({ llmModel: "a", blockedByPause: true }),
+			// 没跑到视界才是「被人停掉」（2026-12-08）。
+			row({ llmModel: "a", blockedByPause: true, reachedHorizon: false }),
 			row({ llmModel: "a", llmKind: "faux" }),
 		]);
 		const a = card.models.find((m) => m.model === "a")!;

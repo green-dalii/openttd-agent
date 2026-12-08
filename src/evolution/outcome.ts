@@ -176,8 +176,12 @@ export interface OutcomeFacts {
 export function classifyOutcome(m: OutcomeFacts | GameMetric | null | undefined): OutcomeClass {
 	if (!m) return "unknown";
 	const f = m as OutcomeFacts;
-	if (f.blockedByPause === true) return "paused_by_agent";
-	if (f.worldFrozen === true) return "world_frozen";
+	// **前提是「结果没跑完」**（2026-12-08 真机，N1 的 seed 55 对）：节拍制度要求
+	// 「模型思考时冻结世界」⇒ 跑完视界的那一局**收尾时本来就是冻结的** ⇒
+	// 把它当成「被人停掉」会作废一个**完整**的局（白花一局的配额）。
+	// 没跑完视界的局仍然具名为「被人停掉」（不许悄悄改成别的名字）。
+	if (f.blockedByPause === true && f.reachedHorizon !== true) return "paused_by_agent";
+	if (f.worldFrozen === true && f.reachedHorizon !== true) return "world_frozen";
 	// The provider's failure wins over the caps: it cut the run's actions
 	// short, so the run says nothing about the model (D148).
 	if (f.providerFailed === true) return "provider_failed";

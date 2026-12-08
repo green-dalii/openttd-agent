@@ -67,7 +67,8 @@ describe("buildCompareView", () => {
 	it("lists the excluded runs with a reason (never silently drops them)", () => {
 		const payload = buildCompareView([
 			row({ id: "r1" }),
-			row({ id: "r2", blockedByPause: true, pausedBy: "agent" }),
+			// 没跑到视界才是「被人停掉」（2026-12-08）。
+			row({ id: "r2", blockedByPause: true, pausedBy: "agent", reachedHorizon: false }),
 		]);
 		expect(payload.exclusions.length).toBeGreaterThan(0);
 		expect(payload.exclusions[0]!.reason).toMatch(/paused/i);
@@ -85,8 +86,9 @@ describe("buildCompareView", () => {
 			row({ id: "r2", deliveredRun: 0, constructionDone: true }),
 			row({ id: "r3", deliveredRun: 0, constructionDone: false }),
 			row({ id: "r4", deliveredRun: 0, toolCalls: 3, toolFailures: 3 }),
-			row({ id: "r5", blockedByPause: true }),
-			row({ id: "r6", worldFrozen: true }),
+			// 没跑到视界才是「被人停掉/世界冻住」（2026-12-08）。
+			row({ id: "r5", blockedByPause: true, reachedHorizon: false }),
+			row({ id: "r6", worldFrozen: true, reachedHorizon: false }),
 			row({ id: "r7", reachedHorizon: false }),
 			row({ id: "r8", reachedHorizon: false, totalTokens: 120, manifest: { servedModel: "model-a", backend: "agent", tokenLimit: 100 } as never }),
 			row({ id: "r9", reachedHorizon: false, costTotal: 2, costKnown: true, manifest: { servedModel: "model-a", backend: "agent", costLimit: 1 } as never }),

@@ -88,7 +88,8 @@ describe("pastRunScores（可比的历史成绩）", () => {
 	it("被暂停/世界冻结的局不参与比较（它们不是「没学会」）", () => {
 		const rows = [
 			metric({ id: "a" }),
-			metric({ id: "b", blockedByPause: true }),
+			// 没跑到视界才是「被人停掉」（2026-12-08）。
+			metric({ id: "b", blockedByPause: true, reachedHorizon: false }),
 		];
 		const h = pastRunScores(rows, { scenario: "prebuilt", horizonDays: 300 });
 		expect(h.runs).toHaveLength(1);

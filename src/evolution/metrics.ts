@@ -1066,8 +1066,14 @@ export function metricExclusion(m: GameMetric | null | undefined): MetricExclusi
 	if (!m) return exclusion("not_measured");
 	// 优先级：先判「被人停/世界冻住」（结果根本没跑完），再判「这是演示/被打断」，
 	// 最后才是「没到窗口/没计量」。一个局只报**第一个**命中原因，可复现。
-	if (m.blockedByPause === true) return exclusion("stopped_paused");
-	if (m.worldFrozen === true) return exclusion("world_frozen");
+	//
+	// **前提是「结果没跑完」**（2026-12-08 真机，N1 的 seed 55 对）：节拍制度要求
+	// 「模型思考时冻结世界」⇒ 最后一轮决策结束时世界**本来就**是冻结的 ⇒
+	// 收尾时 `blockedByPause` 为真**不代表这一局被人停掉了**。跑完了视界的局
+	// 收尾时是不是暂停的，**不影响它可比** ⇒ 排除的前提不成立 ⇒ 不排除。
+	// （那一局被作废 = 白花 0.8M token 的配额 = 少一对样本。）
+	if (m.blockedByPause === true && m.reachedHorizon !== true) return exclusion("stopped_paused");
+	if (m.worldFrozen === true && m.reachedHorizon !== true) return exclusion("world_frozen");
 	if (m.llmKind === "faux") return exclusion("demo_faux");
 	if (m.status === "interrupted") return exclusion("interrupted");
 	// **provider 故障结束的局不可比**（D148）：动作被外部截断 ⇒ 这一局说的不是
