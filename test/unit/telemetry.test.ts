@@ -259,7 +259,15 @@ describe("Telemetry — bookkeeping + robustness", () => {
 		t.setBrain({ provider: "openai", model: "gpt-5", kind: "real", costKnown: true });
 		const s = t.snapshot();
 		expect(s.totals.decisions).toBe(2);
-		expect(s.brain).toEqual({ provider: "openai", model: "gpt-5", kind: "real", costKnown: true });
+		expect(s.brain).toEqual({
+			provider: "openai",
+			model: "gpt-5",
+			kind: "real",
+			costKnown: true,
+			// P3-4: the reason the spend is (not) measurable travels with the
+			// brain, so the page can say **which** gap it is.
+			costUnknownReason: null,
+		});
 	});
 
 	it("emits onStep for both step kinds and pings onActivity", () => {

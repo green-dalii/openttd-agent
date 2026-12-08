@@ -27,7 +27,13 @@
         : meta && meta.telemetry && meta.telemetry.brain
           ? meta.telemetry.brain.costKnown
           : undefined;
-    return U.fmtCostKnown(usage && usage.costTotal, known);
+    // Which gap it is (P3-4): "no price" and "a price that does not cover
+    // both charged kinds" are two different things to fix.
+    const reason =
+      (usage && usage.costUnknownReason) ||
+      (meta && meta.telemetry && meta.telemetry.brain && meta.telemetry.brain.costUnknownReason) ||
+      null;
+    return U.fmtCostKnown(usage && usage.costTotal, known, reason);
   }
 
   /** A Δ is only meaningful when both sides measured a price. */

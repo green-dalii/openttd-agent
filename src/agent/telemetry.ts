@@ -127,6 +127,15 @@ export interface TelemetrySnapshot {
 		 */
 		costKnown?: boolean;
 		/**
+		 * **Which** gap the spend is in, when it is not measurable (P3-4).
+		 *
+		 * `no_price_table` (there is no price for this model) and
+		 * `incomplete_price_table` (the operator's price does not cover both
+		 * charged kinds) are two different things to fix ⇒ the page must be
+		 * able to tell them apart.
+		 */
+		costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
+		/**
 		 * The model the provider actually served (D3b/S9): a gateway may answer
 		 * with a different model than the one requested - the requested name is
 		 * not evidence.
@@ -278,6 +287,14 @@ export class Telemetry {
 		 * would claim the run was free.
 		 */
 		costKnown?: boolean;
+		/**
+		 * **Which** gap the spend is in, when it is not measurable (P3-4).
+		 *
+		 * `no_price_table` (there is no price) and `incomplete_price_table`
+		 * (the operator's price does not cover both charged kinds) are two
+		 * different things to fix ⇒ the page must be able to tell them apart.
+		 */
+		costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
 		servedModel?: string | null;
 	} = {
 		provider: null,
@@ -298,10 +315,22 @@ export class Telemetry {
 	}
 
 	/** Record which brain drives this session (shown in the dashboard header). */
-	setBrain(b: { provider: string; model: string; kind: "real" | "faux"; costKnown?: boolean }): void {
+	setBrain(b: {
+		provider: string;
+		model: string;
+		kind: "real" | "faux";
+		costKnown?: boolean;
+		costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
+	}): void {
 		// `costKnown === false` means "this model has no price table": the cost
 		// column must read as unknown, not as $0.00 (MEMORY D60).
-		this.brain = { provider: b.provider, model: b.model, kind: b.kind, costKnown: b.costKnown ?? false };
+		this.brain = {
+			provider: b.provider,
+			model: b.model,
+			kind: b.kind,
+			costKnown: b.costKnown ?? false,
+			costUnknownReason: b.costUnknownReason ?? null,
+		};
 		this.touch();
 	}
 

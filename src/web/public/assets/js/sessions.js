@@ -382,7 +382,7 @@
           const spend = U.term("run.spend", "spend");
           return `${U.fmtMoney(o.money)} · ${U.fmtInt(o.vehicles)} veh · ${U.fmtInt(o.stations)} stn · ` +
             `${U.fmtInt(t.decisions)} decisions · ${U.fmtInt(t.toolCalls)} tools${fail} · ` +
-            `${U.fmtTok(u.totalTokens)} ${tokens} · ${spend} ${U.fmtCostKnown(u.costTotal, u.costKnown)}`;
+            `${U.fmtTok(u.totalTokens)} ${tokens} · ${spend} ${U.fmtCostKnown(u.costTotal, u.costKnown, u.costUnknownReason)}`;
         },
 
         /** Events matching the search box, newest first, capped for the DOM. */

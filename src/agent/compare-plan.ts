@@ -63,6 +63,14 @@ export interface ComparePlanModelFacts {
 	maxTokens: number;
 	/** Whether this model's spend is measurable (it has a price table). */
 	costKnown: boolean;
+	/**
+	 * **Which** gap the spend is in, when it is not measurable (P3-4).
+	 *
+	 * The Compare page must be able to say *which* gap it is: "there is no
+	 * price for this model" and "your price does not cover both charged kinds"
+	 * are two different things to fix.
+	 */
+	costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
 }
 
 /** A cell with its model's facts. */

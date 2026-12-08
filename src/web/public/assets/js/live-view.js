@@ -442,7 +442,11 @@
           {
             k: "Tokens used",
             v: U.fmtTok(u.totalTokens),
-            hint: U.fmtCostKnown(u.costTotal, t && t.brain ? t.brain.costKnown : undefined),
+            hint: U.fmtCostKnown(
+              u.costTotal,
+              t && t.brain ? t.brain.costKnown : undefined,
+              t && t.brain ? t.brain.costUnknownReason : undefined,
+            ),
           },
           { k: "Decisions", v: U.fmtInt(totals.decisions) },
           {
@@ -2203,7 +2207,14 @@
           ["Reasoning", U.fmtTok(u.reasoning)],
           ["Cache r/w", `${U.fmtTok(u.cacheRead)} / ${U.fmtTok(u.cacheWrite)}`],
           ["Total tokens", U.fmtTok(u.totalTokens)],
-          ["Cost", U.fmtCostKnown(u.costTotal, t && t.brain ? t.brain.costKnown : undefined)],
+          [
+            "Cost",
+            U.fmtCostKnown(
+              u.costTotal,
+              t && t.brain ? t.brain.costKnown : undefined,
+              t && t.brain ? t.brain.costUnknownReason : undefined,
+            ),
+          ],
           ["Last activity", U.fmtAgo(t.lastActivityAt)],
         ];
       },
@@ -2222,7 +2233,11 @@
             cache: U.fmtTok(u.cacheRead),
             total: U.fmtTok(u.totalTokens),
             // A turn's cost is unknown for the same reason the run's is: no price table.
-            cost: U.fmtCostKnown(u.costTotal, t && t.brain ? t.brain.costKnown : undefined),
+            cost: U.fmtCostKnown(
+              u.costTotal,
+              t && t.brain ? t.brain.costKnown : undefined,
+              t && t.brain ? t.brain.costUnknownReason : undefined,
+            ),
             steps: U.fmtInt(r.steps),
           };
         });

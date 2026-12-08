@@ -27,6 +27,13 @@
   becomes a measurement and the cost cap really stops the run; without it everything is as before
   (still "not measured", still refused by name). The catalog's own price is only a fallback - the
   operator knows what they pay, and a missing file is never read as "free".
+- **A half-written price table is refused, and the reader is told which half is missing.** A table
+  that priced only the input tokens would leave the output tokens - the bigger half of a reasoning
+  model's bill - at zero: the spend would look measured while quietly missing half of it. A table
+  must therefore price both `input` and `output`, or it does not apply at all. The server now says
+  **which** gap it is ("no price table" vs "the price does not cover input and output"), the reason
+  travels with the run (manifest, telemetry, history), and a custom endpoint reads the same file
+  under the same rules.
 - **A next step never promises what the design cannot deliver.**
   The growth axis analyses at most the first 10 runs (a pre-registered cap), so its required n can
   exceed what more runs could ever reach - the dashboard used to say "run 44 more" for a number

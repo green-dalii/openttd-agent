@@ -146,8 +146,9 @@ pnpm run cli --serve --web-port 8187
 { "minimax-cn": { "MiniMax-M3.1-Flash": { "input": 0.3, "output": 1.2 } } }
 ```
 
-价格单位是**每 1M token 的美元**（与 pi-ai 的 `model.cost` 同义）。没有文件 = 没有价目表：
-花费仍是「没测到」，花费上限仍被具名拒绝。
+单位是**每 1M token 的美元**（与 pi-ai 的 `model.cost` 同义）。一张表必须**同时**写 `input`
+和 `output` —— 只写一种的表**整张不生效**（否则另一种 token 会被悄悄当成免费）。没有文件 =
+没有价目表：花费仍是「没测到」。
 
 | 变量 | 默认 | 含义 |
 |---|---|---|

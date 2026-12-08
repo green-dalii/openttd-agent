@@ -258,6 +258,13 @@ export interface SessionTotals {
 		/** False when the model has no price table (cost is unknown, not zero). */
 		costKnown?: boolean;
 		/**
+		 * **Which** gap the spend is in, when it is not measurable (P3-4).
+		 *
+		 * `no_price_table` vs `incomplete_price_table` — two different things
+		 * for the operator to fix, so the history must keep them apart.
+		 */
+		costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
+		/**
 		 * G6: largest single request prompt (input+cacheRead+cacheWrite).
 		 *
 		 * **可选**：这个字段既可能"没测到"，也可能是**旧记录**（本字段加入之前写的
@@ -661,6 +668,8 @@ export class SessionStore {
 					// custom endpoints register zero prices, and $0.00 would read as
 					// "free". Kept next to the number it qualifies.
 					costKnown: t.brain?.costKnown ?? false,
+					// P3-4: which gap, so the history can say it months later.
+					costUnknownReason: t.brain?.costUnknownReason ?? null,
 					// 旧版 telemetry.json 没有 peakRequest → 未测量（见 runner-helpers 的说明）
 					peakRequestTokens: t.usage.peakRequest?.tokens,
 					peakRequestTurn: t.usage.peakRequest?.turn ?? null,

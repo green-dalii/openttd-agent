@@ -126,3 +126,53 @@ describe("花费未知的措辞在**整句里**也要翻得动（2026-12-06 真�
 		expect(costTextIn("en")).toContain("unknown (no price table)");
 	});
 });
+
+describe("「为什么未知」有两种（P3-4）", () => {
+	function costTextIn(locale: "zh" | "en", reason?: string): string {
+		const sandbox: Record<string, unknown> = {
+			console, JSON, Object, Array, Number, String, Math, Date, RegExp, Map, Set, Intl,
+			document: {
+				readyState: "complete",
+				addEventListener() {},
+				querySelectorAll() { return []; },
+				body: {},
+				documentElement: { setAttribute() {} },
+				createTreeWalker() { return { nextNode() { return false; } }; },
+			},
+			localStorage: { getItem() { return null; }, setItem() {} },
+			NodeFilter: { SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1 },
+		};
+		sandbox.window = sandbox;
+		sandbox.globalThis = sandbox;
+		vm.createContext(sandbox);
+		vm.runInContext(readFileSync(join(PUBLIC_DIR, "assets/js/locales.js"), "utf8"), sandbox);
+		vm.runInContext(readFileSync(join(PUBLIC_DIR, "assets/js/terms.js"), "utf8"), sandbox);
+		vm.runInContext(readFileSync(join(PUBLIC_DIR, "assets/js/i18n.js"), "utf8"), sandbox);
+		vm.runInContext(COMMON, sandbox);
+		const win = sandbox.window as {
+			I18n: { setLocale(l: string): void };
+			UI: { fmtCostKnown(n: number, known?: boolean, reason?: string): string };
+		};
+		win.I18n.setLocale(locale);
+		return win.UI.fmtCostKnown(0, false, reason);
+	}
+
+	it("半张价目表 ⇒ 说的是「不完整」，不是「没有价目表」", () => {
+		const text = costTextIn("en", "incomplete_price_table");
+		expect(text).toMatch(/input and output/);
+		expect(text, "不能说「没有价目表」—— 操作者明明写了").not.toMatch(/no price table/);
+	});
+
+	it("中文界面里这个原因也是中文", () => {
+		const zh = costTextIn("zh", "incomplete_price_table");
+		expect(zh, "中文界面里必须说清楚缺的是哪一半").not.toMatch(/unknown/);
+		expect(zh).toMatch(/未知/);
+		expect(zh).toMatch(/input/);
+		expect(zh).toMatch(/output/);
+	});
+
+	it("没有价目表 ⇒ 仍是原来那句（不回归）", () => {
+		expect(costTextIn("en", "no_price_table")).toContain("unknown (no price table)");
+		expect(costTextIn("en", undefined)).toContain("unknown (no price table)");
+	});
+});

@@ -461,7 +461,13 @@ async function runEpisode(
 	/** Whether the model has a price table (custom endpoints: no). */
 	let brainCostKnown = false;
 	/** The resolved selection facts of the brain (null for the faux demo). */
-	let brainFacts: { model: string; api: string; contextWindow: number } | null = null;
+	let brainFacts: {
+		model: string;
+		api: string;
+		contextWindow: number;
+		costUnknownReason?: "no_price_table" | "incomplete_price_table";
+	} | null = null;
+	let brainCostUnknownReason: "no_price_table" | "incomplete_price_table" | null = null;
 	const mustServeDashboard = opts.webPort !== undefined;
 
 	// The credential store keeps dashboard-saved keys across restarts (pi-ai's
@@ -494,6 +500,7 @@ async function runEpisode(
 		model = built.model;
 		models = built.models;
 		brainCostKnown = built.costKnown;
+		brainCostUnknownReason = built.facts.costUnknownReason ?? null;
 		brainFacts = {
 			model: built.facts.model,
 			api: built.facts.api,
@@ -572,6 +579,8 @@ async function runEpisode(
 		model: cfg.llm.model || (brainKind === "faux" ? "faux" : ""),
 		kind: brainKind,
 		costKnown: brainCostKnown,
+		// P3-4: **which** gap the spend is in (the page must say so).
+		costUnknownReason: brainCostUnknownReason,
 	});
 	// The action budget of this run (D137): the page shows "N of M actions",
 	// so "the agent stopped" can be told apart from "the budget ran out".
@@ -1382,6 +1391,8 @@ async function runEpisode(
 			api: brainFacts?.api ?? null,
 			contextWindow: brainFacts?.contextWindow ?? null,
 			costKnown: brainFacts ? brainCostKnown : null,
+			// P3-4: **which** gap the spend was in, so the history can say it.
+			costUnknownReason: brainFacts ? brainCostUnknownReason : null,
 			// P4: the cap that may have ended this run belongs to its identity.
 			tokenLimit: limits.tokens,
 			costLimit: limits.cost,

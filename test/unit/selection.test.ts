@@ -282,3 +282,114 @@ describe("价目表让「花费」这条轴可测（P3-4）", () => {
 		}
 	});
 });
+
+describe("半张价目表比没有价目表更危险（P3-4）", () => {
+	it("只写了 input 的价目表**不生效**（否则 output 被当成免费，花费被悄悄少算）", async () => {
+		const dir = tmp();
+		try {
+			await writeOverlay(dir);
+			writeFileSync(
+				priceTablePath(dir),
+				JSON.stringify({ [PROVIDER]: { "MiniMax-M3.1-Flash": { input: 1.5 } } }),
+			);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			const r = await resolver.resolve(catalogCfg("MiniMax-M3.1-Flash"));
+			// 半张表**不当作价目表**：模型保留目录自己的价（= 0 = 没测到）。
+			expect(r.facts.costKnown).toBe(false);
+			const cost = r.catalog?.model?.cost as { input?: number; output?: number };
+			expect(cost.input).toBe(0);
+			expect(cost.output).toBe(0);
+			// 而且要**说清楚为什么**：不是「没有价目表」，是「价目表不完整」。
+			expect(r.facts.costUnknownReason).toBe("incomplete_price_table");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("完整的价目表（input + output）⇒ 生效，且没有「未知原因」", async () => {
+		const dir = tmp();
+		try {
+			await writeOverlay(dir);
+			writeFileSync(
+				priceTablePath(dir),
+				JSON.stringify({ [PROVIDER]: { "MiniMax-M3.1-Flash": { input: 1.5, output: 3 } } }),
+			);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			const r = await resolver.resolve(catalogCfg("MiniMax-M3.1-Flash"));
+			expect(r.facts.costKnown).toBe(true);
+			expect(r.facts.costUnknownReason).toBeUndefined();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("没有价目表 ⇒ 原因是「没有价目表」（不是「不完整」）", async () => {
+		const dir = tmp();
+		try {
+			await writeOverlay(dir);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			const r = await resolver.resolve(catalogCfg("MiniMax-M3.1-Flash"));
+			expect(r.facts.costKnown).toBe(false);
+			expect(r.facts.costUnknownReason).toBe("no_price_table");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("自定义端点也走同一张价目表（P3-4）", () => {
+	it("自定义模型也能被价目表定价（两条路径用同一个价格来源）", async () => {
+		const dir = tmp();
+		try {
+			writeFileSync(
+				priceTablePath(dir),
+				JSON.stringify({ local: { qwen3: { input: 0.2, output: 0.6 } } }),
+			);
+			const resolver = createSelectionResolver(selectionStores(dir));
+			const r = await resolver.resolve({
+				providerId: "local",
+				baseUrl: "http://127.0.0.1:11434/v1",
+				apiKey: "k",
+				model: "qwen3",
+				api: "openai-completions",
+				source: "custom",
+				contextWindow: 32_000,
+				maxTokens: 8_000,
+			});
+			expect(r.valid).toBe(true);
+			expect(r.facts.costKnown).toBe(true);
+			expect(r.facts.costUnknownReason).toBeUndefined();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("真正跑的 custom brain 拿到同一个价格（花费上限才真的能执行）", async () => {
+		const dir = tmp();
+		try {
+			writeFileSync(
+				priceTablePath(dir),
+				JSON.stringify({ local: { qwen3: { input: 0.2, output: 0.6 } } }),
+			);
+			const built = await buildBrain(
+				{
+					providerId: "local",
+					baseUrl: "http://127.0.0.1:11434/v1",
+					apiKey: "k",
+					model: "qwen3",
+					api: "openai-completions",
+					source: "custom",
+					contextWindow: 32_000,
+					maxTokens: 8_000,
+				},
+				selectionStores(dir),
+			);
+			expect(built.costKnown).toBe(true);
+			const cost = built.model.cost as { input?: number; output?: number };
+			expect(cost.input).toBe(0.2);
+			expect(cost.output).toBe(0.6);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});

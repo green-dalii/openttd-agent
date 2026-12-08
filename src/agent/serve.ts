@@ -297,6 +297,8 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 				contextWindow: resolved.facts.contextWindow,
 				maxTokens: resolved.facts.maxTokens,
 				costKnown: resolved.facts.costKnown,
+				// P3-4: **which** gap the spend is in, so the operator can fix it.
+				costUnknownReason: resolved.facts.costUnknownReason ?? null,
 			}),
 			problems: [],
 		};
@@ -335,6 +337,7 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 				contextWindow: resolved.facts.contextWindow,
 				maxTokens: resolved.facts.maxTokens,
 				costKnown: resolved.facts.costKnown,
+				costUnknownReason: resolved.facts.costUnknownReason ?? null,
 			});
 		}
 		const plan = assembleComparePlan({

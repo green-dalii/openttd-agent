@@ -53,7 +53,7 @@ interface UiModule {
 	 * Cost with honesty: `costKnown === false` → "unknown" (the model has no price
 	 * table, so 0 means unpriced, not free).
 	 */
-	fmtCostKnown(v: any, costKnown?: boolean): string;
+	fmtCostKnown(v: any, costKnown?: boolean, reason?: string | null): string;
 	fmtDuration(v: any): string;
 	fmtAgo(v: any): string;
 	fmtClock(v: any): string;

@@ -22,9 +22,17 @@ import { FileCredentialStore } from "./file-credential-store.js";
 import { createLiveCatalog, type LiveCatalog } from "./live-catalog.js";
 import { JsonModelsStore, modelsCachePath } from "./models-store.js";
 import { isCatalogProvider } from "./provider-catalog.js";
-import { loadPriceTable, priceTableFor, type ModelPrice, type PriceTable } from "./price-table.js";
+import { loadPriceTable, priceCoversChargedKinds, priceTableFor, type ModelPrice, type PriceTable } from "./price-table.js";
 import { resolveLlmSource } from "./llm-settings.js";
 import type { Problem } from "./problems.js";
+
+/**
+ * Why a spend is not measurable — a **closed set** of ids (P3-4).
+ *
+ * The page localizes these; it never sees the reason as prose, and a raw id
+ * must never reach the screen.
+ */
+export type CostUnknownReason = "no_price_table" | "incomplete_price_table";
 
 /** What the user asked for (before resolution). */
 export interface SelectionIntent {
@@ -53,6 +61,20 @@ export interface SelectionFacts {
 	 * its cost is *unknown*, not zero.
 	 */
 	costKnown: boolean;
+	/**
+	 * **Why** the spend is not measurable (P3-4).
+	 *
+	 * A closed set of ids, because the page must not guess (D77): the server
+	 * owns the reason, the page localizes it by id.
+	 *
+	 * - `no_price_table` — there is no price for this model (no file, no entry,
+	 *   or a file that is broken / all zeros).
+	 * - `incomplete_price_table` — there **is** a price, but it does not cover
+	 *   both kinds every provider charges (`input` and `output`). A half table
+	 *   is **not applied** (see `applyPriceTable`): applying it would price the
+	 *   output tokens at 0 and quietly halve the bill.
+	 */
+	costUnknownReason?: CostUnknownReason;
 	/** Whether the provider id is a known built-in provider. */
 	providerKnown: boolean;
 	/**
@@ -166,6 +188,14 @@ export function hasPriceTable(model: Model<string>): boolean {
  */
 function applyPriceTable(model: Model<string>, price: ModelPrice | null): Model<string> {
 	if (!price) return model;
+	// Rule ⑤: a **half** table is not applied at all.
+	//
+	// Why not "apply what is there": a table that prices only `input` would
+	// leave the output tokens at 0 ⇒ the spend would look measured while
+	// quietly missing the bigger half of the bill. A wrong spend is worse
+	// than no spend (D60's visual version), so the table is refused whole and
+	// the operator is told why (`incomplete_price_table`).
+	if (!priceCoversChargedKinds(price)) return model;
 	const current = (model.cost ?? {}) as {
 		input?: number;
 		output?: number;
@@ -187,13 +217,32 @@ function applyPriceTable(model: Model<string>, price: ModelPrice | null): Model<
 }
 
 /**
+ * Why is this model's spend not measurable?
+ *
+ * The two reasons are **different facts** and the operator must be able to
+ * tell them apart: "there is no price" (write one) vs "your price is only
+ * half a price" (complete it).
+ */
+export function costUnknownReason(
+	price: ModelPrice | null,
+	costKnown: boolean,
+): CostUnknownReason | undefined {
+	if (costKnown) return undefined;
+	if (price && !priceCoversChargedKinds(price)) return "incomplete_price_table";
+	return "no_price_table";
+}
+
+/**
  * Resolve a **custom** endpoint selection.
  *
  * Split out of `resolveWithCatalog` so the provider builder and the resolver
  * cannot drift (D74): the facts the manifest records and the facts the preview
  * shows must be the same numbers, produced by the same code.
  */
-export function resolveCustomSelection(llm: LlmConfig): ResolvedSelection {
+export function resolveCustomSelection(
+	llm: LlmConfig,
+	priceTable: PriceTable | null = null,
+): ResolvedSelection {
 	const problems: Problem[] = [];
 	const api = CUSTOM_LLM_APIS.includes(llm.api as (typeof CUSTOM_LLM_APIS)[number])
 		? llm.api
@@ -206,6 +255,11 @@ export function resolveCustomSelection(llm: LlmConfig): ResolvedSelection {
 			hint: "fill in the endpoint URL (e.g. http://127.0.0.1:11434/v1) on the Providers page",
 		});
 	}
+	// The operator's price table applies to a custom endpoint too (P3-4): the
+	// price of a local model is just as unknown to the server as the price of
+	// a hosted one ⇒ **the same file, the same rule**.
+	const price = priceTableFor(priceTable, llm.providerId, llm.model);
+	const costKnown = priceCoversChargedKinds(price);
 	return {
 		intent: { source: "custom", providerId: llm.providerId, model: llm.model, api, baseUrl },
 		facts: {
@@ -215,8 +269,10 @@ export function resolveCustomSelection(llm: LlmConfig): ResolvedSelection {
 			baseUrl,
 			contextWindow: llm.contextWindow,
 			maxTokens: llm.maxTokens,
-			// A custom endpoint is registered with zero prices: unknown, not free.
-			costKnown: false,
+			// Without a price table a custom endpoint is registered with zero
+			// prices: unknown, not free.
+			costKnown,
+			costUnknownReason: costUnknownReason(price, costKnown),
 			providerKnown: true,
 			modelKnown: true,
 		},
@@ -241,7 +297,7 @@ export async function resolveWithCatalog(
 	const source = resolveLlmSource(llm);
 	const problems: Problem[] = [];
 
-	if (source === "custom") return resolveCustomSelection(llm);
+	if (source === "custom") return resolveCustomSelection(llm, priceTable);
 
 	const providerId = llm.providerId;
 	const providerKnown = isCatalogProvider(providerId);
@@ -335,6 +391,7 @@ export async function resolveWithCatalog(
 	// spend the operator declared ⇒ the cap and the reading agree by
 	// construction.
 	const priced = applyPriceTable(model, priceTableFor(priceTable, providerId, llm.model));
+	const costKnown = hasPriceTable(priced);
 
 	return {
 		intent: { source, providerId, model: llm.model },
@@ -345,7 +402,11 @@ export async function resolveWithCatalog(
 			baseUrl: String((model as { baseUrl?: string }).baseUrl ?? ""),
 			contextWindow: picked.contextWindow,
 			maxTokens: picked.maxTokens,
-			costKnown: hasPriceTable(priced),
+			costKnown,
+			costUnknownReason: costUnknownReason(
+				priceTableFor(priceTable, providerId, llm.model),
+				costKnown,
+			),
 			providerKnown: true,
 			modelKnown: true,
 		},

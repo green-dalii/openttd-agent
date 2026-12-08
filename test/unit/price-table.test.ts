@@ -135,3 +135,48 @@ describe("价目表 ⇒ 花费上限**真的能执行**（P3-4 的验收）", ()
 		).toThrow();
 	});
 });
+
+describe("花费未知的原因会一路走到 manifest（P3-4）", () => {
+	it("preview 与 manifest 都带同一个原因（页面才有话说）", async () => {
+		const { buildNextRunPreview } = await import("../../src/agent/run-preview.js");
+		const { resolveRunKnobs } = await import("../../src/agent/run-knobs.js");
+		const { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } = await import(
+			"../../src/agent/scaffold-knobs.js"
+		);
+		const knobs = resolveRunKnobs(
+			{ seed: 5, gameDays: 100, scenario: "prebuilt", memoryArm: "control", thinkingLevel: "off" },
+			{
+				seed: 1,
+				model: null,
+				gameDays: 100,
+				scenario: "prebuilt",
+				memoryArm: "control",
+				thinkingLevel: "off",
+				toolBudget: 24,
+				contextBudgetTokens: 0,
+				decisionBudget: DEFAULT_DECISION_BUDGET,
+				failureBackoffMs: DEFAULT_FAILURE_BACKOFF_MS,
+				cadenceDays: 0,
+				tokenLimit: null,
+				costLimit: null,
+				backend: "agent",
+			},
+		);
+		const preview = buildNextRunPreview(knobs, {
+			providerId: "minimax-cn",
+			model: "MiniMax-M3.1-Flash",
+			api: "anthropic-messages",
+			contextWindow: 204_800,
+			maxTokens: 131_072,
+			costKnown: false,
+			costUnknownReason: "incomplete_price_table",
+		});
+		expect(preview.costUnknownReason).toBe("incomplete_price_table");
+		// The preview promises only the fields it can know in advance — the
+		// reason is one of them (it is decided before the run starts).
+		const { PREVIEW_MANIFEST_FIELDS } = await import("../../src/agent/run-preview.js");
+		expect(PREVIEW_MANIFEST_FIELDS).toContain("costUnknownReason");
+		const { MANIFEST_FIELDS } = await import("../../src/agent/manifest.js");
+		expect(MANIFEST_FIELDS).toContain("costUnknownReason");
+	});
+});

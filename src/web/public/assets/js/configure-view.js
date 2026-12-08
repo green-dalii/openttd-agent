@@ -38,6 +38,26 @@
    */
   const BLANK_LABEL = "(server default)";
 
+  /**
+   * Why the price is unknown — the server's id, in this page's own words.
+   *
+   * P3-4: "there is no price" and "your price does not cover both charged
+   * kinds" are two different things to fix, and a reader who only sees
+   * "unknown" will look in the wrong place. The server owns the reason; this
+   * page only words it.
+   */
+  function priceUnknownText(reason) {
+    return reason === "incomplete_price_table"
+      ? "unknown (the price does not cover input and output)"
+      : "unknown (not measured)";
+  }
+
+  function priceUnknownHint(reason) {
+    return reason === "incomplete_price_table"
+      ? "prices.json must price both input and output; a half price is refused"
+      : "no price table: a cost cap cannot be enforced";
+  }
+
   function create() {
     return {
       /* ------------------------------ state ------------------------------ */
@@ -147,7 +167,7 @@
           ["Model", `${p.providerId || "—"} / ${p.model || "—"}`],
           ["API", p.api || "—"],
           ["Context", U.fmtTok(p.contextWindow) + " in / " + U.fmtTok(p.maxTokens) + " out"],
-          ["Price", p.costKnown ? "known" : "unknown (not measured)"],
+          ["Price", p.costKnown ? "known" : priceUnknownText(p.costUnknownReason)],
           ["Seed", p.seed === null || p.seed === undefined ? "—" : String(p.seed)],
           ["Game days", p.gameDays === null || p.gameDays === undefined ? "no horizon" : String(p.gameDays)],
           ["Scenario", p.scenario || "—"],
@@ -223,7 +243,10 @@
           {
             k: "Price",
             v: p.costKnown === false ? "unknown" : "known",
-            hint: p.costKnown === false ? "no price table: a cost cap cannot be enforced" : "",
+            hint:
+              p.costKnown === false
+                ? priceUnknownHint(p.costUnknownReason)
+                : "",
           },
           {
             k: "Backend",

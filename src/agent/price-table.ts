@@ -22,6 +22,11 @@
  *   ③ **价目表是 per-model 的**（同一 provider 的不同模型可以不同价）；
  *   ④ **文件坏了 = 没有价目表**（不抛错、不静默当成免费）。
  *
+ * 第五条硬规则（2026-12-08，评审自己的实现时发现的坑）：
+ *   ⑤ **半张表比没有表更危险** ⇒ 一张表必须**同时给出 input 和 output 的价**
+ *      （见 `priceCoversChargedKinds`）：只写 input 会让 output token（推理模型
+ *      的**大头**）被当成 0 ⇒ 花费看起来「已测到」，其实悄悄少算了另一半账。
+ *
  * 禁止: 任何网络请求、任何「从别处推断价格」的逻辑、任何把未知写成 0 的路径。
  */
 
@@ -110,15 +115,33 @@ export function priceTableFor(
 }
 
 /**
+ * Does this price cover the two kinds **every** provider charges?
+ *
+ * Why both `input` and `output` and not "any": a table that prices only the
+ * input would leave the output tokens — for a reasoning model the **bigger**
+ * half of the bill — at 0. The spend would then look measured while quietly
+ * missing half of it, which is the same lie as "the price is 0" (D60's visual
+ * version: a wrong price is worse than no price). A price of 0 means
+ * "unknown", not "free" (rule ②), so a missing kind is a **hole**, not a zero.
+ *
+ * `cacheRead` / `cacheWrite` are deliberately **not** required: some providers
+ * do not bill them at all, and the operator may declare them when they do.
+ */
+export function priceCoversChargedKinds(price: ModelPrice | null | undefined): boolean {
+	if (!price) return false;
+	return (price.input ?? 0) > 0 && (price.output ?? 0) > 0;
+}
+
+/**
  * Does this model have a **usable** price table?
  *
  * Rule ②: a price of 0 is not a price (it is "unknown"), so a table whose
  * every number is 0 means the same thing as no table at all.
+ *
+ * Rule ⑤: a table that prices only one of the two charged kinds is **not**
+ * usable either — see `priceCoversChargedKinds`.
  */
 export function hasPricedModel(dataDir: string, providerId: string, modelId: string): boolean {
 	const price = priceTableFor(loadPriceTable(dataDir), providerId, modelId);
-	if (!price) return false;
-	return [price.input, price.output, price.cacheRead, price.cacheWrite].some(
-		(v) => typeof v === "number" && v > 0,
-	);
+	return priceCoversChargedKinds(price);
 }

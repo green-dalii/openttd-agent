@@ -12,7 +12,7 @@
  */
 
 import { createSelectionResolver, resolveCustomSelection, type SelectionFacts } from "./selection.js";
-import type { PriceTable } from "./price-table.js";
+import { priceCoversChargedKinds, priceTableFor, type PriceTable } from "./price-table.js";
 import type { ModelsStore } from "@earendil-works/pi-ai";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
 import type { CredentialStore, Model, Models, ProviderStreams } from "@earendil-works/pi-ai";
@@ -98,7 +98,7 @@ export interface BuildBrainOptions {
 export async function buildBrain(llm: LlmConfig, opts: BuildBrainOptions = {}): Promise<BuiltProvider> {
 	const source = resolveLlmSource(llm);
 	if (source === "catalog") return buildCatalogBrain(llm, opts);
-	return buildCustomBrain(llm);
+	return buildCustomBrain(llm, opts);
 }
 
 /**
@@ -149,13 +149,16 @@ async function buildCatalogBrain(llm: LlmConfig, opts: BuildBrainOptions): Promi
  * Build a single-model provider from config. Throws if baseUrl/model missing —
  * callers should gate on `isLlmConfigured()`.
  */
-export async function buildProvider(llm: LlmConfig): Promise<BuiltProvider> {
-	const built = await buildCustomBrain(llm);
+export async function buildProvider(
+	llm: LlmConfig,
+	opts: BuildBrainOptions = {},
+): Promise<BuiltProvider> {
+	const built = await buildCustomBrain(llm, opts);
 	return built;
 }
 
 /** Custom OpenAI-compatible endpoint (baseUrl/apiKey supplied by the user). */
-async function buildCustomBrain(llm: LlmConfig): Promise<BuiltProvider> {
+async function buildCustomBrain(llm: LlmConfig, opts: BuildBrainOptions): Promise<BuiltProvider> {
 	if (!llm.baseUrl || !llm.model) {
 		throw new Error("LLM not configured: set LLM_BASE_URL and LLM_MODEL (or use the dashboard/CLI).");
 	}
@@ -168,6 +171,18 @@ async function buildCustomBrain(llm: LlmConfig): Promise<BuiltProvider> {
 	// time, instead of baking it during a merge (see applyLlmSettingsFile).
 	const providerId = llm.providerId || DEFAULT_LLM_PROVIDER_ID;
 	const models = createModels();
+	// The operator's price table applies to a custom endpoint too (P3-4): a
+	// local model's price is just as unknown to the server as a hosted one's
+	// ⇒ the same file, the same rule, the same "unknown is not free".
+	const operatorPrice = priceTableFor(opts.priceTable ?? null, providerId, llm.model);
+	const priced = operatorPrice && priceCoversChargedKinds(operatorPrice)
+		? {
+				input: operatorPrice.input ?? 0,
+				output: operatorPrice.output ?? 0,
+				cacheRead: operatorPrice.cacheRead ?? 0,
+				cacheWrite: operatorPrice.cacheWrite ?? 0,
+			}
+		: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 	const provider = createProvider({
 		id: providerId,
 		name: `OpenTTD Agent (${providerId})`,
@@ -188,7 +203,7 @@ async function buildCustomBrain(llm: LlmConfig): Promise<BuiltProvider> {
 				baseUrl: llm.baseUrl,
 				reasoning: false,
 				input: ["text"],
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				cost: priced,
 				contextWindow: llm.contextWindow,
 				maxTokens: llm.maxTokens,
 			} as Model<string>,
@@ -205,11 +220,12 @@ async function buildCustomBrain(llm: LlmConfig): Promise<BuiltProvider> {
 		model: model as Model<string>,
 		models,
 		source: "custom",
-		// Registered with zero prices: unknown, not free.
+		// Registered with zero prices unless the operator priced it: unknown,
+		// not free.
 		costKnown: hasPrice(model),
 		// The same resolver the preview and the gate use, so the manifest and
 		// the preview cannot disagree about the api or the context window.
-		facts: resolveCustomSelection(llm).facts,
+		facts: resolveCustomSelection(llm, opts.priceTable ?? null).facts,
 		streamFn: streamFn as BuiltProvider["streamFn"],
 	};
 }

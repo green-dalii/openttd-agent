@@ -50,6 +50,15 @@ export interface RunManifest {
 	 */
 	costKnown: boolean | null;
 	/**
+	 * **Why** the cost is not measurable, when it is not (P3-4).
+	 *
+	 * A closed set of ids: `no_price_table` (there is no price for this model)
+	 * or `incomplete_price_table` (the operator wrote a price, but it does not
+	 * cover both kinds every provider charges). Recorded so the run history can
+	 * say **which** gap it was — months later — instead of "unknown".
+	 */
+	costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
+	/**
 	 * Which runtime drove the loop. Two manifests that look identical otherwise
 	 * still differ in persistence and failure paths, so this must be recorded.
 	 */
@@ -136,6 +145,7 @@ export function projectManifest(src: Partial<RunManifest> | null | undefined): R
 		contextWindow: src?.contextWindow ?? null,
 		contextBudgetTokens: src?.contextBudgetTokens ?? null,
 		costKnown: src?.costKnown ?? null,
+		costUnknownReason: src?.costUnknownReason ?? null,
 		backend: src?.backend ?? null,
 		thinkingLevel: src?.thinkingLevel ?? null,
 		toolBudget: src?.toolBudget ?? null,
@@ -161,6 +171,7 @@ export const MANIFEST_FIELDS = [
 	"contextWindow",
 	"contextBudgetTokens",
 	"costKnown",
+	"costUnknownReason",
 	"backend",
 	"thinkingLevel",
 	"toolBudget",

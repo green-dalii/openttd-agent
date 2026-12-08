@@ -165,9 +165,23 @@ function fmtTok(n) {
  * the real experiment). A **by-id** lookup is resolved **before** the sentence
  * is composed ⇒ the phrase is already in the reader's language wherever it
  * lands.
+ *
+ * `reason` (P3-4) says **which** gap it is, by the server's id:
+ *   - `no_price_table` — there is no price for this model.
+ *   - `incomplete_price_table` — the operator wrote a price, but it does not
+ *     cover both kinds every provider charges (`input` **and** `output`). The
+ *     server refuses such a table whole (a half price would leave the output
+ *     tokens at 0 and quietly halve the bill), so the reader must be told
+ *     **which** half is missing — otherwise they fix the wrong thing.
+ * The ids are a closed set owned by the server; the page localizes them.
  */
-function fmtCostKnown(n, costKnown) {
-  if (costKnown === false) return term("cost.unknown", "unknown (no price table)");
+function fmtCostKnown(n, costKnown, reason) {
+  if (costKnown === false) {
+    if (reason === "incomplete_price_table") {
+      return term("cost.unknown.incomplete", "unknown (the price does not cover input and output)");
+    }
+    return term("cost.unknown", "unknown (no price table)");
+  }
   return fmtCost(n);
 }
 

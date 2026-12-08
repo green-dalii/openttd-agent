@@ -242,6 +242,11 @@ window.I18nTerms = {
 	   （局表摘要：「… token · 花费 unknown (no price table)」）⇒ 整串匹配的
 	   翻不到 ⇒ 真机实测中文界面漏了 English（D166 的第三种形态）。 */
 	"cost.unknown": "未知（没有价目表）",
+	/* 「价目表不完整」是**另一个事实**（P3-4）：操作者写了价，但没同时写 input 和
+	   output ⇒ 服务端**整张表不生效**（半张表会把 output 当成免费，花费被悄悄少算）
+	   ⇒ 读者必须知道缺的是哪一半，否则会去修错的东西。 */
+	"cost.unknown.incomplete": "未知（价目表没有同时写 input 和 output）",
+	"cost.unknown.incomplete.hint": "没有价目表：花费上限无法执行",
 	"verdictReason.arms.short_arm": "有记忆那一臂的局数不够",
 	"verdictReason.arms.short_control_arm": "对照那一臂的局数不够",
 	/* ---- 两臂判决的**句子**（页面自己拼的框架 ⇒ 必须是模板）----

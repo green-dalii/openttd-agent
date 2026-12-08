@@ -60,6 +60,7 @@ export interface NextRunPreview
 		| "api"
 		| "contextWindow"
 		| "costKnown"
+		| "costUnknownReason"
 		| "thinkingLevel"
 		| "toolBudget"
 		| "decisionBudget"
@@ -90,6 +91,7 @@ export function buildNextRunPreview(
 		contextWindow: number;
 		maxTokens: number;
 		costKnown: boolean;
+		costUnknownReason?: "no_price_table" | "incomplete_price_table" | null;
 	},
 ): NextRunPreview {
 	return {
@@ -99,6 +101,7 @@ export function buildNextRunPreview(
 		contextWindow: selection.contextWindow,
 		maxTokens: selection.maxTokens,
 		costKnown: selection.costKnown,
+		costUnknownReason: selection.costUnknownReason ?? null,
 		seed: knobs.seed,
 		gameDays: knobs.gameDays,
 		scenario: knobs.scenario,
@@ -126,6 +129,7 @@ export const PREVIEW_MANIFEST_FIELDS = [
 	"api",
 	"contextWindow",
 	"costKnown",
+	"costUnknownReason",
 	"thinkingLevel",
 	"toolBudget",
 	"decisionBudget",
