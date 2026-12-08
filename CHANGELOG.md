@@ -34,6 +34,23 @@
   **which** gap it is ("no price table" vs "the price does not cover input and output"), the reason
   travels with the run (manifest, telemetry, history), and a custom endpoint reads the same file
   under the same rules.
+- **The Live page stopped rebuilding its event list on every frame.** A real browser against a
+  real run measured **8,205 DOM mutations per second** - the audit's bad number was 12.5k/s, so
+  the old fix had never worked. Two causes: the page opened **two** WebSockets (Alpine calls
+  `init()` automatically and the page also wrote `x-init="init()"`, so every event arrived
+  twice), and the events' identities were **not unique** (the game-clock event was stamped
+  `seq: 0`), so the list's keys repeated and Alpine had to tear the whole list down and rebuild
+  it. Now the page opens one socket and the world state - the one writer of the event list -
+  stamps every event with a unique number, so the list updates incrementally. Measured:
+  **8,205 -> 445 mutations per second**. The dashboard smoke check now counts the sockets.
+- **A run that finished its horizon is no longer voided by a pause at the end.** The cadence
+  regime freezes the world while the model thinks, so the world is *still frozen* when the last
+  decision ends; a run that played its full horizon was therefore excluded as "stopped (paused)"
+  and the whole pair was thrown away. Excluding a run is about "the result never finished", which
+  a completed run cannot be. One real pair (seed 55) became usable because of this.
+- **The next step no longer proposes retrying a cell that already has a pair.** A cell the
+  provider's quota cut off is worth retrying - until it has been retried successfully.
+
 - **A next step never promises what the design cannot deliver.**
   The growth axis analyses at most the first 10 runs (a pre-registered cap), so its required n can
   exceed what more runs could ever reach - the dashboard used to say "run 44 more" for a number
