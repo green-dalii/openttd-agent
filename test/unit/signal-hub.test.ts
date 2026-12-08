@@ -11,7 +11,11 @@ import type { GameEvent } from "../../src/types.js";
  */
 
 const fakeWorld = () => ({
-	ingest: vi.fn(),
+	// The world state owns the event identity (2026-12-08): it returns the
+	// event **as stored**, with a unique, monotonic seq. The stub must behave
+	// like the real one, or the hub would publish an unstamped event and the
+	// test would lock in the wrong contract.
+	ingest: vi.fn((ev: GameEvent) => ({ ...ev, seq: 42 })),
 	setTowns: vi.fn(),
 	setIndustries: vi.fn(),
 	// 真实 WorldState 的方法之一（GS 时钟通道，2026-09-25）。测试替身必须与生产
@@ -232,11 +236,13 @@ describe("signal-hub —— B-3 单元契约（golden from /tmp/calA3.log）", (
 		});
 		const ev = { kind: "company_stats", payload: { vehicles: 0, stations: 0 } } as unknown as GameEvent;
 		hub.onEvent(ev);
-		expect(web.publishEvent).toHaveBeenCalledWith(ev);
+		// The published event is the **stamped** one (the world state owns the
+		// identity) ⇒ the page's `x-for :key="ev.seq"` sees unique keys.
+		expect(web.publishEvent).toHaveBeenCalledWith({ ...ev, seq: 42 });
 		// session buffered
 		const session = fakeSession();
 		hub.replayBootEvents(session as never);
-		expect(session.appendEvent).toHaveBeenCalledWith(ev);
+		expect(session.appendEvent).toHaveBeenCalledWith({ ...ev, seq: 42 });
 	});
 
 	it_("session 已就绪时事件不缓冲、直写", () => {
@@ -249,7 +255,8 @@ describe("signal-hub —— B-3 单元契约（golden from /tmp/calA3.log）", (
 		});
 		const ev = { kind: "company_stats", payload: { vehicles: 0, stations: 0 } } as unknown as GameEvent;
 		hub.onEvent(ev);
-		expect(session.appendEvent).toHaveBeenCalledWith(ev);
+		// The archived event is the **stamped** one (same identity as the page's).
+		expect(session.appendEvent).toHaveBeenCalledWith({ ...ev, seq: 42 });
 		hub.replayBootEvents(session as never);
 		// no buffered events to drain
 		expect(session.appendEvent).toHaveBeenCalledTimes(1);

@@ -227,7 +227,13 @@ export function makeSignalHub(refs: SignalHubRefs): SignalHub {
 	 * archive (MEMORY.md C1/D56).
 	 */
 	function recordEvent(ev: GameEvent): void {
-		refs.world.ingest(ev);
+		// The world state is the **single writer** of the event list the page
+		// renders ⇒ it owns the event's identity (2026-12-08). The published
+		// and archived event must be the **stamped** one, or the page's
+		// `x-for :key="ev.seq"` would see two different numbers for one event
+		// (and the GS clock's `seq: 0` would repeat) ⇒ Alpine rebuilds the
+		// whole list every frame.
+		const stamped = refs.world.ingest(ev);
 		// Forward to the dashboard. The `--watch` runner has always done this
 		// (src/game/runner.ts) but the agent path did not, so during `--agent`
 		// - the main mode - the page received NO event frames at all: its
@@ -235,10 +241,10 @@ export function makeSignalHub(refs: SignalHubRefs): SignalHub {
 		// at whatever the connect-time snapshot said until a manual reload.
 		// Same shape as the toWireSnapshot bug (MEMORY.md C1): two paths, one of
 		// them missing a piece, and the other path "looking fine" hid it.
-		refs.getWeb()?.publishEvent(ev);
+		refs.getWeb()?.publishEvent(stamped);
 		const session = refs.getSession();
-		if (session) session.appendEvent(ev);
-		else if (bootEvents.length < BOOT_EVENT_CAP) bootEvents.push(ev);
+		if (session) session.appendEvent(stamped);
+		else if (bootEvents.length < BOOT_EVENT_CAP) bootEvents.push(stamped);
 	}
 
 	return {

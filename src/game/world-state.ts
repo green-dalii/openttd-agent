@@ -420,16 +420,40 @@ export class WorldState {
 	private totalEvents = 0;
 	/** The monotonic number of pushed events (never reset). */
 	private worldEventSeq = 0;
+	/**
+	 * The identity counter for the event list (2026-12-08).
+	 *
+	 * The world state owns it because it is the **single writer** of `recent`:
+	 * the producers' own numbers are per-connection (or 0, for the synthesized
+	 * GS game clock) ⇒ they are not identities ⇒ the page's `x-for` key would
+	 * repeat ⇒ Alpine rebuilds the whole list every frame.
+	 */
+	private eventSeq = 0;
 	private recentLimit: number;
 
 	constructor(opts: WorldStateOptions = {}) {
 		this.recentLimit = opts.recentLimit ?? DEFAULT_RECENT_LIMIT;
 	}
 
-	/** Apply one normalized event. No-op for kinds we don't track. */
-	ingest(ev: GameEvent): void {
+	/**
+	 * Apply one normalized event. No-op for kinds we don't track.
+	 *
+	 * Returns the event **as stored** — with the identity the world state
+	 * assigned it (2026-12-08).
+	 *
+	 * Why the world state owns the number: it is the **single writer** of the
+	 * event list the page renders (`recent`), so it is the only place that can
+	 * promise the list's keys are **unique**. The producers each have their own
+	 * counter — and the GS game clock synthesizes its event with `seq: 0` —
+	 * so a producer's number is *not* a per-session identity. The page's
+	 * `x-for :key="ev.seq"` needs uniqueness, and duplicate keys make Alpine
+	 * tear the whole list down and rebuild it every frame (measured on a real
+	 * run: **8,205 DOM mutations/s**, §D173).
+	 */
+	ingest(ev: GameEvent): GameEvent {
+		const stamped: GameEvent = { ...ev, seq: ++this.eventSeq };
 		this.totalEvents++;
-		this.recent.push(ev);
+		this.recent.push(stamped);
 		if (this.recent.length > this.recentLimit) this.recent.shift();
 
 		switch (ev.kind) {
@@ -521,6 +545,7 @@ export class WorldState {
 			default:
 				break; // console/chat/gamescript/newgame/shutdown not stateful here
 		}
+		return stamped;
 	}
 
 	private upsertCompany(id: number): CompanyState {

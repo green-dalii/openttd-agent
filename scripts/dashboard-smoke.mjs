@@ -199,6 +199,33 @@ await send("Emulation.setDeviceMetricsOverride", {
   deviceScaleFactor: 2, // = Retina
   mobile: false,
 });
+/* ======================================================================
+ * 一个页面只能开**一条** WebSocket（2026-12-08，DOM churn 的根因）
+ * ----------------------------------------------------------------------
+ * 现象：Live 页在真机运行中以 **8,205 次 DOM 变更/秒** churn（审计记的坏值是
+ * 12.5k/s ⇒ 当年的修复没生效）。根因**不是** Alpine 的 diff，而是
+ * **Alpine 会自动调用数据对象的 `init()`**（vendored 源码里：
+ * `hasOwnProperty("init") && typeof t.init == "function" && W[e].init()`）
+ * 而页面**又**写了 `x-init="init()"` ⇒ init 跑**两次** ⇒ **两条连接** ⇒
+ * **每个事件帧到达两次** ⇒ 事件列表里出现**重复的 seq** ⇒ `x-for :key="ev.seq"`
+ * 的 key 重复 ⇒ Alpine 只能**整段拆掉重建** ⇒ 每帧几千次节点操作。
+ *
+ * 为什么这里能守住：**单测看不见「开了几条连接」**（那是浏览器的事），
+ * 而这个缺陷的**症状**（DOM churn）只在**有真实事件流**时出现 ⇒ 冒烟检查
+ * 必须自己数连接数。
+ * ====================================================================== */
+await send("Page.addScriptToEvaluateOnNewDocument", {
+  source: `
+    window.__wsCount = 0;
+    const OrigWS = window.WebSocket;
+    window.WebSocket = function (...a) {
+      window.__wsCount++;
+      return new OrigWS(...a);
+    };
+    window.WebSocket.prototype = OrigWS.prototype;
+    Object.assign(window.WebSocket, OrigWS);
+  `,
+});
 await send("Page.navigate", { url: URL });
 await sleep(4000); // Alpine boots + fetch /api/capabilities resolves
 
@@ -505,13 +532,20 @@ for (const path of PAGE_URLS) {
       nav: [...document.querySelectorAll('nav.nav a')].map((a) => a.getAttribute('href')),
       h1: (document.querySelector('.brand h1')?.textContent || '').replace(/\\s+/g, ' ').trim(),
       bodyStart: (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
+      wsCount: window.__wsCount ?? null,
     }))()`,
     returnByValue: true,
   });
   const v = view.result?.value || {};
   const here = logs.slice(before);
   const noisy = here.filter((l) => l.level === "error" || l.level === "warning" || l.level === "exception");
-  pageViews.push({ path, status: res?.status ?? null, nav: v.nav, h1: v.h1, noisy: noisy.length });
+  pageViews.push({ path, status: res?.status ?? null, nav: v.nav, h1: v.h1, noisy: noisy.length, wsCount: v.wsCount });
+  // **至多一条**连接（2026-12-08）：两条 ⇒ 每个事件帧到两次 ⇒ 事件列表的 key
+  // 重复 ⇒ Alpine 每帧整段重建 ⇒ 真机实测 8,205 次 DOM 变更/秒。
+  // （只有 Live 页会开连接；其它页是只读的 HTTP 页面 ⇒ 0 条是对的。）
+  if ((v.wsCount ?? 0) > 1) {
+    pageProblems.push(`${path}: 开了 ${v.wsCount} 条 WebSocket（至多 1 条）—— 事件会到达两次，页面会反复重建`);
+  }
   if (!res || res.status !== 200) pageProblems.push(`${path}: HTTP ${res?.status ?? "no response"}`);
   if (/not found/i.test(body) && body.length < 200) pageProblems.push(`${path}: 响应体是 "not found"`);
   if (!Array.isArray(v.nav) || v.nav.length !== 4) pageProblems.push(`${path}: 导航渲染出 ${(v.nav || []).length} 个链接（应为 4）`);

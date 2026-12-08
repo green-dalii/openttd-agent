@@ -17,7 +17,7 @@
   时间戳一类相对时间（"5 分钟前"）会随时间变化，因此由定时器打一个 tick，
   而不是靠手工在每处重新渲染。
 -->
-<div x-data="sessions" x-init="init()">
+<div x-data="sessions">
   <header>
     <div class="brand" data-brand="sessions"></div>
     <div class="runbar">
@@ -400,7 +400,7 @@
     <!-- ===================== Memory（曾是 "Evolution" 页）=====================
          名字与位置要对得上内容：它管的是**记忆**（lessons / strategies），
          所以它住在 History 里，而不是一个叫 "Evolution" 的独立页（F9）。 -->
-    <section class="memory-section" x-data="evolution" x-init="init()">
+    <section class="memory-section" x-data="evolution">
     <div class="group" id="memory"><h2>Memory</h2><div class="rule"></div>
       <span class="dim">what the agent remembers across games — the lessons and the strategy candidates</span></div>
 
