@@ -905,6 +905,118 @@
       },
 
       /**
+       * 每条线路的**条形**（表格内嵌的占比条）。
+       *
+       * 为什么（2026-12-09 用户审计）：一列数字要读者自己在脑子里比大小 ⇒
+       * 「图不是图」⇒ 每列给一条**同一把尺子**的条：多长 = 多大。
+       *
+       * 三条纪律（缺一不可）：
+       *   ① **每列各自归一化**：交付量的最大值不许影响等待量的条长 ⇒ 不同量纲
+       *      共用一把尺子就是撒谎；
+       *   ② **缺读数没有条**（不是长度为 0 的条）：没测到 ≠ 零（D60）；
+       *   ③ **收入跨零**（正数向右、负数向左）：亏钱的线必须一眼能看见。
+       *
+       * 纯函数 ⇒ 可单测（test/unit/live-view.test.ts）。
+       */
+      routeBars() {
+        const rows = this.routeRows();
+        /** The scale of one column: the largest absolute value that is known. */
+        const scale = (pick) => {
+          let max = 0;
+          for (const r of rows) {
+            const v = pick(r);
+            if (v === null || !Number.isFinite(v)) continue;
+            const a = Math.abs(v);
+            if (a > max) max = a;
+          }
+          return max;
+        };
+        const deliveredMax = scale((r) => r._delivered);
+        const waitingMax = scale((r) => r._waiting);
+        const incomeMax = scale((r) => r._income);
+        const bar = (value, max) => {
+          if (value === null || !Number.isFinite(value)) return null;
+          // `nonZero`：真实零**不能画出那个最小可见点**（CSS 的 min-width）——
+          // 一个 2px 的绿点会让读者以为"运了一点"（2026-12-09 真机截图）。
+          const nonZero = value !== 0;
+          if (max <= 0) return { value, ratio: 0, sign: value < 0 ? -1 : 1, nonZero };
+          return { value, ratio: Math.abs(value) / max, sign: value < 0 ? -1 : 1, nonZero };
+        };
+        return rows.map((r) => ({
+          key: r.key,
+          job: r.job,
+          delivered: bar(r._delivered, deliveredMax),
+          waiting: bar(r._waiting, waitingMax),
+          income: bar(r._income, incomeMax),
+        }));
+      },
+
+      /**
+       * One line's bar (by job id) — the template's lookup.
+       *
+       * 为什么有这层：条的长度是**跨行**算出来的（每列自己的最大值）⇒ 它不能
+       * 住在某一行里 ⇒ 模板需要一个按 job 查的入口。
+       */
+      barFor(job, kind) {
+        const hit = this.routeBars().find((b) => b.job === job);
+        if (!hit) return null;
+        return hit[kind] || null;
+      },
+
+      /**
+       * The bar's **fill class**: a real zero must not paint the CSS's
+       * minimum-width dot (that would read as "a little bit happened" —
+       * 2026-12-09 真机截图：运量全是 0，条上却有绿色小点).
+       */
+      barFillClass(job, kind) {
+        const b = this.barFor(job, kind);
+        if (!b) return "bar-fill";
+        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+      },
+
+      /** The cargo bar's fill class (same rule as the routes'). */
+      cargoBarFillClass(key, kind) {
+        const b = this.cargoBar(key, kind);
+        if (!b) return "bar-fill";
+        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+      },
+
+      /**
+       * The bar's width in percent.
+       *
+       * `sign` says which side of the zero line the bar grows from: the income
+       * bar is **signed** (a losing line grows left), the others are not.
+       */
+      barPct(job, kind, negative) {
+        const b = this.barFor(job, kind);
+        if (!b) return 0;
+        if (!negative && kind === "income") return b.sign > 0 ? b.ratio * 50 : 0;
+        if (negative && kind === "income") return b.sign < 0 ? b.ratio * 50 : 0;
+        return b.ratio * 100;
+      },
+
+      /**
+       * The bar's tooltip: the number and what the length means.
+       *
+       * The wording is **owned by the page** ⇒ it goes through `term(id, …)`
+       * (terms.js), not through i18n's whole-string match: the tooltip carries a
+       * number, so its text differs on every row and a whole-string match
+       * would never fire (2026-12-09 audit). The **word** is a constant term;
+       * the number is glued on after the word is translated.
+       */
+      barTitle(job, kind) {
+        const b = this.barFor(job, kind);
+        if (!b) return "";
+        const what =
+          kind === "delivered"
+            ? U.term("chart.bar.delivered", "delivered (scaled to the best line)")
+            : kind === "waiting"
+              ? U.term("chart.bar.waiting", "waiting (scaled to the busiest line)")
+              : U.term("chart.bar.income", "income per game day (the middle is zero; left means a loss)");
+        return `${b.value} — ${what}`;
+      },
+
+      /**
        * 排好序的行。
        *
        * **null 永远排最后**，与升降序无关：`null` 不是"最小值"，它是"没有值"。
@@ -1042,13 +1154,28 @@
         }
 
         const lastAgent = this.lastAgentActivityAt();
-        const agentIdleMin = Number.isFinite(lastAgent) ? (now - lastAgent) / 60000 : Infinity;
+        // **没有活动记录时不能说"已经 N 分钟没动作"**（2026-12-09 真机截图：
+        // 屏幕上出现 "Infinity min"）。`Infinity` 不是观测到的时长，是"不知道"。
+        // ⇒ 分成两种语义：**从来没有记录**（no activity at all）与
+        // **有记录但很久之前**（idle for N min）。前者说"至今没有任何动作记录"，
+        // 后者才给时长。
+        const agentIdleMin = Number.isFinite(lastAgent) ? (now - lastAgent) / 60000 : null;
         // 有没有 date 证据：`worldAdvancing()` 在**没有证据**时也返回 true（不猜），
         // 所以判定"世界停了"必须显式要求"见过 date、且它已经旧了"。
         const hasDateEvidence = this.lastDateEventAt() !== null;
 
         // ④ 世界还在推进（**有 date 证据**）→ 正常在跑；agent 长时间不动则提示在等决策窗口
         if (hasDateEvidence && this.worldAdvancing(now)) {
+          // 全世界都在推进，但 agent **从没有留下任何动作记录** ⇒ 这是另一种
+          // 停滞（模型/工具从没被触发过），不是"在等下一个决策窗口"。
+          if (agentIdleMin === null) {
+            return (
+              "The world is still advancing, but the agent has left no activity record at all " +
+              "— it has not acted since this run started. Next: check whether the decision " +
+              "loop is running (the run's phase and its decision count), then Stop and " +
+              "start a new run if the count is still zero."
+            );
+          }
           if (agentIdleMin > 10) {
             // **先说原因，再说建议**（D148）：真机 2026-12-01 的"42 分钟没动作"
             // 有两个完全不同的原因（预算用完了 / provider 在限流），而旧文案
@@ -1068,7 +1195,8 @@
         if (!hasDateEvidence) return "";
 
         // ⑤ 世界不推进，但 agent 刚有活动 → 它还在这一轮里（模型调用/工具），**不是停滞**
-        if (agentIdleMin <= 10) {
+        // （`agentIdleMin === null` = 没有任何活动记录 ⇒ 不是"刚有活动"，落到 ⑥）。
+        if (agentIdleMin !== null && agentIdleMin <= 10) {
           return (
             `The game date has not advanced, but the agent was active ${U.fmtAgo(lastAgent)} ago — ` +
             "it is still inside a turn (model call or tool), not stalled. No action needed yet."
@@ -1477,6 +1605,74 @@
       },
 
       /** 货种聚合行（产业口径）。share 是**派生**值，hint 写明口径。 */
+      /**
+       * 货物（资源）的条形：产量与运量**共用一把尺子**。
+       *
+       * 为什么与线路条形不同（2026-12-09 用户审计）：线路的三列是**不同单位**
+       * （交付量 / 等待量 / 每日收入）⇒ 各自归一化（共用一把尺子就是撒谎）；
+       * 而货物的**产量与运量是同一个单位（吨）** ⇒ 共用一把尺子，读者才能
+       * 直接看出「运量比产量还多」（上一月的库存也运走了）—— 在两把尺子下
+       * 这件事是看不见的。
+       *
+       * 缺读数**没有条**（没测到 ≠ 零，D60）。
+       */
+      cargoBars() {
+        const list = Array.isArray(this.cargoTotals) ? this.cargoTotals : [];
+        let scale = 0;
+        for (const c of list) {
+          for (const v of [c && c.produced, c && c.transported]) {
+            const n = Number(v);
+            if (Number.isFinite(n) && n > scale) scale = n;
+          }
+        }
+        const bar = (value) => {
+          if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+          const n = Number(value);
+          // `nonZero`：真实零不画最小可见点（那会说"有一点点"）。
+          return { value: n, ratio: scale > 0 ? n / scale : 0, nonZero: n !== 0 };
+        };
+        return list.map((c) => ({
+          key: String(c.label),
+          produced: bar(c.produced),
+          transported: bar(c.transported),
+        }));
+      },
+
+      /**
+       * One cargo's bar (by cargo key) — the template's lookup.
+       *
+       * 为什么有这层：条的长度是**跨行**算出来的（这一列/这一把尺子的最大值）
+       * ⇒ 它不能住在某一行里 ⇒ 模板需要一个按 key 查的入口。
+       */
+      cargoBar(key, kind) {
+        const hit = this.cargoBars().find((b) => b.key === key);
+        if (!hit) return null;
+        return hit[kind] || null;
+      },
+
+      /** The cargo bar's width in percent. */
+      cargoBarPct(key, kind) {
+        const b = this.cargoBar(key, kind);
+        if (!b) return 0;
+        return b.ratio * 100;
+      },
+
+      /**
+       * The cargo bar's tooltip.
+       *
+       * 产量与运量**共用一把尺子**（同单位：吨）⇒ 说明里必须讲清楚这一点，
+       * 否则读者会把两根条当成两把不同的尺子。
+       */
+      cargoBarTitle(key, kind) {
+        const b = this.cargoBar(key, kind);
+        if (!b) return "";
+        const what =
+          kind === "produced"
+            ? U.term("chart.bar.produced", "produced last month (same scale as transported)")
+            : U.term("chart.bar.transported", "transported last month (same scale as produced)");
+        return `${b.value} — ${what}`;
+      },
+
       cargoRows() {
         return (Array.isArray(this.cargoTotals) ? this.cargoTotals : []).map((c) => {
           const pct = this.cargoSharePct(c.produced, c.transported);
@@ -1606,6 +1802,57 @@
       },
 
       /** 公司口径：**货运**交付到产业（monitor 单轴累计，货运 F2）。 */
+      /**
+       * 「本公司交付的货物」的条形。
+       *
+       * 口径与左边的「全图产量/运量」**不同**（这是本公司这一局的交付量，
+       * 那是一整张地图上个月的生产与运输）⇒ **不共用尺子**，也不该并排比。
+       * 条只回答一件事：这些货之间谁多谁少。
+       */
+      ownCargoBars() {
+        const c = this.companyCargo;
+        const list = c && Array.isArray(c.byCargo) ? c.byCargo : [];
+        let max = 0;
+        for (const x of list) {
+          const n = Number(x && x.amount);
+          if (Number.isFinite(n) && n > max) max = n;
+        }
+        return list.map((x) => {
+          const n = Number(x && x.amount);
+          const known = x && x.amount !== null && x.amount !== undefined && Number.isFinite(n);
+          return {
+            key: String(x.label),
+            amount: known ? { value: n, ratio: max > 0 ? n / max : 0, nonZero: n !== 0 } : null,
+          };
+        });
+      },
+
+      /** One cargo's bar (by cargo key) — the template's lookup. */
+      ownCargoBar(key) {
+        const hit = this.ownCargoBars().find((b) => b.key === key);
+        return hit ? hit.amount : null;
+      },
+
+      /** The own-delivery bar's width in percent. */
+      ownCargoBarPct(key) {
+        const b = this.ownCargoBar(key);
+        return b ? b.ratio * 100 : 0;
+      },
+
+      /** The own-delivery bar's fill class (a real zero paints no dot). */
+      ownCargoBarFillClass(key) {
+        const b = this.ownCargoBar(key);
+        if (!b) return "bar-fill";
+        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+      },
+
+      /** The own-delivery bar's tooltip. */
+      ownCargoBarTitle(key) {
+        const b = this.ownCargoBar(key);
+        if (!b) return "";
+        return `${b.value} — ${U.term("chart.bar.ownDelivered", "delivered by this company this run")}`;
+      },
+
       ownCargoRows() {
         const c = this.companyCargo;
         if (!c || !Array.isArray(c.byCargo)) return [];

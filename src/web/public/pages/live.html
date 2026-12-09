@@ -222,6 +222,276 @@
          因果时间线：一次决策一行，展开是 decision → tools → job/相位 → effect。
          四段证据**由 job 连接**（D3a），不是按时间猜。
          行的内容全部来自服务端 `/api/sessions/:id/timeline`；页面只画，不重算。 -->
+    <!-- =========================== ③ ROUTES ===========================
+         "它建了什么"。数据和后端 `snapshot.routes` 一一对应（GS 读数 × 路线账本）。
+         三条诚实规则（live-view.js routeRows 的注释）：incomePerDay=null 不是 0；
+         profitYtd=-1 显示 —；账本不知道 job 时两端显示 —（不猜城镇）。
+
+         **它从「诊断」折叠里提上来了**（2026-12-09 用户审计）：「它建了什么」是这一局
+         最重要的事实 ⇒ 不该藏在折叠里；每列还给一条**同一把尺子**的条 ⇒ 不用在
+         脑子里比大小（条 = 该列自己的最大值；**缺读数没有条**）。 -->
+    <div class="group"><h2>Routes</h2><div class="rule"></div>
+      <span class="dim">what it has built — and how each line is doing</span></div>
+    <section class="kpis cols-4">
+      <div class="kpi">
+        <div class="kpi-k">Routes</div>
+        <div class="kpi-v" x-text="$fmt.int(routesSummary().count)"></div>
+        <div class="kpi-hint" x-text="routesSummary().running + ' running · ' + (routesSummary().count - routesSummary().running) + ' built but idle'"></div>
+      </div>
+      <div class="kpi clickable" role="button" tabindex="0" @click="openDrawer('fleet')"
+           @keydown.enter="openDrawer('fleet')" @keydown.space.prevent="openDrawer('fleet')">
+        <div class="kpi-k">Vehicles at route ends</div>
+        <div class="kpi-v" x-text="$fmt.int(routesSummary().vehicles)"></div>
+        <div class="kpi-hint" x-text="routesSummary().vehiclesDeduplicated
+            ? 'distinct vehicles standing at line ends · buses between stops are not counted here'
+            : 'from the GS route readout (not de-duplicated: this GS reports no vehicle ids)'"></div>
+        <span class="kpi-more">details ▸</span>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Waiting at line ends</div>
+        <div class="kpi-v" x-text="$fmt.int(routesSummary().waiting)"></div>
+        <div class="kpi-hint" x-text="routesSummary().waitingDeduplicated
+            ? routesSummary().stops + ' distinct stops'
+            : 'at both ends of every line (not de-duplicated) — passengers on bus lines, tonnes on freight lines'"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Type</div>
+        <div class="kpi-v">road</div>
+        <div class="kpi-hint" x-text="routeTypeNote()"></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Route detail</h2>
+        <!-- 说明分成**独立的 span**：每一段各自可查词（i18n 翻的是整段文本，
+             把它塞进一个长句里，只要后面加一个字就整句失配 ⇒ 默默回落成英文）。 -->
+        <span class="dim">
+          <span>click a column to sort</span> ·
+          <span>— means “not measurable”, not “zero”</span> ·
+          <span>each bar is scaled to its own column (the longest bar is that column’s best)</span>
+        </span>
+      </div>
+      <p class="empty" x-show="routesNote()" x-text="routesNote()"></p>
+      <div class="scroll-y" x-show="!routesNote()">
+        <table class="routes">
+          <thead>
+            <tr>
+              <template x-for="col in routeColumns" :key="col.id">
+                <th :class="col.align + (routeColumnSortable(col.id) ? ' sortable' : '')"
+                    @click="routeColumnSortable(col.id) ? sortRoutes(col.id) : null">
+                  <span x-text="col.label"></span>
+                  <span class="sort-mark" x-text="routeSortMark(col.id)"></span>
+                </th>
+              </template>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="r in routesSorted()" :key="r.key">
+              <tr :class="r.idle ? 'route-idle' : ''">
+                <td x-text="'#' + r.job"></td>
+                <td x-text="r.endpoints" :title="r.endpointsHint || ''"></td>
+                <td x-text="r.cargo" :title="r.cargoHint || ''"></td>
+                <td class="num" :class="r.deliveredHint ? 'dim' : ''" :title="r.deliveredHint || ''">
+                  <span x-text="r.delivered"></span>
+                  <span class="bar" x-show="barFor(r.job, 'delivered')" :title="barTitle(r.job, 'delivered')">
+                    <span :class="barFillClass(r.job, 'delivered')" :style="'width:' + barPct(r.job, 'delivered') + '%'"></span>
+                  </span>
+                </td>
+                <td class="num">
+                  <span x-text="r.waiting"></span>
+                  <span class="bar" x-show="barFor(r.job, 'waiting')" :title="barTitle(r.job, 'waiting')">
+                    <span :class="barFillClass(r.job, 'waiting') + ' bar-wait'" :style="'width:' + barPct(r.job, 'waiting') + '%'"></span>
+                  </span>
+                </td>
+                <td class="num" :class="r.incomeHint ? 'dim' : ''" :title="r.incomeHint || 'income per game day (year to date ÷ days)'">
+                  <span x-text="r.income"></span>
+                  <span class="bar bar-signed" x-show="barFor(r.job, 'income')" :title="barTitle(r.job, 'income')">
+                    <span class="bar-half"><span :class="barFillClass(r.job, 'income') + ' bar-neg'" :style="'width:' + barPct(r.job, 'income', true) + '%'"></span></span>
+                    <span class="bar-half"><span :class="barFillClass(r.job, 'income') + ' bar-pos'" :style="'width:' + barPct(r.job, 'income', false) + '%'"></span></span>
+                  </span>
+                </td>
+                <td class="num" :class="r.profitHint ? 'dim' : ''" :title="r.profitHint || 'profit since the game year began'"
+                    x-text="r.profit"></td>
+                <td>
+                  <button type="button" class="btn sm" :disabled="diagBusy === r.job"
+                          @click="diagnoseRoute(r.job)"
+                          :title="'why is this line not moving? (route ' + r.job + ')'"
+                          x-text="diagBusy === r.job ? '…' : 'why?'"></button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint" x-show="!routesNote()">Idle rows are built but have no vehicles on them yet.</p>
+
+      <!-- 线路诊断（Issue #113）：为什么这条线不发货。
+           理由是**服务端的封闭词表**；事实按**两端**分列（装货端 ≠ 卸货端）。
+           缺读数是 "—"，不是 0。 -->
+      <div class="diag" x-show="diagData || diagError">
+        <div class="panel-head"><h3>Why is this line not moving?</h3></div>
+        <p class="empty" x-show="diagError" x-text="diagError"></p>
+        <template x-for="d in diagnosisRows(diagData)" :key="'d-' + d.job">
+          <div class="diag-row">
+            <div class="diag-head">
+              <span class="mono" x-text="'#' + d.job"></span>
+              <strong x-text="d.reasonLabel"></strong>
+            </div>
+            <div class="dim" x-text="d.detail"></div>
+            <table class="tbl">
+              <thead><tr><th>End</th><th>Waiting</th><th>Waiting via this line</th>
+                <th>Acceptance</th><th>Cargo rating</th><th>Neighbour roads</th>
+                <th>Road station</th><th>Drive-through</th></tr></thead>
+              <tbody>
+                <template x-for="e in d.ends" :key="'e-' + d.job + '-' + e.role">
+                  <tr>
+                    <td x-text="e.role"></td>
+                    <td x-text="e.waiting"></td>
+                    <td x-text="e.waitingVia"></td>
+                    <td x-text="e.acceptance"></td>
+                    <td x-text="e.cargoRating"></td>
+                    <td x-text="e.neighbourRoads"></td>
+                    <td x-text="e.isRoadStation"></td>
+                    <td x-text="e.isDriveThrough"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <p class="dim" x-show="d.errors.length" x-text="'the game could not read: ' + d.errors.join('; ')"></p>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- ======================= ③c CARGO & INDUSTRY =======================
+         P1+P2（2026-09-25）。三种口径**必须分块**（SPEC §10.99）：
+         ① 产业侧上月产量/运量 —— 口径 = 所有公司（`GSIndustry.*`）
+         ② 产业样本（按产量取样，写明 largest N of M）
+         ③ 本公司交付 —— 口径 = `GSCargoMonitor` 的**货运交付到产业**（单轴累计，货运 F2）
+         比率由 view model 派生（生产=0 → "—"，不是 0%）。没有 GS 通道时显示"读不到"。
+
+         **它从「诊断」折叠里提上来了**（2026-12-09 用户审计）：资源与运输量是
+         这一局的另一半事实 ⇒ 不该藏在折叠里；产量与运量**共用一把尺子**（同单位，
+         吨）⇒ 读者能直接看出「运量比产量还多」（上月的库存也运走了）。 -->
+    <div class="group"><h2>Cargo &amp; industry</h2><div class="rule"></div>
+      <span class="dim">what the map produces and transports — and what this company delivered</span></div>
+    <section class="kpis cols-4">
+      <div class="kpi">
+        <div class="kpi-k">Industries</div>
+        <div class="kpi-v" x-text="industryAvailable && industriesTotal !== null ? $fmt.int(industriesTotal) : '—'"></div>
+        <div class="kpi-hint">on the map (GS count)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Cargo types active</div>
+        <div class="kpi-v" x-text="$fmt.int(cargoRows().length)"></div>
+        <div class="kpi-hint">with production last month</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Our deliveries</div>
+        <div class="kpi-v" x-text="ownDeliveredTotal()"></div>
+        <div class="kpi-hint">by this company, since this run started</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Delivered this quarter</div>
+        <div class="kpi-v" x-text="ownQuarterText()"></div>
+        <div class="kpi-hint">game total, all cargo — cross-check</div>
+      </div>
+    </section>
+    <p class="empty" x-show="industryNote()" x-text="industryNote()"></p>
+    <section class="grid two" x-show="!industryNote()">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Cargo — last month</h2>
+          <span class="dim">
+            <span>production &amp; transport are map-wide (all companies)</span> ·
+            <span>produced and transported share one scale (same unit, tons)</span>
+          </span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Cargo</th><th class="num">Produced</th><th class="num">Transported</th><th class="num">Share</th></tr>
+          </thead>
+          <tbody>
+            <template x-for="c in cargoRows()" :key="c.key">
+              <tr>
+                <td x-text="c.name"></td>
+                <td class="num">
+                  <span x-text="c.produced"></span>
+                  <span class="bar" x-show="cargoBar(c.key, 'produced')" :title="cargoBarTitle(c.key, 'produced')">
+                    <span :class="cargoBarFillClass(c.key, 'produced') + ' bar-produced'" :style="'width:' + cargoBarPct(c.key, 'produced') + '%'"></span>
+                  </span>
+                </td>
+                <td class="num">
+                  <span x-text="c.transported"></span>
+                  <span class="bar" x-show="cargoBar(c.key, 'transported')" :title="cargoBarTitle(c.key, 'transported')">
+                    <span :class="cargoBarFillClass(c.key, 'transported') + ' bar-transported'" :style="'width:' + cargoBarPct(c.key, 'transported') + '%'"></span>
+                  </span>
+                </td>
+                <td class="num" :title="c.shareHint">
+                  <span class="share-bar" x-show="c.sharePct !== null"><i :style="'width:' + c.sharePct + '%'"></i></span><span x-text="c.share"></span>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <p class="empty" x-show="!cargoRows().length" x-text="industryEmpty()"></p>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Freight delivered by this company</h2>
+          <span class="dim" x-text="ownCargoNote()"></span>
+        </div>
+        <table>
+          <thead><tr><th>Cargo</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            <template x-for="c in ownCargoRows()" :key="c.key">
+              <tr>
+                <td x-text="c.name"></td>
+                <td class="num">
+                  <span x-text="c.amount"></span>
+                  <span class="bar" x-show="ownCargoBar(c.key)" :title="ownCargoBarTitle(c.key)">
+                    <span :class="ownCargoBarFillClass(c.key) + ' bar-own'" :style="'width:' + ownCargoBarPct(c.key) + '%'"></span>
+                  </span>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <p class="empty" x-show="!ownCargoRows().length">No freight delivered yet in this run (the monitor reads 0 until the first drop-off).</p>
+      </div>
+    </section>
+    <section class="panel" x-show="!industryNote()">
+      <div class="panel-head">
+        <h2>Industry detail</h2>
+        <div class="actions">
+          <span class="dim" x-text="industrySampleNote()"></span>
+          <!-- 按需全量：观测面只带取样（载荷不涨）；要全图时问游戏要一次。 -->
+          <button type="button" class="btn sm" x-show="industryExpandable()"
+                  x-text="industryExpandLabel()" @click="expandAllIndustries()"></button>
+        </div>
+      </div>
+      <p class="empty" x-show="industryExpandNote" x-text="industryExpandNote"></p>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Industry</th><th>Cargo</th><th class="num">Produced</th><th class="num">Transported</th>
+            <th class="num" title="— means this industry does not accept that cargo (not zero)">Stockpile</th></tr>
+        </thead>
+        <tbody>
+          <template x-for="i in industryRows()" :key="i.key">
+            <tr>
+              <td x-text="'#' + i.id"></td>
+              <td x-text="i.name"></td>
+              <td x-text="i.cargo"></td>
+              <td class="num" x-text="i.produced"></td>
+              <td class="num" x-text="i.transported"></td>
+              <td class="num" x-text="i.stock"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <p class="empty" x-show="!industryRows().length" x-text="industryEmpty()"></p>
+    </section>
+
     <div class="group"><h2>Just happened</h2><div class="rule"></div>
       <span class="dim">one row per decision — tools, the job they ordered, and what changed</span></div>
     <section class="panel">
@@ -306,7 +576,7 @@
          展开后与今天等价：现金曲线、车队/站、货种、城镇、token/轮次、
          动作面、注入的记忆、原始事件流。 -->
     <details class="diag-band">
-      <summary>Diagnostics <span class="dim">— cash, fleet, cargo, towns, tokens, wire detail, raw log</span></summary>
+      <summary>Diagnostics <span class="dim">— towns, tokens, wire detail, raw log</span></summary>
     <!-- 构成（车队/车站按类型 + 绩效）：`stats.breakdown` 一直在快照里，
          此前只显示了总数，于是"17 辆车"看不出是 15 公交 + 2 卡车。堆叠条一眼给出构成。 -->
     <section class="grid two" x-show="!companiesEmpty()">
@@ -358,228 +628,6 @@
     </section>
     <section class="panel" x-show="companiesEmpty()">
       <p class="empty">No company yet — the observer starts an AI and watches its economy.</p>
-    </section>
-
-    <!-- =========================== ③ ROUTES ===========================
-         "它建了什么"。数据和后端 `snapshot.routes` 一一对应（GS 读数 × 路线账本）。
-         三条诚实规则（live-view.js routeRows 的注释）：incomePerDay=null 不是 0；
-         profitYtd=-1 显示 —；账本不知道 job 时两端显示 —（不猜城镇）。 -->
-    <div class="group"><h2>Routes</h2><div class="rule"></div>
-      <span class="dim">what it has built — and how each line is doing</span></div>
-    <section class="kpis cols-4">
-      <div class="kpi">
-        <div class="kpi-k">Routes</div>
-        <div class="kpi-v" x-text="$fmt.int(routesSummary().count)"></div>
-        <div class="kpi-hint" x-text="routesSummary().running + ' running · ' + (routesSummary().count - routesSummary().running) + ' built but idle'"></div>
-      </div>
-      <div class="kpi clickable" role="button" tabindex="0" @click="openDrawer('fleet')"
-           @keydown.enter="openDrawer('fleet')" @keydown.space.prevent="openDrawer('fleet')">
-        <div class="kpi-k">Vehicles at route ends</div>
-        <div class="kpi-v" x-text="$fmt.int(routesSummary().vehicles)"></div>
-        <div class="kpi-hint" x-text="routesSummary().vehiclesDeduplicated
-            ? 'distinct vehicles standing at line ends · buses between stops are not counted here'
-            : 'from the GS route readout (not de-duplicated: this GS reports no vehicle ids)'"></div>
-        <span class="kpi-more">details ▸</span>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Waiting at line ends</div>
-        <div class="kpi-v" x-text="$fmt.int(routesSummary().waiting)"></div>
-        <div class="kpi-hint" x-text="routesSummary().waitingDeduplicated
-            ? routesSummary().stops + ' distinct stops'
-            : 'at both ends of every line (not de-duplicated) — passengers on bus lines, tonnes on freight lines'"></div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Type</div>
-        <div class="kpi-v">road</div>
-        <div class="kpi-hint" x-text="routeTypeNote()"></div>
-      </div>
-    </section>
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Route detail</h2>
-        <span class="dim">click a column to sort · — means “not measurable”, not “zero”</span>
-      </div>
-      <p class="empty" x-show="routesNote()" x-text="routesNote()"></p>
-      <div class="scroll-y" x-show="!routesNote()">
-        <table class="routes">
-          <thead>
-            <tr>
-              <template x-for="col in routeColumns" :key="col.id">
-                <th :class="col.align + (routeColumnSortable(col.id) ? ' sortable' : '')"
-                    @click="routeColumnSortable(col.id) ? sortRoutes(col.id) : null">
-                  <span x-text="col.label"></span>
-                  <span class="sort-mark" x-text="routeSortMark(col.id)"></span>
-                </th>
-              </template>
-            </tr>
-          </thead>
-          <tbody>
-            <template x-for="r in routesSorted()" :key="r.key">
-              <tr :class="r.idle ? 'route-idle' : ''">
-                <td x-text="'#' + r.job"></td>
-                <td x-text="r.endpoints" :title="r.endpointsHint || ''"></td>
-                <td x-text="r.cargo" :title="r.cargoHint || ''"></td>
-                <td class="num" :class="r.deliveredHint ? 'dim' : ''" :title="r.deliveredHint || ''"
-                    x-text="r.delivered"></td>
-                <td class="num" x-text="r.vehicles"></td>
-                <td class="num" x-text="r.waiting"></td>
-                <td class="num" :class="r.incomeHint ? 'dim' : ''" :title="r.incomeHint || 'income per game day (year to date ÷ days)'"
-                    x-text="r.income"></td>
-                <td class="num" :class="r.profitHint ? 'dim' : ''" :title="r.profitHint || 'profit since the game year began'"
-                    x-text="r.profit"></td>
-                <td>
-                  <button type="button" class="btn sm" :disabled="diagBusy === r.job"
-                          @click="diagnoseRoute(r.job)"
-                          :title="'why is this line not moving? (route ' + r.job + ')'"
-                          x-text="diagBusy === r.job ? '…' : 'why?'"></button>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-      <p class="hint" x-show="!routesNote()">Idle rows are built but have no vehicles on them yet.</p>
-
-      <!-- 线路诊断（Issue #113）：为什么这条线不发货。
-           理由是**服务端的封闭词表**；事实按**两端**分列（装货端 ≠ 卸货端）。
-           缺读数是 "—"，不是 0。 -->
-      <div class="diag" x-show="diagData || diagError">
-        <div class="panel-head"><h3>Why is this line not moving?</h3></div>
-        <p class="empty" x-show="diagError" x-text="diagError"></p>
-        <template x-for="d in diagnosisRows(diagData)" :key="'d-' + d.job">
-          <div class="diag-row">
-            <div class="diag-head">
-              <span class="mono" x-text="'#' + d.job"></span>
-              <strong x-text="d.reasonLabel"></strong>
-            </div>
-            <div class="dim" x-text="d.detail"></div>
-            <table class="tbl">
-              <thead><tr><th>End</th><th>Waiting</th><th>Waiting via this line</th>
-                <th>Acceptance</th><th>Cargo rating</th><th>Neighbour roads</th>
-                <th>Road station</th><th>Drive-through</th></tr></thead>
-              <tbody>
-                <template x-for="e in d.ends" :key="'e-' + d.job + '-' + e.role">
-                  <tr>
-                    <td x-text="e.role"></td>
-                    <td x-text="e.waiting"></td>
-                    <td x-text="e.waitingVia"></td>
-                    <td x-text="e.acceptance"></td>
-                    <td x-text="e.cargoRating"></td>
-                    <td x-text="e.neighbourRoads"></td>
-                    <td x-text="e.isRoadStation"></td>
-                    <td x-text="e.isDriveThrough"></td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-            <p class="dim" x-show="d.errors.length" x-text="'the game could not read: ' + d.errors.join('; ')"></p>
-          </div>
-        </template>
-      </div>
-    </section>
-
-    <!-- ======================= ③c CARGO & INDUSTRY =======================
-         P1+P2（2026-09-25）。三种口径**必须分块**（SPEC §10.99）：
-         ① 产业侧上月产量/运量 —— 口径 = 所有公司（`GSIndustry.*`）
-         ② 产业样本（按产量取样，写明 largest N of M）
-         ③ 本公司交付 —— 口径 = `GSCargoMonitor` 的**货运交付到产业**（单轴累计，货运 F2）
-         比率由 view model 派生（生产=0 → "—"，不是 0%）。没有 GS 通道时显示"读不到"。 -->
-    <div class="group"><h2>Cargo &amp; industry</h2><div class="rule"></div>
-      <span class="dim">what the map produces and transports — and what this company delivered</span></div>
-    <section class="kpis cols-4">
-      <div class="kpi">
-        <div class="kpi-k">Industries</div>
-        <div class="kpi-v" x-text="industryAvailable && industriesTotal !== null ? $fmt.int(industriesTotal) : '—'"></div>
-        <div class="kpi-hint">on the map (GS count)</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Cargo types active</div>
-        <div class="kpi-v" x-text="$fmt.int(cargoRows().length)"></div>
-        <div class="kpi-hint">with production last month</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Our deliveries</div>
-        <div class="kpi-v" x-text="ownDeliveredTotal()"></div>
-        <div class="kpi-hint">by this company, since this run started</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Delivered this quarter</div>
-        <div class="kpi-v" x-text="ownQuarterText()"></div>
-        <div class="kpi-hint">game total, all cargo — cross-check</div>
-      </div>
-    </section>
-    <p class="empty" x-show="industryNote()" x-text="industryNote()"></p>
-    <section class="grid two" x-show="!industryNote()">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Cargo — last month</h2>
-          <span class="dim">production &amp; transport are map-wide (all companies)</span>
-        </div>
-        <table>
-          <thead>
-            <tr><th>Cargo</th><th class="num">Produced</th><th class="num">Transported</th><th class="num">Share</th></tr>
-          </thead>
-          <tbody>
-            <template x-for="c in cargoRows()" :key="c.key">
-              <tr>
-                <td x-text="c.name"></td>
-                <td class="num" x-text="c.produced"></td>
-                <td class="num" x-text="c.transported"></td>
-                <td class="num" :title="c.shareHint">
-                  <span class="share-bar" x-show="c.sharePct !== null"><i :style="'width:' + c.sharePct + '%'"></i></span><span x-text="c.share"></span>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-        <p class="empty" x-show="!cargoRows().length" x-text="industryEmpty()"></p>
-      </div>
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Freight delivered by this company</h2>
-          <span class="dim" x-text="ownCargoNote()"></span>
-        </div>
-        <table>
-          <thead><tr><th>Cargo</th><th class="num">Amount</th></tr></thead>
-          <tbody>
-            <template x-for="c in ownCargoRows()" :key="c.key">
-              <tr><td x-text="c.name"></td><td class="num" x-text="c.amount"></td></tr>
-            </template>
-          </tbody>
-        </table>
-        <p class="empty" x-show="!ownCargoRows().length">No freight delivered yet in this run (the monitor reads 0 until the first drop-off).</p>
-      </div>
-    </section>
-    <section class="panel" x-show="!industryNote()">
-      <div class="panel-head">
-        <h2>Industry detail</h2>
-        <div class="actions">
-          <span class="dim" x-text="industrySampleNote()"></span>
-          <!-- 按需全量：观测面只带取样（载荷不涨）；要全图时问游戏要一次。 -->
-          <button type="button" class="btn sm" x-show="industryExpandable()"
-                  x-text="industryExpandLabel()" @click="expandAllIndustries()"></button>
-        </div>
-      </div>
-      <p class="empty" x-show="industryExpandNote" x-text="industryExpandNote"></p>
-      <table>
-        <thead>
-          <tr><th>#</th><th>Industry</th><th>Cargo</th><th class="num">Produced</th><th class="num">Transported</th>
-            <th class="num" title="— means this industry does not accept that cargo (not zero)">Stockpile</th></tr>
-        </thead>
-        <tbody>
-          <template x-for="i in industryRows()" :key="i.key">
-            <tr>
-              <td x-text="'#' + i.id"></td>
-              <td x-text="i.name"></td>
-              <td x-text="i.cargo"></td>
-              <td class="num" x-text="i.produced"></td>
-              <td class="num" x-text="i.transported"></td>
-              <td class="num" x-text="i.stock"></td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-      <p class="empty" x-show="!industryRows().length" x-text="industryEmpty()"></p>
     </section>
 
     <!-- =========================== ③b TOWNS ===========================

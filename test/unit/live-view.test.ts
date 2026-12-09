@@ -36,6 +36,11 @@ function uiStub() {
 		fmtPct: (v: number, d?: number) => `${(v * 100).toFixed(d ?? 1)}%`,
 		fmtGameDate: (v: unknown) => String(v),
 		esc: (v: unknown) => String(v),
+		// The page's own vocabulary: translated by id (common.js `term`).
+		// The stub returns the **id** so a test can see *which* term was
+		// looked up (the real page returns the wording for the current
+		// language). The English fallback is kept as a second element.
+		term: (id: string, fallback: string) => `[${id}] ${fallback}`,
 		pickColor: (_i: number) => "#5ac8fa",
 		categoryOf: (k: unknown) => (k === "date" ? "time" : "other"),
 		categoryLabel: (c: unknown) => String(c),
@@ -78,6 +83,17 @@ interface RouteRow {
 	deliveredHint?: string;
 	_delivered: number | null;
 	key: string;
+}
+
+/**
+ * One bar: the value, its share of the column's scale, and whether it is a
+ * **real zero** (a real zero paints no minimum-width dot).
+ */
+interface Bar {
+	value: number;
+	ratio: number;
+	sign?: number;
+	nonZero: boolean;
 }
 
 interface LiveModel {
@@ -152,6 +168,22 @@ interface LiveModel {
 		errors: string[];
 	}[];
 	routesSorted(): RouteRow[];
+	/* ---- 线路与货物的条形（2026-12-09 用户审计） ---- */
+	routeBars(): { key: string; job: number; delivered: Bar | null; waiting: Bar | null; income: Bar | null }[];
+	barFor(job: number, kind: "delivered" | "waiting" | "income"): Bar | null;
+	barPct(job: number, kind: "delivered" | "waiting" | "income", negative?: boolean): number;
+	barTitle(job: number, kind: "delivered" | "waiting" | "income"): string;
+	barFillClass(job: number, kind: "delivered" | "waiting" | "income"): string;
+	cargoBars(): { key: string; produced: Bar | null; transported: Bar | null }[];
+	cargoBar(key: string, kind: "produced" | "transported"): Bar | null;
+	cargoBarPct(key: string, kind: "produced" | "transported"): number;
+	cargoBarTitle(key: string, kind: "produced" | "transported"): string;
+	cargoBarFillClass(key: string, kind: "produced" | "transported"): string;
+	ownCargoBars(): { key: string; amount: Bar | null }[];
+	ownCargoBar(key: string): Bar | null;
+	ownCargoBarPct(key: string): number;
+	ownCargoBarTitle(key: string): string;
+	ownCargoBarFillClass(key: string): string;
 	routesSummary(): {
 		available: boolean;
 		count: number;
@@ -2211,5 +2243,358 @@ describe("diagnosisRows: 线路诊断的理由与事实（Issue #113）", () => 
 		const { model: v } = load();
 		expect(v.diagnosisRows(null)).toEqual([]);
 		expect(v.diagnosisRows({ available: true })).toEqual([]);
+	});
+});
+
+/**
+ * 线路的**条形**（每行内嵌的占比条）——纯逻辑，必须可测。
+ *
+ * 为什么要有条（2026-12-09 用户审计："线路、资源、运输量都是文字、数字，
+ * 没有对应的数据可视化"）：一列数字要读者自己在脑子里比大小 ⇒ **图不是图**。
+ * ⇒ 每列给一条**同一把尺子**的条：多长 = 多大。
+ *
+ * 三条纪律（缺一不可）：
+ *   ① **每列各自归一化**（交付量的最大值不许影响等待量的条长）——不同量纲
+ *      共用一把尺子就是撒谎；
+ *   ② **缺读数没有条**（不是长度为 0 的条）：没测到 ≠ 零；
+ *   ③ **收入跨零**（正数向右、负数向左）：亏钱的线必须一眼能看见。
+ */
+describe("线路条形", () => {
+	it("每一列**各自**归一化（最大值的条是满格）", () => {
+		const { model: v } = load();
+		v.routes = [
+			{ job: 1, vehicles: 2, waiting: 10, delivered: 100, incomePerDay: 5, townA: 1, townB: 2 },
+			{ job: 2, vehicles: 1, waiting: 5, delivered: 40, incomePerDay: -3, townA: 1, townB: 3 },
+		];
+		const bars = v.routeBars();
+		expect(bars).toHaveLength(2);
+		// 交付量：100 是满格，40 是 40%。
+		expect(bars[0]!.delivered!.ratio).toBe(1);
+		expect(bars[1]!.delivered!.ratio).toBeCloseTo(0.4, 6);
+		// 等待：这一列的最大是 10 ⇒ 5 是 50%（**不受交付量的最大值影响**）。
+		expect(bars[0]!.waiting!.ratio).toBe(1);
+		expect(bars[1]!.waiting!.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("缺读数**没有条**（不是 0 长的条）", () => {
+		const { model: v } = load();
+		v.routes = [
+			{ job: 1, vehicles: 2, waiting: 10, delivered: null, deliveredReason: "not attributable", incomePerDay: 5, townA: 1, townB: 2 },
+			{ job: 2, vehicles: 1, waiting: 5, delivered: 40, incomePerDay: -3, townA: 1, townB: 3 },
+		];
+		const bars = v.routeBars();
+		expect(bars[0]!.delivered, "归不出来的那条线没有交付条").toBeNull();
+		expect(bars[1]!.delivered!.ratio).toBe(1);
+	});
+
+	it("收入**跨零**：正数向右、负数向左，比例按最大绝对值", () => {
+		const { model: v } = load();
+		v.routes = [
+			{ job: 1, vehicles: 2, waiting: 10, delivered: 0, incomePerDay: 6, townA: 1, townB: 2 },
+			{ job: 2, vehicles: 1, waiting: 5, delivered: 0, incomePerDay: -3, townA: 1, townB: 3 },
+		];
+		const bars = v.routeBars();
+		expect(bars[0]!.income!.sign).toBe(1);
+		expect(bars[0]!.income!.ratio).toBe(1);
+		expect(bars[1]!.income!.sign).toBe(-1);
+		expect(bars[1]!.income!.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("收入没测到 ⇒ 没有条（不是 0）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 0, waiting: 0, delivered: 0, incomePerDay: null, townA: 1, townB: 2 }];
+		const bars = v.routeBars();
+		expect(bars[0]!.income).toBeNull();
+	});
+
+	it("没有线路 ⇒ 空数组（页面不炸）", () => {
+		const { model: v } = load();
+		v.routes = [];
+		expect(v.routeBars()).toEqual([]);
+	});
+});
+
+describe("线路条形的模板入口", () => {
+	it("按 job 找到那条线的条；找不到就是 null", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 7, vehicles: 2, waiting: 10, delivered: 100, incomePerDay: -3, townA: 1, townB: 2 }];
+		expect(v.barFor(7, "delivered")!.value).toBe(100);
+		expect(v.barFor(99, "delivered")).toBeNull();
+	});
+
+	it("收入条**跨零**：负数占左半、正数占右半", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 0, incomePerDay: -8, townA: 1, townB: 2 }];
+		// 负数 ⇒ 左半有宽度，右半没有。
+		expect(v.barPct(1, "income", true)).toBeGreaterThan(0);
+		expect(v.barPct(1, "income", false)).toBe(0);
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 0, incomePerDay: 8, townA: 1, townB: 2 }];
+		expect(v.barPct(1, "income", false)).toBeGreaterThan(0);
+		expect(v.barPct(1, "income", true)).toBe(0);
+	});
+
+	it("非收入列的条是整格（0..100%）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 50, incomePerDay: 1, townA: 1, townB: 2 }];
+		expect(v.barPct(1, "delivered")).toBe(100);
+		expect(v.barPct(1, "waiting")).toBe(100);
+	});
+
+	it("没有条时宽度是 0（模板不画）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: null, incomePerDay: 1, townA: 1, townB: 2 }];
+		expect(v.barFor(1, "delivered")).toBeNull();
+		expect(v.barPct(1, "delivered")).toBe(0);
+	});
+});
+
+/**
+ * 「Infinity 分钟」是**真的坏读数**，不是排版问题（2026-12-09 真机截图）。
+ *
+ * 成因：`agentIdleMin` 在**没有任何 agent 活动记录**时是 `Infinity`
+ * （`lastAgentActivityAt()` 返回 null ⇒ `Number.isFinite(null)` 为假 ⇒ 取
+ * `Infinity`），而"世界在推进但 agent 久无动作"那条文案把
+ * `Math.round(Infinity)` 直接印了出来 ⇒ 屏幕上出现 "Infinity min"。
+ *
+ * 为什么这是**诚实性**问题而不只是丑：那条文案在断言"agent 已经 N 分钟没
+ * 动作"——可我们**根本没有活动记录**，N 是无穷大，不是一个观测到的时长。
+ * 正确说法是"从这一局开始到现在，agent 还没有留下任何动作记录"。
+ */
+describe("没有 agent 活动记录时，不许印出 Infinity", () => {
+	const NOW = 1_000_000_000_000;
+
+	it("世界在推进 + 从无活动记录 → 文案不出现 Infinity", () => {
+		const { model } = load();
+		model.run = { state: "running" };
+		model.control = { pausedByAgent: false, agentPausedAt: null };
+		// 没有任何活动：telemetry 没有 lastActivityAt，steps 也是空的。
+		model.telemetry = { steps: [] };
+		model.recent = [
+			{ kind: "date", ts: NOW - 5_000 },
+			{ kind: "company_stats", ts: NOW - 2_000 },
+		];
+		const note = model.controlNote(NOW);
+		expect(note).not.toMatch(/Infinity/i);
+		expect(note).not.toMatch(/NaN/i);
+	});
+
+	it("世界在推进 + 从无活动记录 → 说「没有任何动作记录」，而不是一个时长", () => {
+		const { model } = load();
+		model.run = { state: "running" };
+		model.control = { pausedByAgent: false, agentPausedAt: null };
+		model.telemetry = { steps: [] };
+		model.recent = [
+			{ kind: "date", ts: NOW - 5_000 },
+			{ kind: "company_stats", ts: NOW - 2_000 },
+		];
+		const note = model.controlNote(NOW);
+		expect(note).toMatch(/no (recorded )?(agent )?(activity|actions)/i);
+	});
+
+	it("有活动记录时照旧给时长（不被这次修复误伤）", () => {
+		const { model } = load();
+		model.run = { state: "running" };
+		model.control = { pausedByAgent: false, agentPausedAt: null };
+		model.telemetry = { lastActivityAt: NOW - 42 * 60_000, steps: [] };
+		model.recent = [
+			{ kind: "date", ts: NOW - 5_000 },
+			{ kind: "company_stats", ts: NOW - 2_000 },
+		];
+		const note = model.controlNote(NOW);
+		expect(note).toMatch(/42/);
+		expect(note).not.toMatch(/Infinity/i);
+	});
+});
+
+/**
+ * 条形的 tooltip 必须**按 id 翻**（2026-12-09 用户审计）。
+ *
+ * 为什么：tooltip 是页面自己的文案（不是服务端散文），所以页面**拥有**它
+ * ⇒ 必须走 `term(id, fallback)`，否则中文界面的 tooltip 会是英文
+ * （"delivered (scaled to the best line)"）。
+ *
+ * 为什么不能靠 i18n 的整串匹配：tooltip 里**嵌着数字**（"253 — waiting
+ * (scaled to the busiest line)"）⇒ 整串每帧都不同 ⇒ 永远匹配不上 ⇒
+ * 必须**在拼句之前**把词翻好（词条是常量词，数字单独拼）。
+ */
+describe("条形 tooltip 的本地化", () => {
+	it("tooltip 的说明来自**词条 id**（不是硬编码英文散文）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 100, incomePerDay: -3, townA: 1, townB: 2 }];
+		expect(v.barTitle(1, "waiting")).toContain("[chart.bar.waiting]");
+	});
+
+	it("数字**拼在翻好的词后面**（整串匹配永远匹配不上带数字的句子）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 100, incomePerDay: -3, townA: 1, townB: 2 }];
+		const title = v.barTitle(1, "waiting");
+		expect(title).toContain("10");
+		expect(title).toMatch(/^10\s/);
+	});
+
+	it("交付量与等待量各有自己的词条（不是同一句）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 100, incomePerDay: -3, townA: 1, townB: 2 }];
+		expect(v.barTitle(1, "delivered")).toContain("[chart.bar.delivered]");
+		expect(v.barTitle(1, "waiting")).toContain("[chart.bar.waiting]");
+	});
+
+	it("收入的词条要说明「中间是 0」（跨零条）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 100, incomePerDay: -3, townA: 1, townB: 2 }];
+		expect(v.barTitle(1, "income")).toContain("[chart.bar.income]");
+		expect(v.barTitle(1, "income")).toMatch(/zero/i);
+	});
+});
+
+/**
+ * 货物/资源块的条形（2026-12-09 用户审计："资源、运输量……没有对应的
+ * 数据可视化"）。
+ *
+ * **尺子的规则与线路条形不同，而且是有理由的**：线路的三列是**不同单位**
+ * （交付量、等待量、每日收入）⇒ 各自归一化（共用一把尺子就是撒谎）；
+ * 而货物的**产量与运量是同一个单位（吨）** ⇒ 它们**共用一把尺子**，
+ * 于是读者能直接看出「运量比产量还多」（上一月的库存也运走了）——
+ * 这在两把尺子下是看不见的。
+ *
+ * 缺读数仍然**没有条**（没测到 ≠ 零，D60）。
+ */
+describe("货物条形", () => {
+	const cargo = (label: string, produced: number | null, transported: number | null) => ({
+		label,
+		produced,
+		transported,
+	});
+
+	it("产量与运量**共用一把尺子**（同单位 ⇒ 可以直接比）", () => {
+		const { model: v } = load();
+		v.cargoTotals = [cargo("Pass", 100, 40), cargo("Coal", 50, 50)];
+		const bars = v.cargoBars();
+		// 尺子 = 两列里最大的那个读数（100 吨）。
+		expect(bars[0]!.produced!.ratio).toBe(1);
+		expect(bars[0]!.transported!.ratio).toBeCloseTo(0.4, 6);
+		expect(bars[1]!.produced!.ratio).toBeCloseTo(0.5, 6);
+		expect(bars[1]!.transported!.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("缺读数没有条（不是 0 长的条）", () => {
+		const { model: v } = load();
+		v.cargoTotals = [cargo("Pass", null, 40), cargo("Coal", 50, 50)];
+		const bars = v.cargoBars();
+		expect(bars[0]!.produced).toBeNull();
+		// 尺子只算**已知**的读数（50 吨是 Coal 的产量）⇒ 40/50 = 0.8。
+		expect(bars[0]!.transported!.ratio).toBeCloseTo(0.8, 6);
+	});
+
+	it("运量比产量多时，读者**能看出**它更多（同尺子下比值 > 1）", () => {
+		const { model: v } = load();
+		v.cargoTotals = [cargo("Pass", 50, 100), cargo("Coal", 100, 10)];
+		const bars = v.cargoBars();
+		expect(bars[0]!.produced!.ratio).toBeCloseTo(0.5, 6);
+		expect(bars[0]!.transported!.ratio).toBe(1);
+		expect(bars[0]!.transported!.ratio / bars[0]!.produced!.ratio).toBeCloseTo(2, 6);
+	});
+
+	it("两列都是 0 ⇒ 没有条（尺子为 0 时不许画满格）", () => {
+		const { model: v } = load();
+		v.cargoTotals = [cargo("Pass", 0, 0), cargo("Coal", 0, 0)];
+		const bars = v.cargoBars();
+		expect(bars[0]!.produced!.ratio).toBe(0);
+		expect(bars[0]!.transported!.ratio).toBe(0);
+	});
+
+	it("没有货物数据 ⇒ 空数组（页面不炸）", () => {
+		const { model: v } = load();
+		v.cargoTotals = [];
+		expect(v.cargoBars()).toEqual([]);
+	});
+});
+
+/**
+ * 真实零**不能画出一个小点**（2026-12-09 真机截图：货物运量全是 0，但条上
+ * 出现了绿色小点，看起来像"运了一点"）。
+ *
+ * 区分两种"没有条"：
+ *   - **缺读数** ⇒ 整个条不画（连轨道都没有）；
+ *   - **真实零** ⇒ 轨道画出来（读者看到"这一列有尺子"），但**填充为空**。
+ */
+describe("真实零的条", () => {
+	it("零值标出 nonZero=false（模板据此不画那个最小可见点）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 0, delivered: 0, incomePerDay: 0, townA: 1, townB: 2 }];
+		const bars = v.routeBars();
+		expect(bars[0]!.waiting!.nonZero).toBe(false);
+		expect(bars[0]!.delivered!.nonZero).toBe(false);
+	});
+
+	it("非零值标出 nonZero=true", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 10, delivered: 5, incomePerDay: -3, townA: 1, townB: 2 }];
+		const bars = v.routeBars();
+		expect(bars[0]!.waiting!.nonZero).toBe(true);
+	});
+
+	it("货物条也一样（运量 0 不等于有一点点）", () => {
+		const { model: v } = load();
+		v.cargoTotals = [{ label: "COAL", produced: 100, transported: 0 }];
+		const bars = v.cargoBars();
+		expect(bars[0]!.transported!.nonZero).toBe(false);
+		expect(bars[0]!.produced!.nonZero).toBe(true);
+	});
+});
+
+describe("零值的填充样式", () => {
+	it("真实零 ⇒ is-zero（不画最小可见点）", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 0, delivered: 0, incomePerDay: 0, townA: 1, townB: 2 }];
+		expect(v.barFillClass(1, "waiting")).toBe("bar-fill is-zero");
+	});
+
+	it("非零 ⇒ 普通填充", () => {
+		const { model: v } = load();
+		v.routes = [{ job: 1, vehicles: 2, waiting: 7, delivered: 0, incomePerDay: 0, townA: 1, townB: 2 }];
+		expect(v.barFillClass(1, "waiting")).toBe("bar-fill");
+	});
+
+	it("货物条同理", () => {
+		const { model: v } = load();
+		v.cargoTotals = [{ label: "COAL", produced: 100, transported: 0 }];
+		expect(v.cargoBarFillClass("COAL", "transported")).toBe("bar-fill is-zero");
+		expect(v.cargoBarFillClass("COAL", "produced")).toBe("bar-fill");
+	});
+});
+
+/**
+ * 「本公司交付的货物」也要有条形（2026-12-09 用户审计：运输量不能只有裸数字）。
+ *
+ * 口径：本公司**这一局**交付到产业的货物量（`companyCargo.byCargo`）——
+ * 与左边的「全图产量/运量」**不是同一个口径**，所以条**不共用**尺子，
+ * 也不该并排比较。条只回答一件事：**本公司交付的这些货之间，谁多谁少**。
+ */
+describe("本公司交付货物的条形", () => {
+	it("按交付量给出条（本公司这一局内部比较）", () => {
+		const { model: v } = load();
+		v.companyCargo = {
+			byCargo: [
+				{ label: "COAL", amount: 100 },
+				{ label: "OIL", amount: 25 },
+			],
+		};
+		const bars = v.ownCargoBars();
+		expect(bars[0]!.amount!.ratio).toBe(1);
+		expect(bars[1]!.amount!.ratio).toBeCloseTo(0.25, 6);
+	});
+
+	it("缺读数没有条；真实零不画最小可见点", () => {
+		const { model: v } = load();
+		v.companyCargo = { byCargo: [{ label: "COAL", amount: 0 }] };
+		const bars = v.ownCargoBars();
+		expect(bars[0]!.amount!.nonZero).toBe(false);
+	});
+
+	it("没有数据 ⇒ 空数组", () => {
+		const { model: v } = load();
+		v.companyCargo = null;
+		expect(v.ownCargoBars()).toEqual([]);
 	});
 });

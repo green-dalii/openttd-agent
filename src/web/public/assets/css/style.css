@@ -996,3 +996,57 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 .problem { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; font-size: 12px; }
 .problem-msg { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .problem-hint { flex: 1 1 100%; }
+
+/* ── 条形（表格内嵌的占比条）─────────────────────────────────────────
+   2026-12-09 用户审计："线路、资源、运输量都是文字、数字，没有对应的
+   数据可视化"⇒ 每列给一条**同一把尺子**的条：多长 = 多大。
+
+   三条纪律：
+     ① **每列各自归一化**（在 live-view.js 的 routeBars 里算）——不同量纲
+        共用一把尺子就是撒谎；
+     ② **缺读数没有条**（模板不画）——没测到 ≠ 零；
+     ③ **收入跨零**（正数向右、负数向左）——亏钱的线必须一眼能看见。 */
+.bar {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--c1);
+  min-width: 2px;
+}
+/* **真实零不画那个最小可见点**（2026-12-09 真机截图：运量全是 0，条上却有
+   绿色小点，看起来像"运了一点"）。真实零 = 空轨道；缺读数 = 整个条都没有。 */
+.bar-fill.is-zero { min-width: 0; }
+/* 等待：长度只说"多堵"，**不用颜色说好坏**——客运线等的是乘客、货运线等
+   的是吨，"高等待=坏"在两种线上含义相反 ⇒ 颜色会撒谎。 */
+.bar-wait { background: var(--info); }
+/* 货物：产量与运量**共用一把尺子**（同单位：吨）⇒ 两根条用同一族颜色，
+   读者一眼能看出"运量条比产量条长"（库存也运走了）。 */
+.bar-produced { background: var(--c1); }
+.bar-transported { background: var(--c3); }
+/* 本公司交付：与全图口径不同 ⇒ 另一族颜色（读者不会把它当成同一把尺子）。 */
+.bar-own { background: var(--c4); }
+/* 收入：跨零条 —— 两半，中间那条线是 0。 */
+.bar-signed {
+  display: flex;
+  gap: 2px;
+  background: transparent;
+  overflow: visible;
+}
+.bar-half {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.bar-half .bar-fill { min-width: 0; }
+.bar-half:first-child .bar-fill { margin-left: auto; background: var(--neg); }
+.bar-half:last-child .bar-fill { margin-right: auto; background: var(--pos); }

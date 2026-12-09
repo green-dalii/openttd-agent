@@ -49,6 +49,14 @@ window.I18nTerms = {
 	"outcome.unknown": "未知",
 	"outcome.unknown.hint": "读数不够，说不出是哪一类 —— 不等于「什么都没发生」",
 
+	/* ---- 条形的说明（页面自己的文案；tooltip 里带数字 ⇒ 必须在拼句前翻） ---- */
+	"chart.bar.delivered": "交付量（按这一列里最好的那条线缩放）",
+	"chart.bar.waiting": "等待量（按这一列里最堵的那条线缩放）",
+	"chart.bar.income": "每日收入（中间那条是 0；往左是亏损）",
+	"chart.bar.produced": "上月产量（与运量同一把尺子）",
+	"chart.bar.transported": "上月运量（与产量同一把尺子）",
+	"chart.bar.ownDelivered": "本公司这一局交付的量（这几行之间比）",
+
 	/* ---- 问题码（只写动作，不写事实；事实属于 message） ---- */
 	"problem.invalid_knob": "在配置页改掉标出来的那个旋钮，然后重开",
 	"problem.unknown_provider": "在 provider 页从目录里选一个 provider",
