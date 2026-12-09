@@ -60,6 +60,13 @@
   re-run leaves behind - the second is now excluded by name instead of being counted. Counting it
   would understate the spread and make the interval come out too narrow.
 
+- **A running batch no longer blocks the dashboard's start button.** Starting a run from the
+  dashboard failed with "ports already in use: 3977, 3979", naming an experiment's own game as
+  the holder: the batch runner never set the port variables, so it used the same defaults as the
+  interactive dashboard. The batch now uses its own range (4977/4979), an explicitly configured
+  port still wins, and a guard keeps the two defaults from drifting back together. Verified with
+  both alive at once.
+
 - **An exclusion reason is now localized by its id.** The Chinese interface was showing
   "measurement window never opened": the server's reason is English prose, so the page could only
   translate it by matching the whole sentence, and one reason had no entry. The server now sends

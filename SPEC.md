@@ -73,6 +73,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 
 ### 2.1 Admin Port (TCP)
 - 端口默认 `3977`（`openttd.cfg: server_admin_port`），当前机器已配置
+- **端口是机器级资源，同机每个使用者各占一段**（2026-12-09 真机）：**交互式 Dashboard** 用默认的 `3977`（admin）/ `3979`（game）；**批量实验 runner** 用**自己的**段 `4977`/`4979`（`scripts/lib/experiment-ports.ts`；操作者显式设 `OPENTTD_ADMIN_PORT`/`OPENTTD_GAME_PORT` 则尊重它）。⇒ 之前两者都用默认端口 ⇒ 只要有一个批次在跑，Dashboard 的「开始」就必然失败（报错点名占用者，人误以为撞上了别人的东西 ⇒ 其实撞上的是**自己的另一个使用者**）⇒ 守卫：两边的默认端口**不许**再漂回同一个（`test/unit/experiment-ports.test.ts`）
 - `allow_insecure_admin_login = false` → 需 **secure auth**（authorized keys 或 PAKE password）；或用 `-p`/配置开明文调试
 - 协议: 长度前缀(LE u16) + type(1B) + payload
 - 订阅（push）: `DATE/COMPANY_INFO/COMPANY_ECONOMY/COMPANY_STATS/CLIENT/CHAT/CONSOLE/CMD_NAMES/GAMESCRIPT`
