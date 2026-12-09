@@ -380,3 +380,18 @@ describe("配对对照：同一个种子只算一对", () => {
 		expect(extra!.seed).toBe(11);
 	});
 });
+
+describe("配对排除：run 级原因要带 id（页面按 id 本地化）", () => {
+	it("排除项带 run 级排除的 **id** ⇒ 页面不必去猜英文句子", () => {
+		// 为什么：服务端的原因句子是**英文散文** ⇒ 页面要翻它就只能整串匹配
+		// ⇒ 漏一条就漏一句英文（真机 2026-12-09："measurement window never
+		// opened" 出现在中文界面上）⇒ **页面要按 id 查表**（D 组的规则）。
+		const report = pairedArmComparison([
+			control(11, 100, { id: "ctl-11", scenario: "prebuilt", scenarioReason: "timeout" }),
+			treatment(11, 120, { id: "trt-11" }),
+		]);
+		const excl = report.exclusions.find((e) => e.reasonId === "control_run_excluded");
+		expect(excl, "control 被排除的条目必须在").toBeDefined();
+		expect(excl!.detailId, "条目必须带 run 级排除的 id").toBe("measurement_window_never_opened");
+	});
+});

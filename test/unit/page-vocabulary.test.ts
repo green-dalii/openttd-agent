@@ -109,3 +109,32 @@ describe("词汇表的覆盖面", () => {
 		expect(missing, `这些模块按 id 翻词但不在守卫清单里：${missing.join(", ")}`).toEqual([]);
 	});
 });
+
+/**
+ * The server's **own** words must have a Chinese entry **by id** (2026-12-09).
+ *
+ * 背景（真机）：中文界面上出现了 "measurement window never opened" —— 服务端的
+ * 排除原因有 id，页面却去**整串匹配**英文散文 ⇒ 漏一条就漏一句英文。
+ *
+ * ⇒ 规则：服务端每一个排除 id 都必须有 `exclusion.<id>` 词条；页面按 id 查表，
+ * **不**把服务端的散文复制进 `locales.js` 当第二份规范文案。
+ */
+describe("服务端排除原因的 id 必须有中文词条", () => {
+	it("每一个 run 级排除 id 都有 `exclusion.<id>` 词条", async () => {
+		const { METRIC_EXCLUSION_IDS } = await import("../../src/evolution/metrics.js");
+		const table = vocab();
+		const missing = METRIC_EXCLUSION_IDS.filter((id) => !table[`exclusion.${id}`]);
+		expect(missing, `这些排除 id 没有中文词条（页面会漏出英文）：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("页面不把服务端的排除散文复制成第二份规范文案", () => {
+		const src = readFileSync(join(ASSETS, "locales.js"), "utf8");
+		// The whole-string table is for the **page's own** English literals. The
+		// server's canonical wording lives in one place (the server) and the page
+		// looks it up **by id**.
+		const copied = ["provider quota exhausted", "horizon not reached", "cadence not honoured", "provider failed", "cost cap reached", "token cap reached"].filter((phrase) =>
+			src.includes(`"${phrase}"`),
+		);
+		expect(copied, `这些服务端措辞被复制进 locales.js：${copied.join(", ")}`).toEqual([]);
+	});
+});

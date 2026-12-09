@@ -150,6 +150,16 @@ export interface PairedArmExclusion {
 	 * failed"). Null when the reason stands on its own.
 	 */
 	detail: string | null;
+	/**
+	 * The **id** of the run-level exclusion that voided this side (null when the
+	 * reason is not a run-level exclusion).
+	 *
+	 * 为什么要有 id（2026-12-09 真机）：`detail` 是服务端的**英文散文** ⇒ 页面要
+	 * 翻它只能整串匹配 ⇒ 漏一条就漏一句英文（真机："measurement window never
+	 * opened" 出现在中文界面上）⇒ **页面按 id 查表**（D 组的规则：服务端拥有的
+	 * 词只有一处规范文案，页面不复制第二份）。
+	 */
+	detailId: MetricExclusionId | null;
 }
 
 export interface PairedArmReport {
@@ -407,6 +417,7 @@ export function pairedArmComparison(
 					reasonId: "control_run_excluded",
 					reason: cExcl,
 					detail: cExcl,
+					detailId: cExclId,
 				};
 				exclusions.push(cEntry);
 				// The quota is a rate limit ⇒ this cell is a **missing sample**
@@ -418,6 +429,7 @@ export function pairedArmComparison(
 					reasonId: "pair_void_control",
 					reason: `pair void: the control run was excluded (${cExcl})`,
 					detail: cExcl,
+					detailId: cExclId,
 				});
 				// The control is out; the treatment stays available for the next
 				// control (it may still pair with a **retried** control).
@@ -433,6 +445,7 @@ export function pairedArmComparison(
 					reasonId: "treatment_run_excluded",
 					reason: tExcl,
 					detail: tExcl,
+					detailId: tExclId,
 				};
 				exclusions.push(tEntry);
 				if (tExclId === "provider_quota_exhausted") excludedRetryable.push(tEntry);
@@ -442,6 +455,7 @@ export function pairedArmComparison(
 					reasonId: "pair_void_treatment",
 					reason: `pair void: the treatment run was excluded (${tExcl})`,
 					detail: tExcl,
+					detailId: tExclId,
 				});
 				// The treatment is out; the control stays available for the next
 				// treatment (the **retry** of this cell).
@@ -457,6 +471,7 @@ export function pairedArmComparison(
 					reasonId: "intervention_not_arrived",
 					reason: "the intervention did not arrive (the treatment arm received no memory)",
 					detail: null,
+					detailId: null,
 				});
 				ti += 1;
 				continue;
@@ -470,6 +485,7 @@ export function pairedArmComparison(
 					reasonId: "reading_not_measured",
 					reason: "reading not measured",
 					detail: null,
+					detailId: null,
 				});
 				if (cv === null) ci += 1;
 				else ti += 1;
@@ -487,6 +503,7 @@ export function pairedArmComparison(
 					reasonId: "seed_already_paired",
 					reason: "this seed already has a pair (the same map is not two samples)",
 					detail: null,
+					detailId: null,
 				});
 				ci += 1;
 				ti += 1;
@@ -513,6 +530,7 @@ export function pairedArmComparison(
 				reasonId: "no_treatment_run",
 				reason: "no usable treatment run for this seed",
 				detail: null,
+				detailId: null,
 			});
 		}
 		for (let i = ti; i < treatments.length; i++) {
@@ -522,6 +540,7 @@ export function pairedArmComparison(
 				reasonId: "no_control_run",
 				reason: "no usable control run for this seed",
 				detail: null,
+				detailId: null,
 			});
 		}
 	}

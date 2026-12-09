@@ -339,7 +339,16 @@ window.EvolutionView = (function () {
             const reason = id
               ? U.term(`paired.exclusion.${id}`, String(e.reason ?? ""))
               : String(e.reason ?? "unknown");
-            const detail = e.detail ? String(e.detail) : "";
+            // The detail is the **run-level** exclusion (the server's own
+            // wording). It is localized **by id** (the server sends the id in
+            // `detailId`) ⇒ the page never has to match an English sentence
+            // (2026-12-09: "measurement window never opened" was showing up in
+            // the Chinese interface because no whole-string entry existed).
+            const detail = e.detailId
+              ? U.term(`exclusion.${e.detailId}`, String(e.detail ?? ""))
+              : e.detail
+                ? String(e.detail)
+                : "";
             const key = `${id}|${detail}`;
             const cur = counts.get(key);
             // The count is **pairs**, so the same seed counts once per reason
