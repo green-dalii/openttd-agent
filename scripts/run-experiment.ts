@@ -24,6 +24,7 @@ import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { runCellWithRetry } from "./lib/cell-retry.js";
 import { snapshotMemoryLedger, restoreMemoryLedger, resetMemoryLedger } from "./lib/memory-snapshot.js";
+import { experimentPorts } from "./lib/experiment-ports.js";
 import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
 
@@ -329,7 +330,16 @@ function runOnce(
 			: []),
 		...extra], {
 		stdio: ["ignore", fd, fd],
-		env: { ...process.env, OPENTTD_DATA_DIR: dir },
+		// **端口是这一批自己的**（2026-12-09 真机）：实验与**交互式 Dashboard**
+		// 是同一台机器上的两个使用者 ⇒ 共用默认端口时，只要有一个批次在跑，
+		// Dashboard 的「开始」就必然失败 ⇒ 报错点名占用者 ⇒ 人误以为撞上了
+		// 别人的东西。⇒ 实验用自己的段（操作者显式设了环境变量就尊重它）。
+		env: {
+			...process.env,
+			OPENTTD_DATA_DIR: dir,
+			OPENTTD_ADMIN_PORT: String(ports.adminPort),
+			OPENTTD_GAME_PORT: String(ports.gamePort),
+		},
 		// The **hard** backstop: the run's own wall-clock cap is soft while a
 		// decision is in flight (a throttled provider can hold a request open),
 		// so the batch kills the run itself instead of waiting forever.
@@ -341,6 +351,8 @@ function runOnce(
 }
 
 const args = parseArgs(process.argv.slice(2));
+/** This batch's ports (its own range, so the dashboard can run at the same time). */
+const ports = experimentPorts(process.env);
 const codes: { control: number[]; treatment: number[] } = { control: [], treatment: [] };
 
 // P2-2/M5（ROADMAP R5 预登记）：`--mode sequential --sessions N` = 同一 dataDir、
