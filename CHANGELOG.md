@@ -60,6 +60,13 @@
   re-run leaves behind - the second is now excluded by name instead of being counted. Counting it
   would understate the spread and make the interval come out too narrow.
 
+- **An exclusion reason is now localized by its id.** The Chinese interface was showing
+  "measurement window never opened": the server's reason is English prose, so the page could only
+  translate it by matching the whole sentence, and one reason had no entry. The server now sends
+  the id of the run-level exclusion that voided a pair, the page looks the reason up by id, the six
+  server-owned sentences that had been copied into the locale table are gone, and a guard says every
+  exclusion id must have a Chinese entry.
+
 - **A next step never promises what the design cannot deliver.**
   The growth axis analyses at most the first 10 runs (a pre-registered cap), so its required n can
   exceed what more runs could ever reach - the dashboard used to say "run 44 more" for a number
