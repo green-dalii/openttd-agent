@@ -1005,6 +1005,23 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
   box-sizing: border-box;
 }
 .cmp-bar-text { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+/* 判决形态（成长轴）：判决**没有长度**，只有一个形态。 */
+.cmp-verdict {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+.cmp-verdict-rising { color: var(--pos); border-color: rgba(123, 201, 111, 0.5); }
+.cmp-verdict-falling { color: var(--neg); border-color: rgba(224, 108, 117, 0.5); }
+.cmp-verdict-unknown {
+  color: var(--muted);
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, rgba(127, 127, 127, 0.16) 0 4px, transparent 4px 8px);
+}
 
 .cmp-model { font-family: var(--mono); font-weight: 600; }
 .cmp-sub { font-size: 11px; margin-top: 2px; }

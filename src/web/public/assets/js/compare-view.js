@@ -407,8 +407,18 @@
    */
   function axisCharts(payload) {
     const models = payload && Array.isArray(payload.models) ? payload.models : [];
-    /** One axis: the readings the server gave, plus the bar geometry. */
-    function axis(key, title, pick) {
+    /**
+     * One axis: the readings the server gave, plus the bar geometry.
+     *
+     * **刻度语义**（`scale`）—— 决定「满格代表什么」：
+     *   - `relative`：**这一轴里最好的那个**（跨模型比较；成绩、效率）。
+     *   - `absolute`：**这个量自己的上限**（失败率是 0–100% 的比率 ⇒ 满格 = 100%）。
+     *     用轴内最大值画比率 ⇒ **只有一个模型时任何非零值都是满格** ⇒ 真机截图里
+     *     「工具失败率 14.3%」画成满格 ⇒ 读者会读成 100%（2026-12-09）。
+     *   - `none`：**没有条**（成长是判决，不是量；`falling` 画成 2% 长的条等于
+     *     把「在下降」说成「几乎为零」）。
+     */
+    function axis(key, title, pick, scale) {
       const bars = models.map((m) => {
         const r = pick(m) || {};
         const value = typeof r.value === "number" && Number.isFinite(r.value) ? r.value : null;
@@ -418,15 +428,35 @@
           text: r.text ?? NOT_MEASURED,
           value,
           known: value !== null,
+          // **判决不是量**：成长轴的读数是 rising/falling ⇒ 它没有长度，
+          // 只有一个**形态**（徽章）。画成条 ⇒ 「在下降」会变成 2% 长的一小条
+          // ⇒ 读起来像「几乎为零」（2026-12-09 真实数据截图）。
+          kind: "bar",
+          verdictId: null,
         };
       });
-      // 刻度：这一轴里最大的已知值（0 ⇒ 全部为空槽）。
+      // 相对刻度：这一轴里最大的已知值（0 ⇒ 全部为空槽）。
       const max = bars.reduce((acc, b) => (b.known && b.value > acc ? b.value : acc), 0);
       for (const b of bars) {
+        if (b.verdictId) {
+          // A verdict row shows a **badge**, not a bar.
+          b.kind = "verdict";
+          b.width = 0;
+          continue;
+        }
+        if (!b.known || scale === "none") {
+          b.width = 0;
+          continue;
+        }
+        if (scale === "absolute") {
+          // 比率的刻度就是它自己（0–1 ⇒ 0–100%）。
+          b.width = Math.max(0, Math.min(100, Math.round(b.value * 1000) / 10));
+          continue;
+        }
         // 条长是**相对这一轴最大值**的百分比（布局，不是判断）。
-        b.width = b.known && max > 0 ? Math.max(2, Math.round((b.value / max) * 100)) : 0;
+        b.width = max > 0 ? Math.max(2, Math.round((b.value / max) * 100)) : 0;
       }
-      return { key, title, bars, max };
+      return { key, title, bars, max, scale: scale || "relative" };
     }
     const m0 = models[0] || {};
     const abilityMeasure = m0.ability && m0.ability.measure ? String(m0.ability.measure) : "Delivered";
@@ -441,16 +471,36 @@
         value: m.efficiency && m.efficiency.deliveredPerMillionTokens,
         text: num(m.efficiency && m.efficiency.deliveredPerMillionTokens, 0),
       })),
-      axis("stability", "Reliability", (m) => ({
-        label: "Tool failure rate",
-        value: m.stability && m.stability.toolFailureRate,
-        text: pct(m.stability && m.stability.toolFailureRate).text,
-      })),
-      axis("growth", "Growth", (m) => ({
-        label: "Growth",
-        value: m.growth && m.growth.verdict === "rising" ? 1 : m.growth && m.growth.verdict === "falling" ? -1 : null,
-        text: m.growth && m.growth.verdict ? String(m.growth.verdict) : NOT_MEASURED,
-      })),
+      axis(
+        "stability",
+        "Reliability",
+        (m) => ({
+          label: "Tool failure rate",
+          value: m.stability && m.stability.toolFailureRate,
+          text: pct(m.stability && m.stability.toolFailureRate).text,
+        }),
+        // A rate has its own scale (0–100%): shorter is better, and the bar
+        // says how much of the possible failure it is.
+        "absolute",
+      ),
+      axis(
+        "growth",
+        "Growth",
+        (m) => {
+          const verdict = m.growth && m.growth.verdict ? String(m.growth.verdict) : null;
+          return {
+            label: "Growth",
+            // The verdict has no magnitude: only "rising" or "falling" are
+            // quantities here, and they are not comparable numbers.
+            value: verdict === "rising" || verdict === "falling" ? 1 : null,
+            text: verdict ?? NOT_MEASURED,
+            verdictId: verdict,
+          };
+        },
+        // A **verdict**, not a quantity ⇒ no bar (a falling verdict drawn as a
+        // 2%-long bar would say "almost nothing").
+        "none",
+      ),
     ];
   }
 

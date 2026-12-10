@@ -719,3 +719,70 @@ describe("the plan's promise is visible (D152/D137)", () => {
 		expect(byLabel["Decision cadence (game days)"]).toBe("30");
 	});
 });
+
+/**
+ * 四轴的条形**不许撒谎**（2026-12-09 真实数据截图）。
+ *
+ * 两个真缺陷：
+ *   ① **可靠性**：条长按「轴内最大值」缩放 ⇒ 只有**一个模型**时，任何非零值都是
+ *      **满格** ⇒ 真实截图里「工具失败率 14.3%」画成了一条**满格**的条 ⇒
+ *      读者看到「满格」会读成 100%。失败率是**有天然上限的量**（0–100%）⇒
+ *      它的刻度必须**是它自己**，不是「轴内最大」。
+ *   ② **成长**：它是一个**判决**（rising / falling / 不可判定），不是量 ⇒
+ *      `value = -1` 让宽度算成 `max(2, -100) = 2%` ⇒ 「在下降」被画成
+ *      「几乎为零」。判决**不该有长度**，它该有**形态**。
+ */
+describe("四轴的条形不许撒谎", () => {
+	it("失败率按**它自己的刻度**（0–100%）画，不是按轴内最大值", () => {
+		const v = load();
+		const payload = { models: [{ model: "a", stability: { toolFailureRate: 0.143 } }] };
+		const axes = v.axisCharts(payload);
+		const bar = axes.find((a) => a.key === "stability")!.bars[0]!;
+		// 14.3% ⇒ 14.3 宽，不是 100 宽。
+		expect(bar.width).toBeCloseTo(14.3, 1);
+	});
+
+	it("有两个模型时，失败率**仍按自己的刻度**（两人的失败率可直接比）", () => {
+		const v = load();
+		const payload = {
+			models: [
+				{ model: "a", stability: { toolFailureRate: 0.1 } },
+				{ model: "b", stability: { toolFailureRate: 0.5 } },
+			],
+		};
+		const bars = v.axisCharts(payload).find((a) => a.key === "stability")!.bars;
+		expect(bars[0]!.width).toBeCloseTo(10, 1);
+		expect(bars[1]!.width).toBeCloseTo(50, 1);
+	});
+
+	it("成长是**判决**：没有条长，只有形态", () => {
+		const v = load();
+		const payload = { models: [{ model: "a", growth: { verdict: "falling" } }] };
+		const bar = v.axisCharts(payload).find((a) => a.key === "growth")!.bars[0]!;
+		// 「在下降」不是 2% 长的条 ⇒ 没有长度可画。
+		expect(bar.width).toBe(0);
+		// 它仍然要说清楚结论。
+		expect(bar.text).toBe("falling");
+	});
+
+	it("成长为「不可判定」时是**空槽**（不是条）", () => {
+		const v = load();
+		const payload = { models: [{ model: "a", growth: { verdict: "not determinable" } }] };
+		const bar = v.axisCharts(payload).find((a) => a.key === "growth")!.bars[0]!;
+		expect(bar.known).toBe(false);
+		expect(bar.width).toBe(0);
+	});
+
+	it("能力轴**仍然是**轴内相对比较（那是它的语义）", () => {
+		const v = load();
+		const payload = {
+			models: [
+				{ model: "a", ability: { mean: 10 } },
+				{ model: "b", ability: { mean: 2 } },
+			],
+		};
+		const bars = v.axisCharts(payload).find((a) => a.key === "ability")!.bars;
+		expect(bars[0]!.width).toBe(100);
+		expect(bars[1]!.width).toBe(20);
+	});
+});
