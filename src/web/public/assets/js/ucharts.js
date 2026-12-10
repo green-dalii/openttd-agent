@@ -395,6 +395,10 @@
     for (let i = 0; i < rows.length; i++) {
       const cell = rows[i].querySelector("td.u-value");
       if (!cell) continue;
+      // **Index 1**: uPlot's series array starts with the x row, and so does
+      // the data array. Legend row 1 is the first real series ⇒ series[1] and
+      // data[1]. Reading series[0] (the x row, which has no formatter) is
+      // what made the legend show raw floats like "-3.2784810265228".
       const column = data[i + 1];
       if (!Array.isArray(column)) continue;
       let v = null;
@@ -405,7 +409,7 @@
           break;
         }
       }
-      const fmt = series[i] && typeof series[i].value === "function" ? series[i].value : null;
+      const fmt = series[i + 1] && typeof series[i + 1].value === "function" ? series[i + 1].value : null;
       setCellText(cell, v === null ? "—" : fmt ? fmt(null, v) : String(v));
     }
   }
@@ -425,6 +429,10 @@
     const fmt = fmtOf(c.format);
     const colours = t.palette;
     const showArea = c.area === true && series.length === 1;
+    // **一个点的图必须把那个点画出来**：uPlot 画不出"线"（线要两点），
+    // 而点默认不画 ⇒ 一张只有一局的图整个是空的，读者以为它坏了
+    // （真机截图：Sessions 的"跨局"图只有一个局，坐标区里什么都没有）。
+    const singlePoint = labels.length <= 1;
     return {
       // **这张图画的是什么**（形状签名的一部分）：调用方在切换**意义**时必须换 key
       // （例如换指标、换分母）⇒ 图会重建，图例与坐标轴格式跟着换。
@@ -493,7 +501,8 @@
           // （配对实验的每一对是**互相独立**的）⇒ 连线会画出一种不存在的连续
           // （与「训练」图跨过被排除的局连线是同一类错误，D165）。
           width: s.dots === true ? 0 : s.width === undefined ? 2 : s.width,
-          points: s.dots === true ? { show: true, size: 8 } : { show: false },
+          points:
+            s.dots === true || singlePoint ? { show: true, size: 8 } : { show: false },
           // 图例读数带单位且宽度稳定（见 legendValue）。
           value: legendValue(fmt),
           ...(showArea

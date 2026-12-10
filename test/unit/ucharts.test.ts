@@ -940,45 +940,45 @@ describe("缩放提示语与实现一致", () => {
 	});
 });
 
-describe("图例静止时必须显示**最新读数**（不是一个破折号）", () => {
-	/**
-	 * A chart host whose legend has the uPlot shape: one row per series,
-	 * the first row being the x row (its value cell is ours).
-	 */
-	function legendHost(seriesCount: number): {
-		el: Record<string, unknown>;
-		values: { textContent: string; firstChild: { nodeValue: string } | null }[];
-	} {
-		const values: { textContent: string; firstChild: { nodeValue: string } | null }[] = [];
-		const rows: {
-			querySelector: (sel: string) => unknown;
-		}[] = [];
-		for (let i = 0; i < seriesCount + 1; i++) {
-			const cell = { textContent: "--", firstChild: { nodeValue: "--" } as { nodeValue: string } | null };
-			values.push(cell);
-			const label = { textContent: i === 0 ? "x" : `s${i}` };
-			const row = {
-				querySelector: (sel: string) => (sel === "td.u-value" ? cell : sel === "div.u-label" ? label : null),
-			};
-			rows.push(row);
-		}
-		const legend = {
-			querySelector: (sel: string) => (sel === "tr.u-series" ? rows[0] : null),
-			querySelectorAll: (sel: string) => (sel === "tr.u-series" ? rows : []),
+/**
+ * A chart host whose legend has the uPlot shape: one row per series, the
+ * first row being the x row (its value cell is ours).
+ */
+function legendHost(seriesCount: number): {
+	el: Record<string, unknown>;
+	values: { textContent: string; firstChild: { nodeValue: string } | null }[];
+} {
+	const values: { textContent: string; firstChild: { nodeValue: string } | null }[] = [];
+	const rows: {
+		querySelector: (sel: string) => unknown;
+	}[] = [];
+	for (let i = 0; i < seriesCount + 1; i++) {
+		const cell = { textContent: "--", firstChild: { nodeValue: "--" } as { nodeValue: string } | null };
+		values.push(cell);
+		const label = { textContent: i === 0 ? "x" : `s${i}` };
+		const row = {
+			querySelector: (sel: string) => (sel === "td.u-value" ? cell : sel === "div.u-label" ? label : null),
 		};
-		const el: Record<string, unknown> = {
-			nodeName: "DIV",
-			innerHTML: "",
-			clientWidth: 600,
-			style: {},
-			parentElement: { clientWidth: 600, appendChild: () => {} },
-			querySelector: (sel: string) => (sel === ".u-legend" ? legend : null),
-			appendChild: () => {},
-			setAttribute: () => {},
-		};
-		return { el, values };
+		rows.push(row);
 	}
+	const legend = {
+		querySelector: (sel: string) => (sel === "tr.u-series" ? rows[0] : null),
+		querySelectorAll: (sel: string) => (sel === "tr.u-series" ? rows : []),
+	};
+	const el: Record<string, unknown> = {
+		nodeName: "DIV",
+		innerHTML: "",
+		clientWidth: 600,
+		style: {},
+		parentElement: { clientWidth: 600, appendChild: () => {} },
+		querySelector: (sel: string) => (sel === ".u-legend" ? legend : null),
+		appendChild: () => {},
+		setAttribute: () => {},
+	};
+	return { el, values };
+}
 
+describe("图例静止时必须显示**最新读数**（不是一个破折号）", () => {
 	it("没有光标时，图例的每个 series 显示**最后一个点**的值", () => {
 		const { api, calls } = load();
 		const { el, values } = legendHost(1);
@@ -989,6 +989,22 @@ describe("图例静止时必须显示**最新读数**（不是一个破折号）
 		// Row 0 is the x row; row 1 is the series.
 		expect(values[1]!.firstChild!.nodeValue).not.toBe("--");
 		expect(values[1]!.firstChild!.nodeValue).toContain("30");
+	});
+
+	it("图例的值**经过页面的格式化**（不是原始浮点数）", () => {
+		const { api, calls } = load();
+		const { el, values } = legendHost(1);
+		// A formatter that a raw number would not survive: without it the
+		// legend showed "-3.2784810265228" instead of "£-3.28".
+		api.line(el, {
+			series: [{ name: "s", data: [-3.2784810265228] }],
+			labels: ["a"],
+			format: (v: number) => `£${v.toFixed(2)}`,
+			xTitle: "run",
+		});
+		const hooks = (calls[0]!.opts as { hooks?: { setCursor?: ((u: unknown) => void)[] } }).hooks;
+		hooks!.setCursor![0]!({ cursor: { idx: null } });
+		expect(values[1]!.firstChild!.nodeValue).toBe("£-3.28");
 	});
 
 	it("有光标时，图例显示**那个点**的值（uPlot 自己写的）", () => {
@@ -1027,5 +1043,24 @@ describe("图例静止时必须显示**最新读数**（不是一个破折号）
 			xTitle: "run",
 		}) as unknown as { xTitle?: string };
 		expect(bars.xTitle).toBe("run");
+	});
+});
+
+describe("只有一个点时，图不能是**空的**", () => {
+	it("线图只有一个点 ⇒ 把那个点画出来（否则整张图看起来是坏的）", () => {
+		const { api, calls } = load();
+		const { el } = legendHost(1);
+		api.line(el, { series: [{ name: "s", data: [42] }], labels: ["only"], xTitle: "run" });
+		const opts = calls[0]!.opts as { series?: { points?: { show?: boolean } }[] };
+		// Series 0 is the x row; series 1 is the only real series.
+		expect(opts.series![1]!.points!.show).toBe(true);
+	});
+
+	it("多于一个点时，仍然画线（不画点）", () => {
+		const { api, calls } = load();
+		const { el } = legendHost(1);
+		api.line(el, { series: [{ name: "s", data: [1, 2] }], labels: ["a", "b"], xTitle: "run" });
+		const opts = calls[0]!.opts as { series?: { points?: { show?: boolean } }[] };
+		expect(opts.series![1]!.points!.show).toBe(false);
 	});
 });
