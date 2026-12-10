@@ -49,14 +49,33 @@ interface CompareView {
 		betterWhen: "higher" | "lower" | null;
 		better: string;
 	}[];
-	runRows(payload: unknown): { id: string; model: string; seed: number; link: string }[];
+	runRows(payload: unknown): {
+		id: string;
+		model: string;
+		seed: number;
+		link: string;
+		perDay: number | null;
+		perDayBar: { value: number; ratio: number; nonZero: boolean } | null;
+		perDayBarPct: number;
+		perDayBarFillClass: string;
+		perDayBarTitle: string;
+	}[];
 	modelNames(payload: unknown): string[];
 	collisionRows(payload: unknown): { id: string; dropped: number }[];
 	axisCharts(payload: unknown): {
 		key: string;
 		title: string;
 		max: number;
-		bars: { model: string; label: string; text: string; value: number | null; known: boolean; width: number }[];
+		bars: {
+			model: string;
+			label: string;
+			text: string;
+			value: number | null;
+			known: boolean;
+			width: number;
+			kind: string;
+			verdictId: string | null;
+		}[];
 	}[];
 	normalizedRows(payload: unknown): {
 		model: string;
@@ -784,5 +803,46 @@ describe("四轴的条形不许撒谎", () => {
 		const bars = v.axisCharts(payload).find((a) => a.key === "ability")!.bars;
 		expect(bars[0]!.width).toBe(100);
 		expect(bars[1]!.width).toBe(20);
+	});
+});
+
+/**
+ * 「这些局」表的**每日交付**列要能比大小（2026-12-09 用户审计：运输量不能只有裸数字）。
+ *
+ * 口径：这一列是**同一批局**的 `deliveredPerGameDay` ⇒ 列内可比 ⇒ 一条条形。
+ *
+ * 纪律同前：**缺读数没有条**（不是 0 长的条）、**真实零是空轨道**。
+ */
+describe("Compare 的局表：每日交付列的条形", () => {
+	const payload = {
+		runs: [
+			{ id: "a", model: "m", seed: 1, deliveredPerGameDay: 6 },
+			{ id: "b", model: "m", seed: 2, deliveredPerGameDay: 3 },
+			{ id: "c", model: "m", seed: 3, deliveredPerGameDay: null },
+		],
+	};
+
+	it("每一行带一条条（按这一列的最大值缩放）", () => {
+		const v = load();
+		const rows = v.runRows(payload);
+		expect(rows[0]!.perDayBar!.ratio).toBe(1);
+		expect(rows[1]!.perDayBar!.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("缺读数没有条", () => {
+		const v = load();
+		const rows = v.runRows(payload);
+		expect(rows[2]!.perDayBar).toBeNull();
+	});
+
+	it("真实零是空轨道（不画最小可见点）", () => {
+		const v = load();
+		const rows = v.runRows({ runs: [{ id: "a", deliveredPerGameDay: 0 }] });
+		expect(rows[0]!.perDayBar!.nonZero).toBe(false);
+	});
+
+	it("没有局 ⇒ 空数组", () => {
+		const v = load();
+		expect(v.runRows({})).toEqual([]);
 	});
 });

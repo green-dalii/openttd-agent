@@ -526,7 +526,12 @@
                 <td x-text="r.model"></td>
                 <td x-text="r.seed"></td>
                 <td x-text="r.backend || '—'"></td>
-                <td x-text="r.perDay === null ? 'not measured' : r.perDay.toFixed(2)"></td>
+                <td class="num">
+                  <span x-text="r.perDay === null ? 'not measured' : r.perDay.toFixed(2)"></span>
+                  <span class="bar" x-show="r.perDayBar" :title="r.perDayBarTitle">
+                    <span :class="r.perDayBarFillClass" :style="'width:' + r.perDayBarPct + '%'"></span>
+                  </span>
+                </td>
                 <td x-text="r.excluded || 'counted'"></td>
               </tr>
             </template>

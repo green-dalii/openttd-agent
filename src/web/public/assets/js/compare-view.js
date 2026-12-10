@@ -570,16 +570,39 @@
   /** The runs (the drill-down list). */
   function runRows(payload) {
     const runs = payload && Array.isArray(payload.runs) ? payload.runs : [];
-    return runs.map((r) => ({
-      id: String(r.id ?? ""),
-      model: String(r.model ?? ""),
-      seed: Number(r.seed ?? 0),
-      backend: r.backend ? String(r.backend) : "",
-      excluded: r.excluded ? exclusionText(r.excluded) || "" : "",
-      perDay: typeof r.deliveredPerGameDay === "number" ? r.deliveredPerGameDay : null,
-      costKnown: r.costKnown === true,
-      link: `/sessions?run=${encodeURIComponent(String(r.id ?? ""))}`,
-    }));
+    // **每日交付列的条形**：这一列是**同一批局**的 `deliveredPerGameDay`
+    // ⇒ 列内可比 ⇒ 一条条（否则读者要自己比十几个数字，2026-12-09 用户审计）。
+    let max = 0;
+    for (const r of runs) {
+      const n = Number(r && r.deliveredPerGameDay);
+      if (typeof r?.deliveredPerGameDay === "number" && Number.isFinite(n) && n > max) max = n;
+    }
+    return runs.map((r) => {
+      const perDay = typeof r.deliveredPerGameDay === "number" ? r.deliveredPerGameDay : null;
+      return {
+        id: String(r.id ?? ""),
+        model: String(r.model ?? ""),
+        seed: Number(r.seed ?? 0),
+        backend: r.backend ? String(r.backend) : "",
+        excluded: r.excluded ? exclusionText(r.excluded) || "" : "",
+        perDay,
+        // A missing reading gets **no bar**; a real zero gets an empty track
+        // (the bar's minimum width would paint a dot that says "a little").
+        perDayBar:
+          perDay === null
+            ? null
+            : { value: perDay, ratio: max > 0 ? perDay / max : 0, nonZero: perDay !== 0 },
+        // The template's three accessors (the bar's geometry lives in one place).
+        perDayBarPct: perDay === null || max <= 0 ? 0 : (perDay / max) * 100,
+        perDayBarFillClass: perDay === null || perDay === 0 ? "bar-fill is-zero" : "bar-fill",
+        perDayBarTitle:
+          perDay === null
+            ? ""
+            : `${perDay.toFixed(2)} — ${term("chart.bar.deliveredPerDay", "delivered per game day (scaled within this column)")}`,
+        costKnown: r.costKnown === true,
+        link: `/sessions?run=${encodeURIComponent(String(r.id ?? ""))}`,
+      };
+    });
   }
 
   /** The models the page may pick from (the server's list, never invented). */
