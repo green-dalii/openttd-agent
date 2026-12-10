@@ -26,6 +26,16 @@
   real zero gets an empty track: "not measured" is not zero, and zero is not "a little bit
   happened".
 
+- **The across-games list reads as a comparison.** Eleven runs, a column of
+  numbers each, and the reader had to compare them by eye. The operating
+  profit per day, the number of lines and the token count now carry bars,
+  each column scaled to itself, and the profit bar is signed so a run that
+  lost money grows to the left of the zero line. The Compare page's runs
+  list got the same treatment for its "delivered per day" column.
+- **The Configure page shows the knobs' names.** The next-run preview
+  printed the server's knob ids - "freeform", "treatment", "off" - in the
+  Chinese interface. Those ids travel back in the request, so the page now
+  shows their display name and keeps the id underneath.
 - **The chart legend is a readout.** uPlot's live legend writes a dash when no point is selected,
   so a reader glancing at a chart saw three dashes and no numbers at all. Each series now shows its
   latest value whenever no point is selected, formatted the same way the hovered value is. The
@@ -472,6 +482,21 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 - **The legend shows formatted numbers.** The legend read the wrong series when it wrote a value
   (uPlot's series array starts with the x row), found no formatter, and printed the raw number -
   "-3.2784810265228" where the axis said "-£3".
+- **A bar no longer claims more than the reading says.** On the real
+  experiment data the Reliability axis drew a full-width bar for a 14.3%
+  tool failure rate: the bars were scaled against the largest value on
+  their axis, and with one model on the axis that largest value is the
+  reading itself. A rate has its own scale (0 to 100 percent), so the bar
+  is that rate, whether there is one model or ten. The Growth axis had the
+  same problem from the other side: it is a verdict - rising, falling, not
+  determinable - not a quantity, and a falling verdict was drawn as a bar
+  two percent wide, which reads as "almost nothing". A verdict has no
+  length, so it has a badge now.
+- **The model list's freshness line can be translated.** It carries counts,
+  which change every time the provider is refreshed, so it could never be
+  matched as a whole string. It is a template with placeholders now, and
+  the count and the noun are separate placeholders so English can still say
+  "1 model" and not "1 models".
 - **A chart with a single run is no longer blank.** uPlot cannot draw a line from one point and the
   points were off, so a reader saw an empty plot and could not tell a broken chart from a reading
   of zero. The single point is drawn now.
