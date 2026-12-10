@@ -249,12 +249,33 @@ const charts = await send("Runtime.evaluate", {
     return hosts.map((h) => {
       const box = h.getBoundingClientRect();
       const up = h.querySelector('.uplot');
+      // **真的画了东西吗**（2026-12-09 用户审计）：uPlot 挂着但画布是空的
+      // ⇒ 读者看到一张"空的图"。判据 = 画布上有非背景像素。
+      let painted = null;
+      const canvas = up && up.querySelector('canvas');
+      if (canvas) {
+        try {
+          const ctx = canvas.getContext('2d');
+          const w = canvas.width, h = canvas.height;
+          const data = ctx.getImageData(0, 0, w, h).data;
+          let lit = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            // 背景是深色面板 ⇒ 任何明显更亮的像素都算"画了东西"
+            if (data[i] > 60 || data[i + 1] > 60 || data[i + 2] > 60) lit++;
+          }
+          painted = lit;
+        } catch (e) { painted = null; }
+      }
       return {
         id: h.id,
         hasUplot: !!up,
         w: Math.round(box.width),
         h: Math.round(box.height),
         uplotH: up ? Math.round(up.getBoundingClientRect().height) : null,
+        painted,
+        // **图例静止时必须有读数**（不是三个破折号）。
+        legendValues: [...(up ? up.querySelectorAll('.u-legend tr.u-series td.u-value') : [])]
+          .map((c) => c.textContent.trim()),
       };
     });
   })()`,
@@ -280,6 +301,14 @@ for (const c of runActive ? chartList : []) {
   if (!c.hasUplot) chartProblems.push(`${c.id}: 没有渲染出 uPlot（图表未挂载）`);
   else if (c.h < 140 || c.h > 420) chartProblems.push(`${c.id}: 高度异常 ${c.h}px（预期 140–420）`);
   if (c.w < 120) chartProblems.push(`${c.id}: 宽度异常 ${c.w}px`);
+  // **画布上必须有东西**（2026-12-09 用户审计）：uPlot 挂着但画布空 ⇒ 一张
+  // "空的图"���读者看不出是没数据还是画坏了。
+  if (c.hasUplot && c.painted === 0) chartProblems.push(`${c.id}: 画布上什么都没有（图表是空的）`);
+  // **图例静止时必须有读数**：三个破折号 = 读者看不到任何数值。
+  const dashes = (c.legendValues || []).filter((v) => v === "—" || v === "--" || v === "");
+  if (c.hasUplot && (c.legendValues || []).length > 1 && dashes.length === (c.legendValues || []).length) {
+    chartProblems.push(`${c.id}: 图例全是占位符（没有读数）`);
+  }
 }
 
 /* ======================================================================
@@ -533,6 +562,12 @@ for (const path of PAGE_URLS) {
       h1: (document.querySelector('.brand h1')?.textContent || '').replace(/\\s+/g, ' ').trim(),
       bodyStart: (document.body.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
       wsCount: window.__wsCount ?? null,
+      // **条形必须真的有宽度**（2026-12-09 用户审计）：条形是这一轮新增的
+      // 读数形式 ⇒ 宽度为 0 的条 = 数据没接上（读者看到一条空轨道）。
+      bars: [...document.querySelectorAll('.bar-fill')].map((b) => {
+        const r = b.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height) };
+      }),
     }))()`,
     returnByValue: true,
   });
@@ -543,6 +578,13 @@ for (const path of PAGE_URLS) {
   // **至多一条**连接（2026-12-08）：两条 ⇒ 每个事件帧到两次 ⇒ 事件列表的 key
   // 重复 ⇒ Alpine 每帧整段重建 ⇒ 真机实测 8,205 次 DOM 变更/秒。
   // （只有 Live 页会开连接；其它页是只读的 HTTP 页面 ⇒ 0 条是对的。）
+  // A bar that is **zero wide** while the page shows readings ⇒ the bar is
+  // not wired to the data. (Zero-width bars are legal for a real zero, so
+  // this only fires when *every* bar on the page is empty.)
+  const bars = v.bars || [];
+  if (bars.length > 0 && bars.every((b) => b.w === 0)) {
+    pageProblems.push(`${path}: 所有条形都是 0 宽（条形没有接上数据）`);
+  }
   if ((v.wsCount ?? 0) > 1) {
     pageProblems.push(`${path}: 开了 ${v.wsCount} 条 WebSocket（至多 1 条）—— 事件会到达两次，页面会反复重建`);
   }
