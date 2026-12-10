@@ -56,6 +56,7 @@ window.I18nTerms = {
 	"chart.bar.produced": "上月产量（与运量同一把尺子）",
 	"chart.bar.transported": "上月运量（与产量同一把尺子）",
 	"chart.bar.ownDelivered": "本公司这一局交付的量（这几行之间比）",
+	"chart.bar.townPopulation": "这个城镇的人口（按显示出来的样本缩放）",
 
 	/* ---- 问题码（只写动作，不写事实；事实属于 message） ---- */
 	"problem.invalid_knob": "在配置页改掉标出来的那个旋钮，然后重开",

@@ -180,6 +180,11 @@ interface LiveModel {
 	cargoBarTitle(key: string, kind: "produced" | "transported"): string;
 	cargoBarFillClass(key: string, kind: "produced" | "transported"): string;
 	ownCargoBars(): { key: string; amount: Bar | null }[];
+	townBars(): { key: string; population: Bar | null }[];
+	townBar(key: string | number): Bar | null;
+	townBarPct(key: string | number): number;
+	townBarTitle(key: string | number): string;
+	townBarFillClass(key: string | number): string;
 	industryBars(): { key: string; produced: Bar | null; transported: Bar | null }[];
 	industryBar(key: string, kind: "produced" | "transported"): Bar | null;
 	industryBarPct(key: string, kind: "produced" | "transported"): number;
@@ -208,7 +213,7 @@ interface LiveModel {
 	townsRows(): { key: string; id: unknown; name: string; population: string; at: string; _population: number }[];
 	/** 城镇 id → 名字（缺失回退 `#id`，不编造） */
 	townName(id: number | unknown): string;
-	townsSummary(): { available: boolean; shown: number; total: number | null; shownPopulation: number };
+	townsSummary(): { available: boolean; shown: number; total: number | null; shownPopulation: number | null };
 	townsNote(): string;
 	townsEmpty(): string;
 	townsSampleNote(): string;
@@ -2658,5 +2663,83 @@ describe("产业明细的条形", () => {
 		const { model: v } = load();
 		v.industries = [];
 		expect(v.industryBars()).toEqual([]);
+	});
+});
+
+/**
+ * 城镇人口的条形（2026-12-09 用户审计：二十行裸数字，读者要在脑子里比大小）。
+ *
+ * 口径：**样本**（地图上人口最多的若干个城镇）⇒ 条只在样本内比较，
+ * 不许说"这是整张地图的人口分布"。样本量与总数由 `townsSummary` 给出。
+ *
+ * 缺读数（人口不是数）⇒ 没有条，且**排在最后**（"没测到"不等于"最小"）。
+ */
+describe("城镇人口的条形", () => {
+	it("人口条按**样本内**的最大值缩放", () => {
+		const { model: v } = load();
+		v.towns = [
+			{ id: 1, name: "A", population: 2558 },
+			{ id: 2, name: "B", population: 1000 },
+		];
+		expect(v.townBar(1)!.ratio).toBe(1);
+		expect(v.townBar(2)!.ratio).toBeCloseTo(1000 / 2558, 6);
+	});
+
+	it("人口不是数 ⇒ 没有条，且排在最后", () => {
+		const { model: v } = load();
+		v.towns = [
+			{ id: 1, name: "A", population: null },
+			{ id: 2, name: "B", population: 1000 },
+		];
+		expect(v.townBar(1)).toBeNull();
+		const rows = v.townsRows();
+		expect(rows[rows.length - 1]!.key).toBe("1");
+	});
+
+	it("真实零不画最小可见点", () => {
+		const { model: v } = load();
+		v.towns = [{ id: 1, name: "A", population: 0 }];
+		expect(v.townBar(1)!.nonZero).toBe(false);
+	});
+
+	it("没有城镇 ⇒ 空数组", () => {
+		const { model: v } = load();
+		v.towns = [];
+		expect(v.townBars()).toEqual([]);
+	});
+});
+
+/**
+ * 样本总人口不许把"未知"当 0 加进去（D60）。
+ *
+ * 成因：样本里只要有一个城镇的人口没测到，`reduce` 就会把它当 0 ⇒
+ * 汇总说"这个样本里共 16,431 人"，而实际上我们不知道其中一部分 ⇒
+ * 那是一个**我们自己编出来的**总数。
+ *
+ * 正确做法：读数不完整 ⇒ 汇总读数就是**未知**（null），不是一个小一点的数。
+ */
+describe("城镇样本的总人口", () => {
+	it("样本里有一个城镇人口未知 ⇒ 总数是**未知**，不是一个更小的数", () => {
+		const { model: v } = load();
+		v.towns = [
+			{ id: 1, name: "A", population: 1000 },
+			{ id: 2, name: "B", population: null },
+		];
+		expect(v.townsSummary().shownPopulation).toBeNull();
+	});
+
+	it("全部已知 ⇒ 总数就是它们的和", () => {
+		const { model: v } = load();
+		v.towns = [
+			{ id: 1, name: "A", population: 1000 },
+			{ id: 2, name: "B", population: 500 },
+		];
+		expect(v.townsSummary().shownPopulation).toBe(1500);
+	});
+
+	it("没有样本 ⇒ 0（样本里没有城镇，和有一个未知不是一回事）", () => {
+		const { model: v } = load();
+		v.towns = [];
+		expect(v.townsSummary().shownPopulation).toBe(0);
 	});
 });

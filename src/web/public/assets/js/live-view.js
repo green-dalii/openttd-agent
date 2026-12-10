@@ -1507,17 +1507,71 @@
         return name || `#${n}`;
       },
 
+      /**
+       * 城镇人口的条形。
+       *
+       * 口径：**样本**（地图上人口最多的若干个城镇）⇒ 条只在样本内比较，
+       * 不许说"这是整张地图的人口分布"（样本量与总数由 `townsSummary` 给出）。
+       */
+      townBars() {
+        const rows = this.townsRows();
+        let max = 0;
+        for (const r of rows) {
+          if (Number.isFinite(r._population) && r._population > max) max = r._population;
+        }
+        return rows.map((r) => {
+          const known = Number.isFinite(r._population);
+          return {
+            key: r.key,
+            population: known ? { value: r._population, ratio: max > 0 ? r._population / max : 0, nonZero: r._population !== 0 } : null,
+          };
+        });
+      },
+
+      /** One town's bar (by the town's key) — the template's lookup. */
+      townBar(key) {
+        const want = String(key);
+        const hit = this.townBars().find((b) => b.key === want);
+        return hit ? hit.population : null;
+      },
+
+      /** The town bar's width in percent. */
+      townBarPct(key) {
+        const b = this.townBar(key);
+        return b ? b.ratio * 100 : 0;
+      },
+
+      /** The town bar's fill class (a real zero paints no dot). */
+      townBarFillClass(key) {
+        const b = this.townBar(key);
+        if (!b) return "bar-fill";
+        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+      },
+
+      /** The town bar's tooltip. */
+      townBarTitle(key) {
+        const b = this.townBar(key);
+        if (!b) return "";
+        return `${b.value} — ${U.term("chart.bar.townPopulation", "people in this town (scaled within the shown sample)")}`;
+      },
+
       townsRows() {
         const list = Array.isArray(this.towns) ? this.towns : [];
         return list
           .map((t, i) => {
-            const pop = Number(t.population);
+            // `Number(null) === 0` ⇒ ask about the missing case first
+            // (D60): a town we never measured is not "a town with nobody".
+            const rawPop = t.population;
+            const pop =
+              rawPop === null || rawPop === undefined || !Number.isFinite(Number(rawPop)) ? null : Number(rawPop);
             return {
               key: String(t.id ?? i),
               id: t.id,
               name: typeof t.name === "string" && t.name.trim() !== "" ? t.name.trim() : `#${t.id}`,
-              _population: Number.isFinite(pop) ? pop : 0,
-              population: U.fmtInt(Number.isFinite(pop) ? pop : null),
+              // A missing population stays missing: `Number(null) === 0` would
+              // say "this town has nobody" about a reading we never took.
+              _population: Number.isFinite(pop) ? pop : null,
+              population: U.fmtInt(pop),
               x: Number.isFinite(Number(t.x)) ? Number(t.x) : null,
               y: Number.isFinite(Number(t.y)) ? Number(t.y) : null,
               at: Number.isFinite(Number(t.x)) && Number.isFinite(Number(t.y)) ? `${t.x}, ${t.y}` : "—",
@@ -1528,7 +1582,16 @@
               }),
             };
           })
-          .sort((a, b) => b._population - a._population);
+          // Sorting: the biggest town first; **unknown readings last**
+          // ("not measured" is not "the smallest").
+          .sort((a, b) => {
+            const ap = a._population;
+            const bp = b._population;
+            if (ap === null && bp === null) return 0;
+            if (ap === null) return 1;
+            if (bp === null) return -1;
+            return bp - ap;
+          });
       },
 
       /**
@@ -1546,7 +1609,13 @@
             this.townsTotal === null || this.townsTotal === undefined || !Number.isFinite(Number(this.townsTotal))
               ? null
               : Number(this.townsTotal),
-          shownPopulation: rows.reduce((a, r) => a + r._population, 0),
+          // The sample's population: **`null` when any town in it is
+          // unknown**. Folding the unknown town into the sum would report a
+          // total we made up (D60): "this sample holds 16,431 people" is a
+          // claim, and a claim needs every part of it to be known.
+          shownPopulation: rows.some((r) => r._population === null)
+            ? null
+            : rows.reduce((a, r) => a + (r._population || 0), 0),
         };
       },
 
@@ -1645,7 +1714,7 @@
        * ⇒ 它不能住在某一行里 ⇒ 模板需要一个按 key 查的入口。
        */
       cargoBar(key, kind) {
-        const hit = this.cargoBars().find((b) => b.key === key);
+        const hit = this.cargoBars().find((b) => b.key === String(key));
         if (!hit) return null;
         return hit[kind] || null;
       },
@@ -1767,7 +1836,7 @@
 
       /** One industry's bar (by the row's key) — the template's lookup. */
       industryBar(key, kind) {
-        const hit = this.industryBars().find((b) => b.key === key);
+        const hit = this.industryBars().find((b) => b.key === String(key));
         return hit ? hit[kind] || null : null;
       },
 
@@ -1908,7 +1977,7 @@
 
       /** One cargo's bar (by cargo key) — the template's lookup. */
       ownCargoBar(key) {
-        const hit = this.ownCargoBars().find((b) => b.key === key);
+        const hit = this.ownCargoBars().find((b) => b.key === String(key));
         return hit ? hit.amount : null;
       },
 

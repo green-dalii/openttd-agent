@@ -662,7 +662,7 @@
       </div>
       <div class="kpi">
         <div class="kpi-k">People (sample)</div>
-        <div class="kpi-v" x-text="$fmt.int(townsSummary().shownPopulation)"></div>
+        <div class="kpi-v" x-text="townsSummary().shownPopulation === null ? '—' : $fmt.int(townsSummary().shownPopulation)"></div>
         <div class="kpi-hint">this sample only — not the whole map</div>
       </div>
       <div class="kpi">
@@ -686,7 +686,12 @@
             <template x-for="t in townsRows()" :key="t.key">
               <tr>
                 <td x-text="t.name" :title="'town #' + t.id"></td>
-                <td class="num" x-text="t.population"></td>
+                <td class="num">
+                  <span x-text="t.population"></span>
+                  <span class="bar" x-show="townBar(t.key)" :title="townBarTitle(t.key)">
+                    <span :class="townBarFillClass(t.key) + ' bar-town'" :style="'width:' + townBarPct(t.key) + '%'"></span>
+                  </span>
+                </td>
                 <td class="num dim" x-text="t.at"></td>
               </tr>
             </template>

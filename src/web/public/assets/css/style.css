@@ -1068,6 +1068,8 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 .bar-transported { background: var(--c3); }
 /* 本公司交付：与全图口径不同 ⇒ 另一族颜色（读者不会把它当成同一把尺子）。 */
 .bar-own { background: var(--c4); }
+/* 城镇人口：另一族颜色（人口不是货物，两张表的条不是同一把尺子）。 */
+.bar-town { background: var(--c7); }
 /* 收入：跨零条 —— 两半，中间那条线是 0。 */
 .bar-signed {
   display: flex;
