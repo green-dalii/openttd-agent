@@ -564,6 +564,9 @@
               height: this.chartHeight(220),
               maxBars: 24,
               key: "tokens:" + this.tokenMetric,
+              // The x axis's name: the legend's first cell says it at rest, so
+              // the reader knows the numbers below it are per turn (not "x").
+              xTitle: U.term("chart.x.turn", "turn"),
             });
           });
         },

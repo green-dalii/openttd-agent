@@ -202,6 +202,7 @@ window.I18nTerms = {
 	"chart.x.runs": "局",
 	"chart.x.pairs": "每一对",
 	"chart.x.gameDay": "游戏日",
+	"chart.x.turn": "轮次",
 	"chart.capability.caption": "横轴：局（按开始时间） · 纵轴：{0}（{1}）",
 	"chart.metric.delivered": "交付量",
 	"chart.metric.operating": "运营利润",

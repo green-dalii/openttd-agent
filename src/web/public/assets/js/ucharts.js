@@ -365,6 +365,51 @@
     else cell.textContent = value;
   }
 
+  /**
+   * The legend's **series rows**: one per series (the x row is row 0).
+   */
+  function legendSeriesRows(el) {
+    const legend = el && el.querySelector ? el.querySelector(".u-legend") : null;
+    if (!legend || !legend.querySelectorAll) return [];
+    const rows = legend.querySelectorAll("tr.u-series");
+    // Row 0 is the x row (uPlot puts the x value there) ⇒ the series start at 1.
+    return Array.prototype.slice.call(rows, 1);
+  }
+
+  /**
+   * Write each series' **latest** value into the legend.
+   *
+   * Why (2026-12-09 user audit): uPlot's live legend writes "--" when no
+   * point is selected, so a reader glancing at the chart saw three dashes and
+   * no numbers at all. The legend is this project's readout (it replaced the
+   * hand-written tooltip), so at rest it must say what the values **are now**.
+   *
+   * The value comes from the data we handed uPlot, and the formatting from the
+   * same `value` function the series uses ⇒ the number is formatted exactly
+   * like the hovered one.
+   */
+  function writeLatestValues(el, built) {
+    const rows = legendSeriesRows(el);
+    const series = (built && built.opts && built.opts.series) || [];
+    const data = (built && built.data) || [];
+    for (let i = 0; i < rows.length; i++) {
+      const cell = rows[i].querySelector("td.u-value");
+      if (!cell) continue;
+      const column = data[i + 1];
+      if (!Array.isArray(column)) continue;
+      let v = null;
+      for (let k = column.length - 1; k >= 0; k--) {
+        const n = Number(column[k]);
+        if (column[k] !== null && column[k] !== undefined && Number.isFinite(n)) {
+          v = n;
+          break;
+        }
+      }
+      const fmt = series[i] && typeof series[i].value === "function" ? series[i].value : null;
+      setCellText(cell, v === null ? "—" : fmt ? fmt(null, v) : String(v));
+    }
+  }
+
   /** Write the legend's x cell (the hovered label, and the axis's name). */
   function setLegendX(el, text, axisTitle) {
     const cell = legendXCell(el);
@@ -492,7 +537,14 @@
       }
       rows.push(row);
     }
-    return { kind: "stackedBars", data: rows, opts: stackedOpts(c, series, items) };
+    return {
+      kind: "stackedBars",
+      data: rows,
+      opts: stackedOpts(c, series, items),
+      // The x axis's name: the legend's x cell says it at rest (see
+      // `setLegendX`), so the reader knows what the numbers below it are.
+      xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
+    };
   }
 
   /**
@@ -595,6 +647,8 @@
       kind: "stackedArea",
       data: rows,
       opts: stackedAreaOpts(c, seriesOpts, items),
+      // The x axis's name (see `setLegendX`).
+      xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
       range: { unit: c.rangeUnit || "turns", label: c.rangeLabel || null },
     };
   }
@@ -606,6 +660,9 @@
     return {
       // 形状签名的一部分（见 lineOpts）：换意义时换 key ⇒ 重建。
       key: c.key === undefined ? "" : String(c.key),
+      // The x axis's name: the legend's x cell says it at rest, so the reader
+      // knows what the numbers below it are ("turn", "run", ...).
+      xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
       height: c.height || 220,
       padding: [10, 10, 0, 0],
       cursor: cursorOpts(),
@@ -632,6 +689,8 @@
     return {
       // 形状签名的一部分（见 lineOpts）：换意义时换 key ⇒ 重建。
       key: c.key === undefined ? "" : String(c.key),
+      // The x axis's name (see stackedAreaOpts).
+      xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
       height: c.height || 220,
       padding: [10, 10, 0, 0],
       cursor: cursorOpts(),
@@ -1295,12 +1354,17 @@
             const list = built.labels || [];
             const label = Number.isFinite(idx) && list[idx] !== undefined ? String(list[idx]) : "";
             setLegendX(el, label, built.xTitle);
+            // No point selected ⇒ the legend must still read as a readout:
+            // every series shows its **latest** value (uPlot wrote "--").
+            if (!Number.isFinite(idx)) writeLatestValues(el, built);
           }],
         }),
       });
       const instance = new window.uPlot(mountOpts, built.data, el);
-      // At rest the x cell names the axis (no point is selected yet).
+      // At rest the x cell names the axis (no point is selected yet) and every
+      // series shows its latest value (uPlot's own "--" would say nothing).
       setLegendX(el, "", built.xTitle);
+      writeLatestValues(el, built);
       // 决策标记挂在实例上（插件每次 draw 读最新的）。
       instance.__markers = built.markers || [];
       // 形状/数据签名存下来，供下一次复用判断

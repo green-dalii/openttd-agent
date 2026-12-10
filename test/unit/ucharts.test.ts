@@ -939,3 +939,93 @@ describe("缩放提示语与实现一致", () => {
 		expect(html).not.toMatch(/drag to zoom on the time axis/);
 	});
 });
+
+describe("图例静止时必须显示**最新读数**（不是一个破折号）", () => {
+	/**
+	 * A chart host whose legend has the uPlot shape: one row per series,
+	 * the first row being the x row (its value cell is ours).
+	 */
+	function legendHost(seriesCount: number): {
+		el: Record<string, unknown>;
+		values: { textContent: string; firstChild: { nodeValue: string } | null }[];
+	} {
+		const values: { textContent: string; firstChild: { nodeValue: string } | null }[] = [];
+		const rows: {
+			querySelector: (sel: string) => unknown;
+		}[] = [];
+		for (let i = 0; i < seriesCount + 1; i++) {
+			const cell = { textContent: "--", firstChild: { nodeValue: "--" } as { nodeValue: string } | null };
+			values.push(cell);
+			const label = { textContent: i === 0 ? "x" : `s${i}` };
+			const row = {
+				querySelector: (sel: string) => (sel === "td.u-value" ? cell : sel === "div.u-label" ? label : null),
+			};
+			rows.push(row);
+		}
+		const legend = {
+			querySelector: (sel: string) => (sel === "tr.u-series" ? rows[0] : null),
+			querySelectorAll: (sel: string) => (sel === "tr.u-series" ? rows : []),
+		};
+		const el: Record<string, unknown> = {
+			nodeName: "DIV",
+			innerHTML: "",
+			clientWidth: 600,
+			style: {},
+			parentElement: { clientWidth: 600, appendChild: () => {} },
+			querySelector: (sel: string) => (sel === ".u-legend" ? legend : null),
+			appendChild: () => {},
+			setAttribute: () => {},
+		};
+		return { el, values };
+	}
+
+	it("没有光标时，图例的每个 series 显示**最后一个点**的值", () => {
+		const { api, calls } = load();
+		const { el, values } = legendHost(1);
+		api.line(el, { series: [{ name: "s", data: [10, 20, 30] }], labels: ["a", "b", "c"], xTitle: "run" });
+		const hooks = (calls[0]!.opts as { hooks?: { setCursor?: ((u: unknown) => void)[] } }).hooks;
+		// The pointer is not over any point.
+		hooks!.setCursor![0]!({ cursor: { idx: null } });
+		// Row 0 is the x row; row 1 is the series.
+		expect(values[1]!.firstChild!.nodeValue).not.toBe("--");
+		expect(values[1]!.firstChild!.nodeValue).toContain("30");
+	});
+
+	it("有光标时，图例显示**那个点**的值（uPlot 自己写的）", () => {
+		const { api, calls } = load();
+		const { el, values } = legendHost(1);
+		api.line(el, { series: [{ name: "s", data: [10, 20, 30] }], labels: ["a", "b", "c"], xTitle: "run" });
+		const hooks = (calls[0]!.opts as { hooks?: { setCursor?: ((u: unknown) => void)[] } }).hooks;
+		hooks!.setCursor![0]!({ cursor: { idx: 1 } });
+		// The x cell carries the hovered point's label.
+		expect(values[0]!.firstChild!.nodeValue).toBe("b");
+	});
+
+	it("堆叠图也有轴名（图例第一行不是裸的 x）", () => {
+		const { api, calls } = load();
+		const { el } = legendHost(2);
+		api.stackedArea(el, {
+			items: [{ label: "T1", values: [1, 2] }, { label: "T2", values: [2, 3] }],
+			series: [{ name: "in" }, { name: "out" }],
+			xTitle: "turn",
+		});
+		const opts = calls[0]!.opts as { xTitle?: string };
+		expect(opts.xTitle).toBe("turn");
+	});
+
+	it("轴名**同时**进到 built 里（图例读的是 built，不是 opts）", () => {
+		const { api } = load();
+		const area = api.toStackedAreaData({
+			items: [{ label: "T1", values: [1, 2] }],
+			series: [{ name: "in" }],
+			xTitle: "turn",
+		}) as unknown as { xTitle?: string };
+		expect(area.xTitle).toBe("turn");
+		const bars = api.toStackedData({
+			items: [{ label: "T1", values: [1, 2] }],
+			series: [{ name: "in" }],
+			xTitle: "run",
+		}) as unknown as { xTitle?: string };
+		expect(bars.xTitle).toBe("run");
+	});
+});
