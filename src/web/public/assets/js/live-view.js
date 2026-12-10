@@ -1736,6 +1736,65 @@
       },
 
       /** 产业样本行（按产量降序）。stock 为 null 时显示 —（该产业不接受该货）。 */
+      /**
+       * 产业明细表的条形。
+       *
+       * 与货物表的**口径不同**（这张表是每个产业一行，货物表是每种货物一行）
+       * ⇒ **不共用尺子**：尺子只在这张表自己的行里。
+       *
+       * 库存（stock）**不给条**：它不是产量轴上的一个数，而是另一件事
+       * （这个产业手里压着多少货）⇒ 按产量缩放会撒谎。
+       */
+      industryBars() {
+        const rows = this.industryRows();
+        let scale = 0;
+        for (const r of rows) {
+          for (const n of [r._produced, r._transported]) {
+            if (Number.isFinite(n) && n > scale) scale = n;
+          }
+        }
+        const bar = (value) => {
+          if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+          const n = Number(value);
+          return { value: n, ratio: scale > 0 ? n / scale : 0, nonZero: n !== 0 };
+        };
+        return rows.map((r) => ({
+          key: r.key,
+          produced: bar(r._produced),
+          transported: bar(r._transported),
+        }));
+      },
+
+      /** One industry's bar (by the row's key) — the template's lookup. */
+      industryBar(key, kind) {
+        const hit = this.industryBars().find((b) => b.key === key);
+        return hit ? hit[kind] || null : null;
+      },
+
+      /** The industry bar's width in percent. */
+      industryBarPct(key, kind) {
+        const b = this.industryBar(key, kind);
+        return b ? b.ratio * 100 : 0;
+      },
+
+      /** The industry bar's fill class (a real zero paints no dot). */
+      industryBarFillClass(key, kind) {
+        const b = this.industryBar(key, kind);
+        if (!b) return "bar-fill";
+        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+      },
+
+      /** The industry bar's tooltip. */
+      industryBarTitle(key, kind) {
+        const b = this.industryBar(key, kind);
+        if (!b) return "";
+        const what =
+          kind === "produced"
+            ? U.term("chart.bar.produced", "produced last month (same scale as transported)")
+            : U.term("chart.bar.transported", "transported last month (same scale as produced)");
+        return `${b.value} — ${what}`;
+      },
+
       industryRows() {
         const source = this.industryExpanded && Array.isArray(this.fullIndustries) ? this.fullIndustries : this.industries;
         const list = Array.isArray(source) ? source : [];
@@ -1753,9 +1812,29 @@
             produced: U.fmtInt(i.produced),
             transported: U.fmtInt(i.transported),
             stock: i.stock === null || i.stock === undefined ? "—" : U.fmtInt(i.stock),
-            _produced: Number(i.produced) || 0,
+            // The raw numbers for the bars (the row shows the formatted ones).
+            // **`null` stays null**: `Number(null) === 0` would fold "not
+            // measured" into zero (D60) — and a zero-length bar would say
+            // "this industry produced nothing" about a reading we never took.
+            _produced:
+              i.produced === null || i.produced === undefined || !Number.isFinite(Number(i.produced))
+                ? null
+                : Number(i.produced),
+            _transported:
+              i.transported === null || i.transported === undefined || !Number.isFinite(Number(i.transported))
+                ? null
+                : Number(i.transported),
           }))
-          .sort((a, b) => b._produced - a._produced);
+          // Sorting: the biggest producer first; **unknown readings last**
+          // (a missing reading is not "the smallest", it is "not known").
+          .sort((a, b) => {
+            const ap = a._produced;
+            const bp = b._produced;
+            if (ap === null && bp === null) return 0;
+            if (ap === null) return 1;
+            if (bp === null) return -1;
+            return bp - ap;
+          });
       },
 
       /** 取样说明（诚实：这是取样，不是全图；展开后明说"全量"）。 */

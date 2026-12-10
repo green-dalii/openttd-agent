@@ -464,7 +464,10 @@
       <div class="panel-head">
         <h2>Industry detail</h2>
         <div class="actions">
-          <span class="dim" x-text="industrySampleNote()"></span>
+          <span class="dim">
+            <span x-text="industrySampleNote()"></span> ·
+            <span>produced and transported share one scale within this table</span>
+          </span>
           <!-- 按需全量：观测面只带取样（载荷不涨）；要全图时问游戏要一次。 -->
           <button type="button" class="btn sm" x-show="industryExpandable()"
                   x-text="industryExpandLabel()" @click="expandAllIndustries()"></button>
@@ -482,8 +485,18 @@
               <td x-text="'#' + i.id"></td>
               <td x-text="i.name"></td>
               <td x-text="i.cargo"></td>
-              <td class="num" x-text="i.produced"></td>
-              <td class="num" x-text="i.transported"></td>
+              <td class="num">
+                  <span x-text="i.produced"></span>
+                  <span class="bar" x-show="industryBar(i.key, 'produced')" :title="industryBarTitle(i.key, 'produced')">
+                    <span :class="industryBarFillClass(i.key, 'produced') + ' bar-produced'" :style="'width:' + industryBarPct(i.key, 'produced') + '%'"></span>
+                  </span>
+                </td>
+                <td class="num">
+                  <span x-text="i.transported"></span>
+                  <span class="bar" x-show="industryBar(i.key, 'transported')" :title="industryBarTitle(i.key, 'transported')">
+                    <span :class="industryBarFillClass(i.key, 'transported') + ' bar-transported'" :style="'width:' + industryBarPct(i.key, 'transported') + '%'"></span>
+                  </span>
+                </td>
               <td class="num" x-text="i.stock"></td>
             </tr>
           </template>

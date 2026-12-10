@@ -318,6 +318,41 @@ html { scrollbar-gutter: stable; overflow-y: scroll; }
 .delta.flat { background: #22292f; color: var(--muted); }
 
 /* ------------------------------ tables ------------------------------ */
+/* **基础表格样式**（2026-12-09 用户审计：中文表头挤成一团）。
+ *
+ * 为什么需要：Live 页有若干**裸 `<table>`**（货物表、产业明细表、事件表…），
+ * 它们没有 class ⇒ 以前只吃到浏览器的默认样式（padding 1px、无分隔线）⇒
+ * 中文表头（"货物/产量/运量/库存"）互相贴住，读者分不清哪个数字属于哪一列。
+ *
+ * 这条基础规则给**所有**表格一套一致的骨架；`table.kv` / `table.routes` /
+ * `.cmp-axis-table` 之后再用自己的规则覆盖它（它们更具体，优先级更高）。
+ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--line);
+  /* 中文表头不许一个字一行（CJK 可在任意两字之间断行） */
+  white-space: nowrap;
+  word-break: keep-all;
+}
+table td {
+  padding: 4px 12px 4px 0;
+  vertical-align: top;
+  border-bottom: 1px solid #1e272f;
+}
+table tr:last-child td { border-bottom: 0; }
+table td.num, table th.num { text-align: right; }
+
 table.kv { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 /* 中文表头**不许**一个字一行（CJK 可以在任意两字之间断行 ⇒ 窄列里
    「被排除」会竖着排）。`word-break: keep-all` 让它只在词边界断，

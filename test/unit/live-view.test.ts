@@ -180,6 +180,11 @@ interface LiveModel {
 	cargoBarTitle(key: string, kind: "produced" | "transported"): string;
 	cargoBarFillClass(key: string, kind: "produced" | "transported"): string;
 	ownCargoBars(): { key: string; amount: Bar | null }[];
+	industryBars(): { key: string; produced: Bar | null; transported: Bar | null }[];
+	industryBar(key: string, kind: "produced" | "transported"): Bar | null;
+	industryBarPct(key: string, kind: "produced" | "transported"): number;
+	industryBarTitle(key: string, kind: "produced" | "transported"): string;
+	industryBarFillClass(key: string, kind: "produced" | "transported"): string;
 	ownCargoBar(key: string): Bar | null;
 	ownCargoBarPct(key: string): number;
 	ownCargoBarTitle(key: string): string;
@@ -2596,5 +2601,62 @@ describe("本公司交付货物的条形", () => {
 		const { model: v } = load();
 		v.companyCargo = null;
 		expect(v.ownCargoBars()).toEqual([]);
+	});
+});
+
+/**
+ * 产业明细表的条形（2026-12-09 用户审计：资源不能只有裸数字）。
+ *
+ * 与货物表的关系：产业明细是**每个产业**一行，货物表是**每种货物**一行 ⇒
+ * 两个口径，**不共用尺子**（产业表的尺子只在自己这 12 行里）。
+ *
+ * 库存（stock）**不给条**：它不是"产量轴上的一个数"，而是另一件事
+ * （这个产业手里压着多少货）⇒ 给它一条按产量缩放的条会撒谎。
+ */
+describe("产业明细的条形", () => {
+	const ind = (id: number, produced: number | null, transported: number | null) => ({
+		id,
+		name: `Industry ${id}`,
+		cargo: "COAL",
+		produced,
+		transported,
+		stock: 100,
+	});
+
+	it("产量与运量**在产业表内部**共用一把尺子", () => {
+		const { model: v } = load();
+		v.industries = [ind(1, 100, 40), ind(2, 50, 50)];
+		const bars = v.industryBars();
+		expect(bars[0]!.produced!.ratio).toBe(1);
+		expect(bars[0]!.transported!.ratio).toBeCloseTo(0.4, 6);
+		expect(bars[1]!.produced!.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("按 key 查得到那一行（key 是 id:cargo，不只是 id）", () => {
+		const { model: v } = load();
+		v.industries = [ind(1, 100, 40)];
+		const bars = v.industryBars();
+		expect(bars[0]!.key).toBe("1:COAL");
+		expect(v.industryBar("1:COAL", "produced")!.ratio).toBe(1);
+	});
+
+	it("缺读数没有条（按 key 查，不靠行序）", () => {
+		const { model: v } = load();
+		v.industries = [ind(1, null, 40), ind(2, 50, 50)];
+		expect(v.industryBar("1:COAL", "produced")).toBeNull();
+		expect(v.industryBar("2:COAL", "produced")!.ratio).toBe(1);
+	});
+
+	it("缺读数排在**最后**（没测到不等于最小）", () => {
+		const { model: v } = load();
+		v.industries = [ind(1, null, 40), ind(2, 50, 50)];
+		const bars = v.industryBars();
+		expect(bars[bars.length - 1]!.key).toBe("1:COAL");
+	});
+
+	it("没有产业数据 ⇒ 空数组", () => {
+		const { model: v } = load();
+		v.industries = [];
+		expect(v.industryBars()).toEqual([]);
 	});
 });
