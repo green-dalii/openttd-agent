@@ -179,7 +179,7 @@
         if (this.canSaveKey()) return "";
         if (this.custom) return "A custom endpoint carries its own key in the form below.";
         if (!this.providerId) return "Pick a provider first.";
-        return "Paste the API key to enable saving it.";
+        return U.term("provider.key.pasteToSave", "Paste the API key to enable saving it.");
       },
 
       /** The solved model object, for the context-window line. */
@@ -375,14 +375,29 @@
           }));
       },
 
-      /** One line about where the model list came from (never blank). */
+      /**
+       * One line about where the model list came from (never blank).
+       *
+       * **带数字的句子必须走占位符模板**（2026-12-09 真机：中文界面里显示
+       * "10 models · 7 newer than this build's snapshot"）—— 整串匹配永远翻不了，
+       * 因为数字每分钟都不同 ⇒ 句子按 id 查一个带 `{0}` 的模板，数字自己填进去。
+       */
       modelsFreshness() {
         const n = (this.models || []).length;
         const live = (this.models || []).filter((m) => m && m.source === "live").length;
-        if (!n) return this.modelsLoading ? "loading…" : "no models listed";
-        const word = n === 1 ? "model" : "models";
-        if (live) return `${n} ${word} · ${live} newer than this build's snapshot`;
-        return `${n} ${word} from this build's snapshot (pi-ai)`;
+        if (!n) return this.modelsLoading ? "loading…" : U.term("provider.models.loading", "loading…");
+        // The count and the noun are **two placeholders**: English needs the
+        // singular for one model ("1 model"), and a template that hard-codes
+        // "models" would say "1 models".
+        if (live) {
+          return U.term("provider.models.freshness.live", "{0} {1} · {2} newer than this build's snapshot")
+            .replace("{0}", String(n))
+            .replace("{1}", n === 1 ? "model" : "models")
+            .replace("{2}", String(live));
+        }
+        return U.term("provider.models.freshness.snapshot", "{0} {1} from this build's snapshot (pi-ai)")
+          .replace("{0}", String(n))
+          .replace("{1}", n === 1 ? "model" : "models");
       },
 
       /** Message setter (single place, so kind/class cannot drift). */

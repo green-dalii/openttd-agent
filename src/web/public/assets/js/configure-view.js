@@ -170,9 +170,12 @@
           ["Price", p.costKnown ? "known" : priceUnknownText(p.costUnknownReason)],
           ["Seed", p.seed === null || p.seed === undefined ? "—" : String(p.seed)],
           ["Game days", p.gameDays === null || p.gameDays === undefined ? "no horizon" : String(p.gameDays)],
-          ["Scenario", p.scenario || "—"],
-          ["Memory arm", p.memoryArm || "—"],
-          ["Thinking", p.thinkingLevel || "—"],
+          // The knobs' values are the **server's ids** (they travel back in the
+          // request) ⇒ the page shows their **display name**, looked up by id
+          // (2026-12-09 真机：中文界面里显示 "freeform" / "treatment" / "off").
+          ["Scenario", this.knobOptionLabel("scenario", p.scenario) || "—"],
+          ["Memory arm", this.knobOptionLabel("memoryArm", p.memoryArm) || "—"],
+          ["Thinking", this.knobOptionLabel("thinkingLevel", p.thinkingLevel) || "—"],
           ["Tool budget", U.fmtInt(p.toolBudget)],
           ["Token cap", p.tokenLimit === null || p.tokenLimit === undefined ? "no cap" : U.fmtInt(p.tokenLimit)],
           ["Cost cap", p.costLimit === null || p.costLimit === undefined ? "no cap" : `$${p.costLimit}`],

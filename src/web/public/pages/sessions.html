@@ -560,10 +560,26 @@
                 <td x-text="r.llm"></td>
                 <td :class="r.hasMemory ? 'pos' : 'dim'" x-text="r.memory"></td>
                 <td x-text="r.money"></td>
-                <td x-text="r.operating"></td>
-                <td x-text="r.lines"></td>
+                <td class="num">
+                  <span x-text="r.operating"></span>
+                  <span class="bar bar-signed" x-show="r.operatingBar" :title="r.operatingBarTitle">
+                    <span class="bar-half"><span :class="r.operatingBarFillClass + ' bar-neg'" :style="'width:' + r.operatingBarNegPct + '%'"></span></span>
+                    <span class="bar-half"><span :class="r.operatingBarFillClass + ' bar-pos'" :style="'width:' + r.operatingBarPosPct + '%'"></span></span>
+                  </span>
+                </td>
+                <td class="num">
+                  <span x-text="r.lines"></span>
+                  <span class="bar" x-show="r.linesBar" :title="r.linesBarTitle">
+                    <span :class="r.linesBarFillClass" :style="'width:' + r.linesBarPct + '%'"></span>
+                  </span>
+                </td>
                 <td x-text="r.decisions"></td>
-                <td x-text="r.tokens"></td>
+                <td class="num">
+                  <span x-text="r.tokens"></span>
+                  <span class="bar" x-show="r.tokenBar" :title="r.tokenBarTitle">
+                    <span :class="r.tokenBarFillClass" :style="'width:' + r.tokenBarPct + '%'"></span>
+                  </span>
+                </td>
                 <td x-text="r.cost"></td>
               </tr>
             </template>

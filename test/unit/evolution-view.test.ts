@@ -46,7 +46,27 @@ interface EvModel {
 	armsNextStepText(): string;
 	pairedDiffChart(): { labels: string[]; series: { name: string; data: (number | null)[]; dots?: boolean }[] };
 	pairedExclusions(): { reason: string; pairs: number }[];
-	gameRows(): { id: string; memory: string; hasMemory: boolean; operating: string; lines: string }[];
+	gameRows(): {
+		id: string;
+		memory: string;
+		hasMemory: boolean;
+		operating: string;
+		lines: string;
+		/** One bar: the value, its share of the column, and whether it is a real zero. */
+		operatingBar: { value: number; ratio: number; sign: number; nonZero: boolean } | null;
+		linesBar: { value: number; ratio: number; sign: number; nonZero: boolean } | null;
+		tokenBar: { value: number; ratio: number; sign: number; nonZero: boolean } | null;
+		operatingBarNegPct: number;
+		operatingBarPosPct: number;
+		operatingBarFillClass: string;
+		linesBarPct: number;
+		linesBarFillClass: string;
+		tokenBarPct: number;
+		tokenBarFillClass: string;
+		operatingBarTitle: string;
+		linesBarTitle: string;
+		tokenBarTitle: string;
+	}[];
 	operatingSeries(): { name: string; data: (number | null)[] }[];
 	capabilitySeries(metric: string, denom: string): { name: string; data: (number | null)[] }[];
 	capabilityLabels(): string[];
@@ -895,5 +915,58 @@ describe("evolution-view: 下一步（P3-3：读者要知道该做什么）", ()
 		});
 		expect(m.armsNextStepText()).toContain("treatment");
 		expect(m.armsNextStepText()).toContain("3");
+	});
+});
+
+/**
+ * 跨局表的读数列要能比大小（2026-12-09 用户审计：运输量/经济读数不能只有裸数字）。
+ *
+ * 这张表是**同一批局** ⇒ 列内可比 ⇒ 每列一条条（每列各自归一化）。
+ * 纪律同前：缺读数没有条、真实零是空轨道。
+ *
+ * **运营利润/日可以跨零**（有的局赚钱、有的亏）⇒ 它的条**正数向右、负数向左**。
+ */
+describe("evolution-view: 跨局表的条形", () => {
+	it("运营利润/日跨零（正右负左）", () => {
+		const m = withData({
+			metrics: [
+				METRIC({ id: "a", operatingProfitPerDay: 10 }),
+				METRIC({ id: "b", operatingProfitPerDay: -5 }),
+			],
+		});
+		const rows = m.gameRows();
+		const a = rows.find((r) => r.id === "a")!.operatingBar!;
+		const b = rows.find((r) => r.id === "b")!.operatingBar!;
+		expect(a.sign).toBe(1);
+		expect(b.sign).toBe(-1);
+		// 比例按**最大绝对值** ⇒ 10 的那一条是满格。
+		expect(a.ratio).toBe(1);
+		expect(b.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("线路数这一列各自归一化（不受运营利润影响）", () => {
+		const m = withData({
+			metrics: [
+				METRIC({ id: "a", operatingProfitPerDay: 1000, lines: 4 }),
+				METRIC({ id: "b", operatingProfitPerDay: 0, lines: 2 }),
+			],
+		});
+		const rows = m.gameRows();
+		expect(rows.find((r) => r.id === "a")!.linesBar!.ratio).toBe(1);
+		expect(rows.find((r) => r.id === "b")!.linesBar!.ratio).toBeCloseTo(0.5, 6);
+	});
+
+	it("缺读数没有条", () => {
+		const m = withData({ metrics: [METRIC({ id: "a", operatingProfitPerDay: null, lines: null })] });
+		const row = m.gameRows()[0]!;
+		expect(row.operatingBar).toBeNull();
+		expect(row.linesBar).toBeNull();
+	});
+
+	it("真实零是空轨道（不画最小可见点）", () => {
+		const m = withData({ metrics: [METRIC({ id: "a", operatingProfitPerDay: 0, lines: 0 })] });
+		const row = m.gameRows()[0]!;
+		expect(row.operatingBar!.nonZero).toBe(false);
+		expect(row.linesBar!.nonZero).toBe(false);
 	});
 });

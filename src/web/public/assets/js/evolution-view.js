@@ -369,12 +369,41 @@ window.EvolutionView = (function () {
       /* --------------------------- ② across games -------------------------- */
       /** Newest first: the most recent game is what you came to read. */
       gameRows() {
-        return this.metrics()
+        const rows = this.metrics()
           .slice()
-          .sort((x, y) => (y.startedAt || 0) - (x.startedAt || 0))
-          .map((m) => {
-            const mem = m.memory || {};
-            return {
+          .sort((x, y) => (y.startedAt || 0) - (x.startedAt || 0));
+        // **条形的刻度**（2026-12-09 用户审计：跨局表的读数不能只有裸数字）：
+        // 每列**各自**归一化（运营利润与线路数不是同一个量纲）⇒ 共用一把
+        // 尺子就是撒谎。运营利润/日**跨零**（有的局赚钱、有的亏）。
+        const scale = (pick) => {
+          let max = 0;
+          for (const m of rows) {
+            const n = Number(pick(m));
+            if (pick(m) === null || pick(m) === undefined || !Number.isFinite(n)) continue;
+            const a = Math.abs(n);
+            if (a > max) max = a;
+          }
+          return max;
+        };
+        const opMax = scale((m) => m.operatingProfitPerDay);
+        const linesMax = scale((m) => m.lines);
+        const tokenMax = scale((m) => m.totalTokens);
+        /** One bar: the value, its share of the column, and whether it is a real zero. */
+        const bar = (value, max) => {
+          if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+          const n = Number(value);
+          return {
+            value: n,
+            ratio: max > 0 ? Math.abs(n) / max : 0,
+            sign: n < 0 ? -1 : 1,
+            nonZero: n !== 0,
+          };
+        };
+        const num = (v) =>
+          v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v);
+        return rows.map((m) => {
+          const mem = m.memory || {};
+          return {
               id: m.id,
               seed: String(m.seed),
               status: m.status,
@@ -396,6 +425,37 @@ window.EvolutionView = (function () {
                 ? `${U.fmtInt(mem.lessonsInjected)} lesson(s)`
                 : "none",
               hasMemory: Boolean(mem.lessonsInjected),
+              // The bars (the table shows them; the geometry lives here).
+              operatingBar: bar(num(m.operatingProfitPerDay), opMax),
+              linesBar: bar(num(m.lines), linesMax),
+              tokenBar: bar(num(m.totalTokens), tokenMax),
+              // The template's accessors (the geometry lives in one place).
+              operatingBarNegPct:
+                bar(num(m.operatingProfitPerDay), opMax)?.sign === -1
+                  ? (opMax > 0 ? (Math.abs(num(m.operatingProfitPerDay)) / opMax) * 50 : 0)
+                  : 0,
+              operatingBarPosPct:
+                bar(num(m.operatingProfitPerDay), opMax)?.sign === 1
+                  ? (opMax > 0 ? (Math.abs(num(m.operatingProfitPerDay)) / opMax) * 50 : 0)
+                  : 0,
+              operatingBarFillClass:
+                num(m.operatingProfitPerDay) === 0 ? "bar-fill is-zero" : "bar-fill",
+              linesBarPct: linesMax > 0 && num(m.lines) !== null ? (num(m.lines) / linesMax) * 100 : 0,
+              linesBarFillClass: num(m.lines) === 0 ? "bar-fill is-zero" : "bar-fill",
+              tokenBarPct: tokenMax > 0 && num(m.totalTokens) !== null ? (num(m.totalTokens) / tokenMax) * 100 : 0,
+              tokenBarFillClass: num(m.totalTokens) === 0 ? "bar-fill is-zero" : "bar-fill",
+              operatingBarTitle:
+                num(m.operatingProfitPerDay) === null
+                  ? ""
+                  : `${U.fmtMoney(m.operatingProfitPerDay)} — ${U.term("chart.bar.operatingPerDay", "operating profit per game day (the middle is zero; left means a loss)")}`,
+              linesBarTitle:
+                num(m.lines) === null
+                  ? ""
+                  : `${U.fmtInt(m.lines)} — ${U.term("chart.bar.lines", "lines built in this run (scaled within this column)")}`,
+              tokenBarTitle:
+                num(m.totalTokens) === null
+                  ? ""
+                  : `${U.fmtTok(m.totalTokens)} — ${U.term("chart.bar.tokens", "tokens this run (scaled within this column)")}`,
             };
           });
       },

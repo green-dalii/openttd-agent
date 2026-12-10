@@ -58,6 +58,17 @@ window.I18nTerms = {
 	"chart.bar.ownDelivered": "本公司这一局交付的量（这几行之间比）",
 	"chart.bar.townPopulation": "这个城镇的人口（按显示出来的样本缩放）",
 	"chart.bar.deliveredPerDay": "每游戏日交付量（按这一列缩放）",
+	"chart.bar.operatingPerDay": "每游戏日运营利润（中间那条是 0；往左是亏损）",
+	"chart.bar.lines": "这一局建了几条线（按这一列缩放）",
+	"chart.bar.tokens": "这一局用了多少 token（按这一列缩放）",
+
+	/* ---- provider 页的说明句（**带数字 ⇒ 必须用占位符模板**） ---- */
+	"provider.models.loading": "载入中…",
+	"provider.key.pasteToSave": "把 API 密钥贴进来才能保存。",
+	"provider.key.save": "保存密钥",
+	"provider.key.saving": "保存中…",
+	"provider.models.freshness.live": "{0} {1} · 其中 {2} 个比这个构建的快照新",
+	"provider.models.freshness.snapshot": "{0} {1}（来自这个构建的快照，pi-ai）",
 
 	/* ---- 问题码（只写动作，不写事实；事实属于 message） ---- */
 	"problem.invalid_knob": "在配置页改掉标出来的那个旋钮，然后重开",

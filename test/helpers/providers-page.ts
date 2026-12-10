@@ -24,6 +24,10 @@ export interface TestComponent {
 	saving: boolean;
 	savingKey: boolean;
 	providers: Array<Record<string, unknown>>;
+	/** The next-run preview the server sent (the page renders it as-is). */
+	preview: Record<string, unknown> | null;
+	/** The preview's rows: label → the value the server sent. */
+	previewRows(): [string, string][];
 	models: Array<Record<string, unknown>>;
 	msg: { text: string; kind: string };
 	saveReady(): boolean;
@@ -155,6 +159,11 @@ export function loadProvidersPage(opts: HarnessOptions = {}) {
 			fmtInt: (v: unknown) => String(v),
 			fmtTok: (v: unknown) => String(v),
 			fmtMoney: (v: unknown) => `£${v}`,
+			// The page's own vocabulary, looked up by id (common.js `term`).
+			// The stub returns a **different** text than the fallback whenever it
+			// knows the id, so a test can tell "localised by id" from "printed
+			// the server's id".
+			term: (id: string, fallback: string) => (id.includes("knob.") ? `zh:${id}` : fallback),
 		},
 	};
 	sandbox.window = sandbox;

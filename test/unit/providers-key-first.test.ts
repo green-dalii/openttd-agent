@@ -125,3 +125,31 @@ describe("providers: 先 key 后 model", () => {
 		expect(String(component.catalogKey)).toBe("sk-secret");
 	});
 });
+
+/**
+ * 预览行里的**旋钮取值**必须按 id 翻（2026-12-09 真机：中文界面里显示
+ * "freeform" / "treatment" / "off"）。
+ *
+ * 那些是**服务端的 id**（它们要原样发回去）⇒ 页面只翻**显示名**，
+ * 用的就是 `knob.<key>.<value>` 那一套词条（terms.js）。
+ */
+describe("configure: 预览里的旋钮取值按 id 翻", () => {
+	it("场景/记忆臂/思考档位显示的是词条里的名字，不是服务端的 id", () => {
+		const { component } = loadProvidersPage();
+		component.preview = {
+			providerId: "minimax-cn",
+			model: "MiniMax-M3.1-Flash",
+			scenario: "freeform",
+			memoryArm: "treatment",
+			thinkingLevel: "off",
+			toolBudget: 24,
+			backend: "agent",
+		};
+		const rows = component.previewRows() as [string, string][];
+		const value = (key: string) => rows.find((r) => r[0] === key)?.[1] ?? "";
+		// The stub returns the fallback, so the **id must not be the text**.
+		expect(value("Scenario")).not.toBe("freeform");
+		expect(value("Memory arm")).not.toBe("treatment");
+		expect(value("Thinking")).not.toBe("off");
+	});
+});

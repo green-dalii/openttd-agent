@@ -31,6 +31,9 @@ const PAGE_MODULES = [
 	"evolution.js",
 	"live-view.js",
 	"live.js",
+	// The provider page's sentences (the model list's freshness, the key
+	// button) — they carry numbers, so they are templates by id.
+	"providers-view.js",
 ];
 
 /** Read the two vocabulary tables (the Chinese side of the front end). */

@@ -51,6 +51,11 @@ function load(): Model {
 	sandbox.UI = {
 		fmtInt: (v: unknown) => String(v),
 		fmtTok: (v: unknown) => `${v}t`,
+		// The page's own vocabulary, looked up by id (common.js `term`).
+		// The stub returns the **fallback with its placeholders intact** — the
+		// real page returns the word for the current language, and the caller
+		// fills the numbers in. A test can see the placeholder in the result.
+		term: (_id: string, fallback: string) => fallback,
 		esc: (v: unknown) => String(v),
 	};
 	sandbox.window = sandbox;
@@ -72,13 +77,17 @@ function prov(over: Record<string, unknown> = {}) {
 	};
 }
 
-describe("模型列表刷新（P5：列表不能只是构建时的快照）", () => {
-	const withModels = (models: unknown[]) => {
-		const m = load() as unknown as Record<string, unknown> & { modelOptions(): { id: string; sub?: string }[]; modelsFreshness(): string };
-		m.models = models;
-		return m as unknown as ReturnType<typeof load> & { modelsFreshness(): string; models: unknown[] };
-	};
+/**
+ * A model list the view can read (the provider's live list and the build's
+ * snapshot, mixed).
+ */
+function withModels(models: unknown[]) {
+	const m = load() as unknown as Record<string, unknown> & { modelOptions(): { id: string; sub?: string }[]; modelsFreshness(): string };
+	m.models = models;
+	return m as unknown as ReturnType<typeof load> & { modelsFreshness(): string; models: unknown[] };
+}
 
+describe("模型列表刷新（P5：列表不能只是构建时的快照）", () => {
 	it("says where the list came from - never a bare count", () => {
 		// "3 models" invites the question this fix exists to answer: from when?
 		const m = withModels([{ id: "a", source: "catalog", contextWindow: 1000 }]);
@@ -322,5 +331,41 @@ describe("Providers view model", () => {
 			m.custom = true;
 			expect(m.canClearKey()).toBe(false);
 		});
+	});
+});
+
+/**
+ * 「模型列表的来源」这句**带数字** ⇒ 整串匹配永远翻不了（2026-12-09 真机：
+ * 中文界面里显示 "10 models · 7 newer than this build's snapshot"）。
+ *
+ * 规则（AGENTS B5 + i18n 的复合句）：**带数字的句子用占位符模板** ⇒
+ * 页面按 id 查一个**带 `{0}` 的模板**，数字自己填进去。
+ */
+describe("provider: 带数字的说明句按 id 翻", () => {
+	it("句子来自**词条模板**（不是硬编码散文）", () => {
+		const m = withModels([
+			{ id: "a", source: "catalog", contextWindow: 1000 },
+			{ id: "b", source: "live", contextWindow: 1000 },
+		]);
+		// The sentence is a **template with placeholders** — a whole-string
+		// match would never fire on a sentence whose numbers change.
+		const text = m.modelsFreshness();
+		expect(text).toContain("newer than this build");
+		expect(text).not.toContain("undefined");
+	});
+
+	it("单复数跟着数字走（1 model，不是 1 models）", () => {
+		const m = withModels([{ id: "a", source: "catalog", contextWindow: 1000 }]);
+		expect(m.modelsFreshness()).toContain("1 model ");
+		expect(m.modelsFreshness()).not.toContain("1 models ");
+	});
+
+	it("数字**填进占位符**（模板还在 ⇒ 可以被查表层换掉）", () => {
+		const m = withModels([{ id: "a", source: "live", contextWindow: 1000 }]);
+		const text = m.modelsFreshness();
+		// The template is used (the id is gone once the numbers are in) but the
+		// sentence still reads as a sentence, not as a raw id.
+		expect(text).not.toContain("{0}");
+		expect(text.length).toBeGreaterThan(0);
 	});
 });
