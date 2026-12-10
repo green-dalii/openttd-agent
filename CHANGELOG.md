@@ -11,6 +11,29 @@
 
 ### Added
 
+- **The Live page now answers "what did it build" with bars instead of a table of numbers.** The
+  routes and the map's cargo sat inside the Diagnostics fold as bare numbers, so the reader had to
+  open a fold and then compare the numbers in their head. Both moved into the main view, and every
+  measurable column now carries a bar: delivered, waiting and income per game day for each line;
+  produced and transported for each cargo; produced and transported for each industry; delivered
+  freight for this company; and population for each town in the sample.
+
+  The bars obey three rules. Each is scaled to **its own column**, so a large delivered count
+  cannot stretch the waiting bar - with one exception, and the exception has a reason: produced and
+  transported are the same unit (tons), so they share one scale and the reader can see that
+  transport exceeded production. The income bar is **signed**: it grows left for a loss, so a line
+  that loses money is visible at a glance. And a **missing reading gets no bar at all**, while a
+  real zero gets an empty track: "not measured" is not zero, and zero is not "a little bit
+  happened".
+
+- **The chart legend is a readout.** uPlot's live legend writes a dash when no point is selected,
+  so a reader glancing at a chart saw three dashes and no numbers at all. Each series now shows its
+  latest value whenever no point is selected, formatted the same way the hovered value is. The
+  stacked charts also carry an axis name now, so their legend says "turn" instead of the bare
+  letter "x".
+
+### Changed
+
 - **The verdict now says what to do next.**
   A verdict card answered "is it decided" and "why", but never "what now" - so a reader who saw
   "not determinable" had to guess between *collect more pairs*, *collect more runs on one arm* and
@@ -362,8 +385,6 @@ which was untrue. The wording now comes from one place on the server (`DELIVERED
 
 - **`capabilities()`**: the agent can ask which actions exist before trying them.
 
-### Changed
-
 - **The promotion gate's default threshold now follows its measure.** The gate reads either operating
   profit per game day (the company's reading) or per decision (the quality reading) - and the two
   readings differ by one to two orders of magnitude (a real run: +20.66 per game day, +2,755 per
@@ -436,6 +457,26 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **"Infinity min" is gone.** With no agent activity recorded at all, the idle minutes were
+  `Infinity`, and the page printed that as a duration it had never observed. It now says the agent
+  has left no activity record at all, which is what was actually known.
+- **A missing reading is no longer reported as a number.** The town table folded an unmeasured
+  population into zero, and the sample's total added that town as zero too, so the page reported
+  "this sample holds 16,431 people" while part of that number was ours. A missing population stays
+  missing, gets no bar, sorts last, and makes the sample total unknown. The same folding was
+  happening in the industry table.
+- **The bare tables have a skeleton.** Several tables on the Live page carry no class, so they fell
+  back to the browser default (one pixel of padding, no separators) and the Chinese headers ran
+  into each other: "货物/产量/运量/库存" became one unreadable run. Every table now shares one
+  skeleton.
+- **The legend shows formatted numbers.** The legend read the wrong series when it wrote a value
+  (uPlot's series array starts with the x row), found no formatter, and printed the raw number -
+  "-3.2784810265228" where the axis said "-£3".
+- **A chart with a single run is no longer blank.** uPlot cannot draw a line from one point and the
+  points were off, so a reader saw an empty plot and could not tell a broken chart from a reading
+  of zero. The single point is drawn now.
+- **The timeline's "Delivered 0" no longer stays English** in the Chinese interface: that one label
+  had no entry in the vocabulary while the five labels next to it did.
 - (the older fixes moved to `docs/archive/CHANGELOG-UNRELEASED-FIXES.md`)
 
 ## [0.6.0] 及更早
