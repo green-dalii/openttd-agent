@@ -1,0 +1,46 @@
+# CI — the gate, on every push and every pull request.
+#
+# 为什么需要（2026-12-11 全面审计）：AGENTS §2 铁律 2 说「任何人不得在红门禁下
+# 提交」⇒ 但**没有远端强制** ⇒ 那条规则只靠自觉（本地 hook + 人工记得跑）。
+# ⇒ 这里把 `pnpm run gate` 变成**远端的事实**：红 ⇒ 合并不了。
+#
+# 跑什么（就是本地那条命令，不另立一套）：
+#   typecheck && lint && vendor:check && test
+# ⇒ 本地绿与远端绿是**同一件事**（§5 的门禁定义）。
+#
+# 不跑什么：**真机测试**（`test:live` 需要本机 OpenTTD 二进制与真 provider）
+# ⇒ 它是**人工**的（AGENTS §5），不是 CI 的。
+
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 取消同一分支上更早的旧跑（省配额，保留最新一次）。
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Gate (typecheck + lint + vendor check + tests)
+        run: pnpm run gate
