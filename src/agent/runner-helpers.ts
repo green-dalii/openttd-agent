@@ -54,6 +54,18 @@ export function totalsFromTelemetry(
 			costTotal: u.costTotal,
 			// Absent brain.costKnown (old snapshots) stays absent: unknown, not "free".
 			...(t.brain?.costKnown !== undefined ? { costKnown: t.brain.costKnown } : {}),
+			// **which** gap it is (P3-4): "no price table" and "a price that does
+			// not cover both charged kinds" are two different things to fix.
+			//
+			// 为什么这里也要写（2026-12-11 全面审计）：`meta.totals` 有**两个写者**
+			// —— `saveTelemetry`（收尾时）与本函数（**每决策一次**）⇒
+			// `SessionStore.update()` 是**整体替换** ⇒ 只写 `costKnown` 的那个
+			// 会把另一个刚写的 `costUnknownReason` **抹成 undefined** ⇒
+			// 落盘的 meta 里那个字段永远是空的 ⇒ 只读 meta 的消费者分不清
+			// 「没有价目表」与「价目表只填了一半」。
+			...(t.brain?.costUnknownReason !== undefined
+				? { costUnknownReason: t.brain.costUnknownReason }
+				: {}),
 			// G6：累计值回答不了"离上下文窗口还有多远"，峰值才能。
 			//
 			// 宽容读取是**有意**的：`telemetry.json` 可能是旧版本写的（没有 `peakRequest`），
