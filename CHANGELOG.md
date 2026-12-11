@@ -479,6 +479,18 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The written session now says which price gap it was in.** A session's totals have two
+  writers - one when the run ends, one after every decision - and the session store replaces the
+  totals wholesale, so the second erased what the first had written. The file on disk said
+  "unknown" with no reason, and anything reading only that file could not tell a model with no
+  price table from one whose price table covers only some of what it was charged for.
+- **A run stopped by a person is now marked as such.** The runner's comment promises that all
+  three paths that hold the world still write the same place; only the agent's own did. A run a
+  person stopped and left there had no mark, and the arms comparison filters on exactly that
+  mark, so it stayed in the average as if the model had merely failed to learn.
+
+### Fixed
+
 - **The reflection no longer divides a run's profit by the wrong number.** "How much did each
   question earn" is divided by the number of **answers** the model gave, not by the number of
   times it was asked: a call the provider refused is not an action. A run with two answers and
