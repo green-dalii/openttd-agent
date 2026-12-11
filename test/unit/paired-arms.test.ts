@@ -11,13 +11,14 @@
  *   ③ CI 含 0 = 不可判定 + 所需 n（预登记口径）。
  */
 import { describe, expect, it } from "vitest";
+import type { GameMetric } from "../../src/types.js";
 import {
 	bootstrapPairedDiffCi,
 	pairedArmComparison,
 	DEFAULT_DECLARED_EFFECT,
 	type PairedArmMetric,
 } from "../../src/evolution/paired-arms.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+
 
 /** A metric row with only the fields the paired analysis reads. */
 function row(over: Partial<GameMetric> & { seed: number }): GameMetric {

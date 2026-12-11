@@ -9,7 +9,8 @@
 
 import { describe, expect, it } from "vitest";
 import { buildCompareView } from "../../src/evolution/compare-view.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 /** A metric row with the manifest fields the grouping reads. */
 function row(over: Partial<GameMetric> = {}): GameMetric {

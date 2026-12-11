@@ -7,7 +7,7 @@
  * 禁止: 在此层直接依赖 AdminClient 具体类（只用下方接口）；禁止游戏语义推断。
  */
 
-import type { RouteStats } from "./route-stats.js";
+import type { RouteStats } from "../types.js";
 import type { WorldSnapshot } from "../game/world-state.js";
 
 /** Outbound command channel the tools use (implemented by AdminClient). */

@@ -16,11 +16,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { metricExclusion, type GameMetric, type MetricExclusion } from "./metrics.js";
+import { metricExclusion, type MetricExclusion } from "./metrics.js";
 import { buildScorecard, type BenchConditions, type ModelCard } from "./scorecard.js";
 import { normalizeRun } from "./normalized.js";
 import type { LedgerCollision } from "./store.js";
 import { pairedComparison, pairedComparisons, type PairedComparison } from "./bench-stats.js";
+import type { GameMetric } from "../types.js";
 
 /** One run, as the Compare page lists it (the drill-down to History). */
 export interface CompareRun {

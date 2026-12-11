@@ -41,7 +41,8 @@ import type { ExecutorFact, RouteContextFact } from "./decision-context.js";
 import { projectScore, type ScoreFact } from "./score.js";
 import type { FreezeController } from "./freeze.js";
 import type { Episode } from "./episode.js";
-import { budgetStop, type BudgetStop, type RunLimits } from "./run-budget.js";
+import { budgetStop, type BudgetStop } from "../util/budget.js";
+import type { RunLimits } from "../types.js";
 
 /* eslint-disable no-console -- intentional runtime logging */
 

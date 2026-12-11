@@ -19,9 +19,10 @@ import { SYSTEM_PROMPT } from "./runtime.js";
 import { scaffoldHash } from "./scaffold-fingerprint.js";
 import { createTools } from "./tools/index.js";
 import type { AgentDeps } from "./types.js";
-import type { RunManifest } from "./manifest.js";
+
 import type { RunKnobs } from "./run-knobs.js";
 import { observationShapeHash } from "./world-facts.js";
+import type { RunManifest } from "../types.js";
 
 /**
  * The tool set's fingerprint, computed **without** a running game.

@@ -16,27 +16,9 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-	compareArms,
-	toGameMetric,
-	summarise,
-	groupBySeed,
-	MIN_LESSON_SAMPLE,
-	degradationStats,
-	deliveredOutcome,
-	formatMetricStat,
-	horizonIsComparable,
-	MIN_COMPARABLE_HORIZON_DAYS,
-	metricStat,
-	comparableMetrics,
-	metricExclusion,
-	type GameMetric,
-	requiredSampleSize,
-	powerVerdict,
-	learningCurve,
-	experienceOutcomes,
-} from "../../src/evolution/metrics.js";
-import type { SessionMeta } from "../../src/agent/session-store.js";
+import { compareArms, toGameMetric, summarise, groupBySeed, MIN_LESSON_SAMPLE, degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS, metricStat, comparableMetrics, metricExclusion, requiredSampleSize, powerVerdict, learningCurve, experienceOutcomes } from "../../src/evolution/metrics.js";
+
+import type { GameMetric, SessionMeta} from "../../src/types.js";
 
 /** A finished session meta, shaped like the real one. */
 function meta(over: Partial<SessionMeta> = {}): SessionMeta {

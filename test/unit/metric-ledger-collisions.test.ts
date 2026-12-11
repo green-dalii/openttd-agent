@@ -13,7 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newSessionId } from "../../src/agent/session-store.js";
 import { readMetrics, readMetricsWithCollisions } from "../../src/evolution/store.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 function dir(): string {
 	return mkdtempSync(join(tmpdir(), "ledger-collide-"));

@@ -14,14 +14,14 @@
  * 禁止: 决策（调度属 decision-loop）；signal 不在这里等待时间，
  *   只做事件→状态变化的事实记账。
  */
-import type { GameEvent } from "../types.js";
+import type { GameEvent, RouteStats} from "../types.js";
 import type { WorldState } from "../game/world-state.js";
 import type { RouteLedger } from "./route-ledger.js";
 import { createExecutorProgress, type ExecutorProgressReport } from "./executor-progress.js";
 import { decodeExecutorPhase, type ExecutorErrorMessage } from "../game/executor-status.js";
 import { gameDayFromRaw, gameDayFromYmd, rawToYmd } from "../game/calendar.js";
 import type { WebServer } from "../web/server.js";
-import type { RouteStats } from "./route-stats.js";
+
 import {
 	attributeFreightDeliveries,
 	type FreightAttributionResult,

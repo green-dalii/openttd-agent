@@ -24,7 +24,8 @@ import { SessionStore } from "../../src/agent/session-store.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SessionMeta } from "../../src/agent/session-store.js";
+import type { SessionMeta } from "../../src/types.js";
+
 
 function meta(over: Partial<SessionMeta["outcome"]> = {}, totals: Partial<SessionMeta["totals"]> = {}): SessionMeta {
 	return {

@@ -10,9 +10,10 @@
  */
 import { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } from "../../src/agent/scaffold-knobs.js";
 import { describe, expect, it } from "vitest";
-import { MANIFEST_FIELDS, projectManifest, type RunManifest } from "../../src/agent/manifest.js";
+import { MANIFEST_FIELDS, projectManifest } from "../../src/util/manifest.js";
 import { buildNextRunPreview, PREVIEW_MANIFEST_FIELDS } from "../../src/agent/run-preview.js";
 import { resolveRunKnobs, type RunKnobDefaults } from "../../src/agent/run-knobs.js";
+import type { RunManifest } from "../../src/types.js";
 
 const DEFAULTS: RunKnobDefaults = {
 	seed: 4242,

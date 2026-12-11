@@ -1,3 +1,4 @@
+import type { GameMetric } from "../types.js";
 /**
  * 归一化读数（ROADMAP 待办 #4）—— 能力轴的"真根"。
  *
@@ -19,7 +20,7 @@
  *
  * 禁止：把 null 折叠成 0；用总量冒充归一化；为"好看"改口径。
  */
-import type { GameMetric } from "./metrics.js";
+
 
 /** 一局的归一化读数（全为 null = 不可判定，绝不是 0）。 */
 export interface NormalizedRun {

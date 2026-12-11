@@ -11,11 +11,12 @@
  * 事实来源: docs/SCAFFOLD-CONTRACT.md §3；排除口径见 metrics.ts（SPEC §10.101/§10.102）。
  */
 
-import { learningCurve, metricExclusion, M5_DECLARED_EFFECT, M5_MAX_N, type GameMetric } from "./metrics.js";
+import { learningCurve, metricExclusion, M5_DECLARED_EFFECT, M5_MAX_N } from "./metrics.js";
 import { growthVerdictCard, type VerdictCard } from "./verdict.js";
 import { nextStepForGrowth, type NextStep } from "./next-step.js";
 import { normalizeRun } from "./normalized.js";
 import { classifyOutcome, describeOutcome, type OutcomeClass, type OutcomeClassCount } from "./outcome.js";
+import type { GameMetric } from "../types.js";
 
 export interface BenchConditions {
 	scenario: string | null;

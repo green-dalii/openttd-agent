@@ -18,7 +18,8 @@ import {
 } from "../../src/evolution/bench-stats.js";
 import { buildScorecard } from "../../src/evolution/scorecard.js";
 import { renderReportMarkdown } from "../../src/evolution/bench-report.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 function row(over: Partial<GameMetric> = {}): GameMetric {
 	return {

@@ -15,24 +15,11 @@
  */
 
 import { ProblemError, type Problem } from "./problems.js";
+import type { RunLimits } from "../types.js";
 
-/** A run's spend caps. `null` = no cap. */
-export interface RunLimits {
-	tokens: number | null;
-	cost: number | null;
-}
 
 /** No caps: the historical behaviour. */
 export const NO_LIMITS: RunLimits = { tokens: null, cost: null };
-
-/** Why a run stopped on spend. */
-export type BudgetStop = "token_cap" | "cost_cap";
-
-/** The usage readings the comparison needs (both may be unknown). */
-export interface BudgetUsage {
-	totalTokens?: number | null;
-	costTotal?: number | null;
-}
 
 /**
  * Resolve the caps from an environment-like record.
@@ -98,26 +85,4 @@ export function assertCostCapEnforceable(limits: RunLimits, costKnown: boolean):
 	if (problem) throw new ProblemError([problem]);
 }
 
-/**
- * Has the run reached a cap?
- *
- * Returns the deterministic reason, or null. Token first: it is measurable for
- * every model, so it wins when both are true.
- */
-export function budgetStop(
-	limits: RunLimits | null | undefined,
-	usage: BudgetUsage,
-	costKnown: boolean,
-): BudgetStop | null {
-	if (!limits) return null;
-	const tokens = finiteOrNull(usage.totalTokens);
-	if (limits.tokens !== null && tokens !== null && tokens >= limits.tokens) return "token_cap";
-	if (!costKnown) return null;
-	const cost = finiteOrNull(usage.costTotal);
-	if (limits.cost !== null && cost !== null && cost >= limits.cost) return "cost_cap";
-	return null;
-}
 
-function finiteOrNull(v: number | null | undefined): number | null {
-	return typeof v === "number" && Number.isFinite(v) ? v : null;
-}

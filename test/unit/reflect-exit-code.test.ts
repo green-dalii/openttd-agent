@@ -22,7 +22,8 @@ import { WorldState } from "../../src/game/world-state.js";
 import { RouteLedger } from "../../src/agent/route-ledger.js";
 import { EXIT_RATE_LIMITED } from "../../src/agent/provider-failure.js";
 import type { Config } from "../../src/config.js";
-import type { SessionMeta } from "../../src/agent/session-store.js";
+import type { SessionMeta } from "../../src/types.js";
+
 
 /** A session meta with the fields the finalize path reads. */
 function meta(over: Partial<SessionMeta["outcome"]> = {}): SessionMeta {

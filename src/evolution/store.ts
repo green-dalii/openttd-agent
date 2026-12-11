@@ -17,9 +17,10 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { toGameMetric, type GameMetric, type SessionMetaLike } from "./metrics.js";
+import { toGameMetric, type SessionMetaLike } from "./metrics.js";
 import { dedupeLessons, type Lesson } from "./lessons.js";
 import type { StrategyCard } from "./types.js";
+import type { GameMetric } from "../types.js";
 
 /** `<dataDir>/evolution/` — one folder for the whole evolution layer. */
 export function evolutionDir(dataDir: string): string {

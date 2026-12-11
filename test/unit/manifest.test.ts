@@ -8,9 +8,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { MANIFEST_FIELDS, projectManifest } from "../../src/agent/manifest.js";
+import { MANIFEST_FIELDS, projectManifest } from "../../src/util/manifest.js";
 import { toGameMetric } from "../../src/evolution/metrics.js";
-import type { SessionMeta } from "../../src/agent/session-store.js";
+import type { SessionMeta } from "../../src/types.js";
+
 
 describe("projectManifest", () => {
 	it("emits exactly the declared field set", () => {

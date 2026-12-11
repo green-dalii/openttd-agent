@@ -8,11 +8,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { projectManifest } from "../../src/agent/manifest.js";
+import { projectManifest } from "../../src/util/manifest.js";
 import { buildScorecard } from "../../src/evolution/scorecard.js";
 import { renderReportMarkdown } from "../../src/evolution/bench-report.js";
 import { pairedComparison } from "../../src/evolution/bench-stats.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 function row(over: Partial<GameMetric> = {}): GameMetric {
 	return {

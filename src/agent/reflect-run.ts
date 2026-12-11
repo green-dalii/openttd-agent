@@ -9,7 +9,7 @@
  */
 import { buildReflectionEvidence } from "../evolution/reflect.js";
 import { routeFactsFromLedger, saveRouteFacts } from "../evolution/route-facts.js";
-import type { RouteStats } from "./route-stats.js";
+
 import type { FreightAttributionResult } from "./freight-attribution.js";
 import type { Agent } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
@@ -26,10 +26,11 @@ import {
 } from "../game/operating-profit.js";
 import type { WorldState } from "../game/world-state.js";
 import type { SessionStore } from "./session-store.js";
-import { projectManifest, type RunManifest } from "./manifest.js";
+import { projectManifest } from "../util/manifest.js";
 import type { Telemetry, TelemetrySnapshot } from "./telemetry.js";
 import type { RouteLedger } from "./route-ledger.js";
 import type { Config } from "../config.js";
+import type { RunManifest, RouteStats} from "../types.js";
 
 /**
  * W2 阈值：世界连续多久不推进就算"冻住"（SPEC §10.102）。

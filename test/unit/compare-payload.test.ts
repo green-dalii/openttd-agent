@@ -14,7 +14,8 @@
 
 import { describe, expect, it } from "vitest";
 import { buildCompareView } from "../../src/evolution/compare-view.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 /** One metric row; the fields the compare view reads. */
 function row(over: Partial<GameMetric> = {}): GameMetric {

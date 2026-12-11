@@ -14,7 +14,7 @@
 
 import { classifyOutcome, describeOutcome } from "./outcome.js";
 import { normalizeRun } from "./normalized.js";
-import { type CompareBy, compareArms, metricExclusion, type GameMetric} from "./metrics.js";
+import { type CompareBy, compareArms, metricExclusion } from "./metrics.js";
 import { buildCompareView } from "./compare-view.js";
 import { historyGroups, type GroupBy } from "./history-groups.js";
 import { evaluatePromotion, type StrategyCard } from "./strategies.js";
@@ -26,6 +26,7 @@ import { readLessons, readMetrics, readMetricsWithCollisions, readStrategies, se
 import { ledgerDirs } from "./pair-layout.js";
 import { describeLessonKind, lessonKindId } from "./lesson-kind.js";
 import type { ArmComparison } from "./metrics.js";
+import type { GameMetric } from "../types.js";
 
 /** A strategy card plus the server's verdict on whether it may ever be injected. */
 export interface AnnotatedStrategy extends StrategyCard {

@@ -1,3 +1,4 @@
+import type { GameMetric } from "../types.js";
 /**
  * The runs grouped by the ledger's own fields (B6).
  *
@@ -11,7 +12,7 @@
  * 事实来源: docs/DASHBOARD-CODESIGN.md §3 F10；src/evolution/metrics.ts 的行定义。
  */
 
-import type { GameMetric } from "./metrics.js";
+
 
 /** The three ways the History page can group the runs. */
 export type GroupBy = "model" | "seed" | "backend";

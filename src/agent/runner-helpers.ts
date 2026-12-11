@@ -7,10 +7,11 @@
  * 禁止: 任何 IO/状态依赖；任何对 runner 内部变量的引用。
  */
 import type { TelemetrySnapshot } from "./telemetry.js";
-import type { SessionTotals } from "./session-store.js";
+
 import type { AgentDeps } from "./types.js";
 import type { Config } from "../config.js";
 import { gameDayFromYmd } from "../game/calendar.js";
+import type { SessionTotals } from "../types.js";
 
 export function sleep(ms: number): Promise<void> {
 	return new Promise((r) => setTimeout(r, ms));

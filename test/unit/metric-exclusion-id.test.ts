@@ -11,11 +11,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import {
-	METRIC_EXCLUSION_IDS,
-	metricExclusion,
-	type GameMetric,
-} from "../../src/evolution/metrics.js";
+import { METRIC_EXCLUSION_IDS, metricExclusion } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
 
 /** A metric that is comparable (no exclusion). */
 function comparable(extra: Partial<GameMetric> = {}): GameMetric {

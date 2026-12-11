@@ -44,6 +44,18 @@
 
 ### Changed
 
+### Changed
+
+- **The contract types moved to a layer of their own.** The shape of a run manifest, a session,
+  a metric row and a route's statistics were declared in the modules that happened to implement
+  them, so the offline statistics layer had to import from the online decision layer to read a
+  type. The runtime graph was acyclic, but the type graph had three cycles - which meant a change
+  to a type in one layer reached into the other, and every such change had to be checked in both
+  directions. The shared shapes now live in `src/types.ts`, the two pure functions both layers
+  need live in `src/util/`, and a guard fails the build if the type graph grows a cycle again or
+  if the statistics layer imports from the decision layer.
+
+
 - **The verdict now says what to do next.**
   A verdict card answered "is it decided" and "why", but never "what now" - so a reader who saw
   "not determinable" had to guess between *collect more pairs*, *collect more runs on one arm* and

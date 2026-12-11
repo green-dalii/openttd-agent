@@ -11,8 +11,9 @@
  *   同 pair 不同结局共存（上次建成、这次没建成，都是事实）。
  */
 import { mkdirSync, existsSync, appendFileSync, readFileSync } from "node:fs";
-import type { RouteStats } from "../agent/route-stats.js";
+
 import { join } from "node:path";
+import type { RouteStats } from "../types.js";
 
 export interface RouteFact {
 	/**

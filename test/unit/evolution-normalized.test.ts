@@ -8,7 +8,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { normalizeRun } from "../../src/evolution/normalized.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 /** 一局度量行的最小形状（其余字段与归一化无关）。 */
 function metric(over: Partial<GameMetric>): GameMetric {

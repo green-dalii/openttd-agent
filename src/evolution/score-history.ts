@@ -10,8 +10,9 @@
  *   而不是静默丢弃；缺失读数保持 null（D60）。
  */
 
-import type { GameMetric } from "./metrics.js";
+
 import { metricExclusion } from "./metrics.js";
+import type { GameMetric } from "../types.js";
 
 /** One past run's measured score. */
 export interface PastRunScore {

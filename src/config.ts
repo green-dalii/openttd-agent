@@ -9,7 +9,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveScaffoldKnobs } from "./agent/scaffold-knobs.js";
-import { resolveRunLimits, type RunLimits } from "./agent/run-budget.js";
+import { resolveRunLimits } from "./agent/run-budget.js";
+import type { RunLimits } from "./types.js";
 
 export class ConfigError extends Error {
 	constructor(message: string) {

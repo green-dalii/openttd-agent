@@ -27,7 +27,8 @@ import { buildScorecard, type BenchConditions } from "../src/evolution/scorecard
 import { renderReportMarkdown } from "../src/evolution/bench-report.js";
 import { pairedComparisons } from "../src/evolution/bench-stats.js";
 import { readMetrics } from "../src/evolution/store.js";
-import type { GameMetric } from "../src/evolution/metrics.js";
+import type { GameMetric } from "../src/types.js";
+
 
 interface Args {
 	root: string;

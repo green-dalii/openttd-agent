@@ -26,7 +26,8 @@ import { describe, expect, it } from "vitest";
 import { DecisionScheduler } from "../../src/agent/scheduler.js";
 import { resolveScaffoldKnobs } from "../../src/agent/scaffold-knobs.js";
 import { parseArgs } from "../../src/cli/run.js";
-import { metricExclusion, type GameMetric } from "../../src/evolution/metrics.js";
+import { metricExclusion } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
 
 describe("决策节拍（D152）", () => {
 	it("节拍没到就不问，哪怕事件已经排队（否则两臂的决策日期不同）", () => {

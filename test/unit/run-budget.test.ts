@@ -13,12 +13,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import {
-	budgetStop,
-	resolveRunLimits,
-	assertCostCapEnforceable,
-	NO_LIMITS,
-} from "../../src/agent/run-budget.js";
+import { resolveRunLimits, assertCostCapEnforceable, NO_LIMITS } from "../../src/agent/run-budget.js";
+import { budgetStop } from "../../src/util/budget.js";
 
 describe("resolveRunLimits", () => {
 	it("defaults to no caps at all", () => {

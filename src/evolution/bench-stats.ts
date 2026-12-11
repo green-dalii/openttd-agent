@@ -14,10 +14,11 @@
  * 事实来源: docs/SCAFFOLD-CONTRACT.md §3（配对统计按轴给结论）；预登记口径见 metrics.ts（SPEC §10.112）。
  */
 
-import type { GameMetric } from "./metrics.js";
+
 import { metricExclusion } from "./metrics.js";
 import { normalizeRun } from "./normalized.js";
 import { DELIVERED_MEASURE, PASSENGER_CARGO_LABEL } from "./scorecard.js";
+import type { GameMetric } from "../types.js";
 
 /** The axes a **per-run scalar** can live on. Growth is not one of them. */
 export type PairedAxis = "ability" | "efficiency" | "stability";

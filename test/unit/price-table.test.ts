@@ -176,7 +176,7 @@ describe("花费未知的原因会一路走到 manifest（P3-4）", () => {
 		// reason is one of them (it is decided before the run starts).
 		const { PREVIEW_MANIFEST_FIELDS } = await import("../../src/agent/run-preview.js");
 		expect(PREVIEW_MANIFEST_FIELDS).toContain("costUnknownReason");
-		const { MANIFEST_FIELDS } = await import("../../src/agent/manifest.js");
+		const { MANIFEST_FIELDS } = await import("../../src/util/manifest.js");
 		expect(MANIFEST_FIELDS).toContain("costUnknownReason");
 	});
 });

@@ -11,8 +11,9 @@
  *   - 纯函数，无评价。
  */
 
-import type { GameMetric } from "./metrics.js";
-import { budgetStop } from "../agent/run-budget.js";
+
+import { budgetStop } from "../util/budget.js";
+import type { GameMetric } from "../types.js";
 
 /** The named reason a run ended the way it did. */
 export type OutcomeClass =

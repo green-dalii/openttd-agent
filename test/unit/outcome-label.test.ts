@@ -20,7 +20,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OUTCOME_CLASSES, describeOutcome } from "../../src/evolution/outcome.js";
 import { evolutionHooks } from "../../src/evolution/web-view.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 /** A ledger row that ends in a known outcome class. */
 function row(over: Partial<GameMetric>): GameMetric {

@@ -20,10 +20,11 @@
  *      （预登记效应量下的功效算术）。
  */
 
-import { metricExclusion, type GameMetric, type MetricExclusionId } from "./metrics.js";
+import { metricExclusion, type MetricExclusionId } from "./metrics.js";
 import { requiredSampleSize } from "./metrics.js";
 import { nextStepForPaired, type NextStep } from "./next-step.js";
 import { pairedVerdictCard, type VerdictCard } from "./verdict.js";
+import type { GameMetric } from "../types.js";
 
 /** The readings a paired comparison can be run on. */
 export type PairedArmMetric =

@@ -21,7 +21,8 @@
 import { describe, expect, it } from "vitest";
 import { metricExclusion } from "../../src/evolution/metrics.js";
 import { classifyOutcome } from "../../src/evolution/outcome.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 function row(over: Partial<GameMetric> = {}): GameMetric {
 	return {

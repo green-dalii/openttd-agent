@@ -8,7 +8,8 @@
 
 import { describe, expect, it } from "vitest";
 import { pastRunScores, renderScoreHistory } from "../../src/evolution/score-history.js";
-import type { GameMetric } from "../../src/evolution/metrics.js";
+import type { GameMetric } from "../../src/types.js";
+
 
 function metric(over: Partial<GameMetric> = {}): GameMetric {
 	return {
