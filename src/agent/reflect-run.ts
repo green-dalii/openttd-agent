@@ -366,13 +366,16 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 						),
 						operatingProfitComplete: operatingProfit?.complete ?? null,
 						// 每决策读数（质量口径）：反射要能看见「每问一次赚了多少」。
+						// 分母是**模型的答案数**（`decisions`），不是发起过的决策数：
+						// provider 的失败**不是动作**（D148/D155）⇒ 用 8 当分母会把
+						// 7,861 砍成 1,965 ⇒ 而这个数会被写成 lesson 并**注入后续每一局**。
 						operatingProfitPerDecision: operatingProfitPerDecision(
 							operatingProfit?.operatingProfit ?? null,
-							finalTelemetry.totals.decisions,
+							decisions,
 						),
 						deliveredPerDecision: deliveredPerDecision(
 							c0?.deliveredRun?.total ?? null,
-							finalTelemetry.totals.decisions,
+							decisions,
 						),
 						// The game's own yearly profit (raw reading, keeps its meaning).
 						income: c0?.economy && Number.isFinite(Number(c0.economy.income)) ? Number(c0.economy.income) : null,
