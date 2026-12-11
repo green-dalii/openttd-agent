@@ -86,7 +86,13 @@ export interface FinalizeAndReflectArgs {
 	 * 局结束时的暂停状态（2026-09-25）：agent 把自己按停在世界里收场，是**一类必须能被
 	 * 过滤掉的局**，不能混进"完成/中止"的平均里（SPEC §10.101）。
 	 */
-	agentPause?: { paused: boolean; at: number } | null;
+	/**
+	 * Who held the world still, and since when.
+	 *
+	 * `by` is the attribution the comparison needs: a run a **person** stopped
+	 * is not a run that failed to learn (SPEC §10.101).
+	 */
+	agentPause?: { paused: boolean; at: number; by: "dashboard" | "agent" } | null;
 	/**
 	 * W2：世界有多久没推进 + harness 当时是不是正按着它（SPEC §10.102）。
 	 * `frozenForMs === null` = 从未见过 GS 日期（**不知道**，不是冻住）。
@@ -279,7 +285,9 @@ export async function runFinalizeAndReflect(args: FinalizeAndReflectArgs): Promi
 			// 缺省是 undefined（"不是这个原因"），不是 false（"确实没暂停过"）——
 			// 区分"没发生"与"没记录"。
 			blockedByPause: args.agentPause?.paused ? true : undefined,
-			pausedBy: args.agentPause?.paused ? "agent" : undefined,
+			// **谁按的**：页面按钮（"dashboard"）与 agent 自己（"agent"）是两种事
+			// —— 前者是「人停掉的局」，后者是「模型自己选择停」。
+			pausedBy: args.agentPause?.paused ? args.agentPause.by : undefined,
 			pausedAt: args.agentPause?.paused ? args.agentPause.at : undefined,
 			// W2（SPEC §10.102）：世界不推进且**没有人按住它** → 这局测的不是
 			// agent 的能力，实验统计必须能把它与"agent 自己停了"（上面三个字段）

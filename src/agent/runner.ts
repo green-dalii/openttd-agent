@@ -420,7 +420,7 @@ async function runEpisode(
 		routeStats: () => hub.getRouteStats(),
 		// agent 自己调 `set_pause` → 记录归因并推给页面（"谁让它停的"是独立事实）。
 		onPauseChanged: (paused: boolean, at: number) => {
-			agentPause = { paused, at };
+			agentPause = { paused, at, by: "agent" };
 			// W2：这也是"我们自己按住世界"的一种，必须记进同一本账。
 			if (paused) markWorldHeld();
 			else markWorldReleased();
@@ -626,7 +626,17 @@ async function runEpisode(
 	// temporal-dead-zone read when a client connects before the library is loaded.
 	let runMemory: LoadedMemory = { lessons: [], strategies: [], lines: [] };
 	// 最近一次由 **agent 自己** 发起的暂停/恢复（页面据此区分"agent 停的"与"人按的"）。
-	let agentPause: { paused: boolean; at: number } | null = null;
+	/**
+	 * Who held the world still, and since when.
+	 *
+	 * `by` matters: a run a **person** stopped is not a run that failed to
+	 * learn, and the comparison must not average it in (SPEC §10.101). The
+	 * agent's own `set_pause` reports through `onPauseChanged` first; the
+	 * page's button reaches `control.pause()` — and in serve mode the
+	 * agent's pause reaches it too, through the supervisor. So the page's
+	 * path only claims the pause when the agent has not already claimed it.
+	 */
+	let agentPause: { paused: boolean; at: number; by: "dashboard" | "agent" } | null = null;
 	/**
 	 * The run's own score, for the Live page (S1).
 	 *
@@ -675,7 +685,10 @@ async function runEpisode(
 			}) as Record<string, unknown>),
 			telemetry: telemetry.snapshot(),
 			sessionId: session.id,
-			// 暂停归因（谁让它停的）：只有 agent 侧才有这条信息；页面按钮走 supervisor。
+			// 暂停归因：这个布尔说的是「**世界被谁按住了**」⇒ 页面与 agent 两条路
+		// 都要算（以前只记 agent 侧 ⇒ 页面按停时它是 false）。归因的**来源**
+		// （dashboard / agent）随这一局的 outcome 落盘（`pausedBy`）⇒ 比较时
+		// 能区分「人停掉的局」与「模型自己选择停」。
 			control: agentPause ? { pausedByAgent: agentPause.paused, agentPausedAt: agentPause.at } : null,
 		// 执行器异常的**完整**文本（2026-09-25）。公司名上限 31 字符，所以生产端分块、
 		// hub 拼回（`getExecutorError`）后才发到页面；null = 这一局没有报告过异常。
@@ -797,11 +810,20 @@ async function runEpisode(
 		pause: () => {
 			// W2：页面按钮与 supervisor.pause("agent") 都走这里（同一funnel），
 			// 所以这一处就能覆盖 serve 模式下**所有**人为暂停的来源。
+			//
+			// **归因**（2026-12-11 全面审计）：这一处以前**不记录**是谁按的 ⇒
+			// 页面按停并停在那里的局，`blockedByPause` 是 undefined ⇒ 它被当成
+			// 「没学会」的局留在两臂的平均里（SPEC §10.101 要防的正是这个）。
+			// agent 的 `set_pause` 先经 `onPauseChanged` 记下 "agent" ⇒ 这里
+			// **只在还没有人认领过**时记成 "dashboard"（serve 模式下 agent 的
+			// 暂停也会走到这里 ⇒ 否则会把 agent 的归因覆盖掉）。
+			if (!agentPause?.paused) agentPause = { paused: true, at: Date.now(), by: "dashboard" };
 			markWorldHeld();
 			scheduler.pause();
 			reportControl("pause");
 		},
 		resume: () => {
+			if (agentPause?.paused) agentPause = { paused: false, at: agentPause.at, by: agentPause.by };
 			markWorldReleased();
 			scheduler.resume(gameDaysSinceStart(deps));
 			reportControl("unpause");

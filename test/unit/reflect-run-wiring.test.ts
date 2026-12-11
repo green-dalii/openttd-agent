@@ -78,7 +78,7 @@ async function runFinalize(
 	ledger: RouteLedger,
 	decisions: number,
 	session = fakeSession(),
-	agentPause?: { paused: boolean; at: number } | null,
+	agentPause?: { paused: boolean; at: number; by: "dashboard" | "agent" } | null,
 	manifest?: { thinkingLevel: string; toolBudget: number; scaffoldHash: string; payloadHash?: string | null; payloadCount?: number | null },
 ) {
 	return runFinalizeAndReflect({
@@ -245,13 +245,39 @@ describe("W1: 暂停收场的局写进 outcome", () => {
 	it("agentPause.paused=true → outcome.blockedByPause=true + pausedBy=agent + pausedAt", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "w1-"));
 		const session = fakeSession();
-		await runFinalize(dir, new RouteLedger(), 3, session, { paused: true, at: 1_700_000_000_000 });
+		await runFinalize(dir, new RouteLedger(), 3, session, {
+			paused: true,
+			at: 1_700_000_000_000,
+			by: "agent",
+		});
 		// finalize 是 mock：结论在它的调用参数里（session.current() 是伪造的读形状）
 		const fin = (session as unknown as { finalize: { mock: { calls: unknown[][] } } }).finalize;
 		const outcome = (fin.mock.calls[0]?.[0] as { outcome?: Record<string, unknown> }).outcome ?? {};
 		expect(outcome.blockedByPause).toBe(true);
 		expect(outcome.pausedBy).toBe("agent");
 		expect(outcome.pausedAt).toBe(1_700_000_000_000);
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	/**
+	 * A run a **person** stopped is not a run that failed to learn (SPEC §10.101).
+	 *
+	 * 背景（2026-12-11 全面审计）：页面的暂停按钮以前**不记录归因** ⇒
+	 * `blockedByPause` 是 undefined ⇒ 那局留在两臂的**平均**里 ⇒ 一个被人
+	 * 停掉的局被当成了「没学会」的局。
+	 */
+	it("页面按停的局：blockedByPause=true 且 pausedBy=dashboard", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "w1-"));
+		const session = fakeSession();
+		await runFinalize(dir, new RouteLedger(), 3, session, {
+			paused: true,
+			at: 1_700_000_000_001,
+			by: "dashboard",
+		});
+		const fin = (session as unknown as { finalize: { mock: { calls: unknown[][] } } }).finalize;
+		const outcome = (fin.mock.calls[0]?.[0] as { outcome?: Record<string, unknown> }).outcome ?? {};
+		expect(outcome.blockedByPause).toBe(true);
+		expect(outcome.pausedBy).toBe("dashboard");
 		rmSync(dir, { recursive: true, force: true });
 	});
 
