@@ -169,12 +169,12 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 | `AgentMessage` 声明合并 | 引入 `game_observation` `agent_plan` `action_result` 等自定义消息类型（UI/审计可见，经 `convertToLlm` 过滤） |
 | `convertToLlm` | 只把对 LLM 有意义的 message 转出去（观察/结果摘要），避免上下文爆炸 |
 | `transformContext` | 注入 lessons/策略库检索结果；剪枝历史 |
-| `tools` (AgentTool) | 实际工具集（**11 个**，权威列表见 §4.3 与 `src/agent/tools/index.ts`）。`reflection` **已实现**（§10.77/§10.78）；`train`/`orders` 仍未实现 |
+| `tools` (AgentTool) | 实际工具集（**17 个**，权威列表见 §4.3 与 `src/agent/tools/index.ts`）。`reflection` **已实现**（§10.77/§10.78）；`train`/`orders` 仍未实现 |
 | `beforeToolCall` | 动作合法性预检（钱/状态/冷却），拒绝非法动作并给原因 |
 | `afterToolCall` | 记录指标、审计、结果反馈给进化引擎 |
 | `shouldStopAfterTurn` | 「这一 turn 结束就停」——执行器完成一轮动作后让出 |
 | `steer/followUp` | 游戏中需要紧急重规划时注入 |
-| session | 由本仓库的 `src/agent/session-store.ts` 持久化（每局一份）；跨局 lessons 独立存。**注意**：pi-agent-core 的 `AgentHarness` 层**未被使用**（§10.82） |
+| session | 由本仓库的 `src/agent/session-store.ts` 持久化（每局一份）；跨局 lessons 独立存。两条等价后端：裸 `Agent`（默认）与 `AgentHarness`（`AGENT_HARNESS=1`，§10.115） |
 
 ### 4.2 决策循环（细粒度）
 > **脚手架对模型的完整承诺**（观测面/反馈面/动作面/协议，以及"单机游玩 vs 模型基准"
@@ -188,7 +188,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 4. executor 按计划施工（可能跨月）；Bridge GS 汇报每步结果
 5. 到达下一决策点或「等待条件满足」，回 1
 
-### 4.3 高层动作集（**14 个工具，唯一权威列表**）
+### 4.3 高层动作集（**17 个工具，唯一权威列表**）
 以 `src/agent/tools/index.ts` 为准（`capabilities` 由 `src/agent/tools/catalog.ts` 派生，
 并有"目录必须等于活工具数组"的防漂移断言）：
 
@@ -196,6 +196,8 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 |------|------|--------|
 | `observe` | 规范化状态切片 | 否 |
 | `inspect_vehicle` / `inspect_town` / `estimate_route` / `inspect_route` / `recall` / `capabilities` | L2 查询、线路估算、经验检索、能力目录 | 否 |
+| `diagnose_route` | 线路诊断（Issue #113 的诊断面：为什么这条线不交付） | 否 |
+| `get_industries` / `get_cargo` | 全图地图面：产业分布、货种目录 | 否 |
 | `build_bus_route` / `build_freight_route` | 客运 / 货运线路施工（站、路网、车库、车辆） | **是** |
 | `set_route_vehicles` | 车队规模（`V:N` = 本线路应有 N 辆；可扩容/缩编/设为 N） | **是** |
 | `set_route_cargo` / `set_route_engine` | 线路改装到某货种 / 换车型（P1-2，§10.110） | **是** |
@@ -227,7 +229,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 
 ### 5.3 收敛防抖
 - 每 lessons 限量、去重、带来源/时间戳；反思 prompt 显式禁止臆测因果（只接受游戏事实佐证）
-- 策略入库需通过「价值>阈值 且 已验证局≥2」；**价值的单位** = 本局净现金流 ÷ 这一局经过的游戏日（阈值 = "年收入目标 5000"，§10.76）
+- 策略入库需通过「价值>阈值 且 已验证局≥2」；**价值的单位** = 本局**运营利润** ÷ 这一局经过的游戏日（阈值 = "年收入目标 5000"，§10.76；口径变更见 `docs/EVOLUTION.md`）
 - 进化引擎**只读建议**，规则由人类在 UI 确认后才全局生效（guardrail）
 
 ---
@@ -370,7 +372,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 **过程** → `MEMORY.md`（C 类）。**仍为真的事实**：两个 runner（`src/game/runner.ts` / `src/agent/runner.ts`）的事件转发契约由类型化事件保证（§10.45）。
 
 ### 10.22 RL Harness 范围（2026-09-12 重申并固化）
-**已删除**：RL Harness 范围声明已被 §4/§5 完全覆盖；**且**曾经「harness 一局 = 一个 session 分支」的假设是错的（§10.82：`AgentHarness` 层根本没用）。
+**已删除**：RL Harness 范围声明已被 §4/§5 完全覆盖；**且**曾经「harness 一局 = 一个 session 分支」的假设是错的（§10.82）。
 
 ### 10.23 执行器阶段的解码契约（2026-09-12）
 **仍为真**（阶段解码契约）：公司名是**唯一的运行时状态通道**，压成电报体（`EX rd s4 r27 d24 p0 j101`），上限 **31 字符**；解码以 `src/game/executor-status.ts` 为准。覆盖 / 粘滞 / 可抢占三种写法见 §10.87。
@@ -576,15 +578,15 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 **仍为真**：**计分规则要作为事实写进系统提示词**（`SYSTEM_PROMPT`），并用 `assertNoStrategy` 守住「提示词不得含策略」这条边界。
 
 ### 10.80 M3 能力盘点：环境到底允许 agent 做哪些动作（2026-09-19）
-**仍为真**：环境允许 agent 做的动作 = §4.3 的 **9 个工具**；GS 侧 7 个命令；executor 支持 5 种标牌类型；**唯一「操作杠杆」是 `V:<count>`**。
+**仍为真**：环境允许 agent 做的动作 = §4.3 的 **17 个工具**；GS 侧 7 个命令；executor 支持 5 种标牌类型；**唯一「操作杠杆」是 `V:<count>`**。
 依据：`src/agent/tools/index.ts`、`src/game/executor-status.ts`。
 
 ### 10.81 M3-1 真机结果：车队杠杆**被阶段门控**（探针证伪源码推断，2026-09-19）
 **仍为真**：车队杠杆**被阶段门控**——只有 `_stage == "done"` 且已有车时才生效（源码推断曾被探针**证伪**：`--shrink-to 4` 当时无效）。**源码推断必须由探针确认**（`MEMORY.md` D34）。
 
 ### 10.82 第一性原理复检：能力面、空缺与协同结论（2026-09-19）
-**仍为真**：**`AgentHarness` 层完全未被使用**（`grep -rn AgentHarness src/` = 0）——pi-agent-core 的这部分对本项目是死代码，勿据此设计。
-另（决策带宽事实）：中位 **6 次决策/局**，**76% 的工具调用是只读** → 当前 agent 是**监督者**，不是玩家。
+**已过时（当时为真）**：2026-09-19 时 `AgentHarness` 层完全未被使用（`grep -rn AgentHarness src/` = 0）⇒ 那时它是本项目的死代码。**今天不再如此**：该后端已实现（`src/agent/harness-runtime.ts`，`AGENT_HARNESS=1`），与裸 `Agent` **两条等价**（§10.115）⇒ **不要按「它是死代码」来设计**。
+另（决策带宽事实，2026-09-19 测得）：中位 **6 次决策/局**，**76% 的工具调用是只读** → 当前 agent 是**监督者**，不是玩家。
 依据：`scripts/loop-health.ts`；教训 `MEMORY.md` D35。
 
 ### 10.83 单次请求峰值 5–7k tokens ⇒ 短跑不需要上下文压缩（**长跑不成立**，2026-09-19 / 2026-11-29）

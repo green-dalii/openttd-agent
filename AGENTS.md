@@ -52,14 +52,14 @@ src/
   game/        # OpenTTD 进程/Admin Port 协议/GS 通道/事件规范化
   agent/       # pi-agent-core 装配、tools、messages、prompts、context
   evolution/   # 局终反思/lessons/策略库/metrics
-  memory/      # 持久化 (JSONL)
   web/         # HTTP/WS + public/ 静态前端
+  cli/         # 入口装配 (run.ts)
+  util/        # 纯工具
   config.ts    # 配置 schema (zod)
   types.ts     # 共享类型
-  main.ts      # 入口装配
 test/
   unit/        # 纯单测 (vitest)
-  integration/ # 需真机标记 @live
+  live/        # 需真机标记 @live
 scripts/       # dev 辅助 (loop-health, run-experiment, dashboard-smoke, sync/verify-vendor)
 ```
 
@@ -289,7 +289,7 @@ git reset --soft HEAD~N && git commit   # 合并最近 N 次为一次
 1. **SPEC §10 的每一条都必须在 §10 索引里登记**（索引 = 导航面 + 落位面）。
 2. **SPEC 的条目数有上限**（当前 120）：新增一条就要合并或删掉一条旧的——
    不允许"只增不减"。
-3. **ROADMAP 只留未完成**（行数预算 240；不得出现"历史/已解决/完成史"章节）。
+3. **ROADMAP 只留未完成**（行数预算 200，见 §9.1b；不得出现"历史/已解决/完成史"章节）。
 
 > 背景：2026-10-23 的正交性收敛（SPEC 118 条 §10.x、ROADMAP 654 行且大半是已完成
 > 叙事）证明：**"每阶段一条 SPEC 条目"是错误的默认**，它把变更日志写进了事实文档。

@@ -216,20 +216,15 @@ What the verdict will and will not say:
 
 Stated plainly, because a harness is only useful if its edges are legible:
 
-- **A freight line can be built, refit and reported live while it delivers nothing.** The vehicles
-  reach the loading station and the coal piles up there, but nothing is ever loaded (Issue #113).
-  The diagnosis is available on demand (`diagnose_route`); the engine-side condition that refuses
-  the load is still being located.
-- **No profitable policy has been shown yet.** The profit reading is now the run's own net cash
-  flow (`money - loan`) over the game days the run actually took, but a freight line that really
-  delivers is still missing, so the promotion gate has no positive reading to judge.
+- **Freight lines used to build and never load.** They do deliver now (one real-game proof: IORE 80 t
+  plus COAL 13 t, `SPEC.md` §10.126), but the evidence is a single game on a single map.
+- **No policy has been shown to earn money at scale.** The promotion gate is reachable (three real
+  games averaged +31.49 operating profit per game day, §10.126) — n=3 cannot show that a strategy works.
 - **Short runs are dominated by construction timing.** In a 500 s run about 70 % of
   runs deliver nothing at all — usually because the line finished too late to matter.
 - **Simulation speed cannot be raised** on a dedicated server: OpenTTD exposes no such
-  setting or console command (`SPEC.md` §10.59). Longer episodes cost wall-clock
-  linearly, which is why the harness reports statistical power instead of just results.
-- **New dashboard features are frozen** by decision (bug fixes only) until the research loop is
-  sound; the four questions — Run / Compare / History / Configure — are settled.
+  setting or console command. Longer episodes cost wall-clock linearly, which is why the harness
+  reports statistical power instead of just results.
 - **One real-machine experiment at a time.** `pnpm run gate` asserts free ports, so it
   cannot run while an experiment is live — this is documented rather than worked around.
 

@@ -264,7 +264,7 @@ describe("文档地图守卫（docs/README.md）", () => {
  */
 describe("文档正交性守卫（§9.1a）", () => {
 	const SPEC_MAX_ENTRIES = 120; // §10 条目数上限：新增一条就要合并/删掉一条
-	const ROADMAP_MAX_LINES = 240; // ROADMAP 只留未完成
+	const ROADMAP_MAX_LINES = 200; // ROADMAP 只留未完成（与 AGENTS §9.1b 的权威预算一致）
 	const ROADMAP_BANNED = ["历史", "已解决", "完成史", "开发纪律"];
 
 	it("SPEC §10 的每一条都在 §10 索引里登记（索引 = 落位面）", () => {
