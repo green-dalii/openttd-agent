@@ -467,6 +467,15 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The reflection no longer divides a run's profit by the wrong number.** "How much did each
+  question earn" is divided by the number of **answers** the model gave, not by the number of
+  times it was asked: a call the provider refused is not an action. A run with two answers and
+  six rate limits read 7,861 per decision when divided by two and 1,965 when divided by eight -
+  and the reflection saw the smaller number. Those facts become lessons, and lessons are injected
+  into every later run, so a run cut short by the provider was teaching every run after it that
+  each action earned a quarter of what it did. The session outcome already used the right
+  denominator; now the reflection does too.
+
 - **"Infinity min" is gone.** With no agent activity recorded at all, the idle minutes were
   `Infinity`, and the page printed that as a duration it had never observed. It now says the agent
   has left no activity record at all, which is what was actually known.
