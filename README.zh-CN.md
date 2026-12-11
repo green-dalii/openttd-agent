@@ -193,15 +193,8 @@ grep -E "RESULT" /tmp/ab/*.log                    # 每局一行
 
 ## 文档地图
 
-| 文档 | 唯一职责 | 不含 |
-|---|---|---|
-| [`SPEC.md`](SPEC.md) | 系统是什么 + 已验证的系统事实 | 进度、用法、教训 |
-| [`ROADMAP.md`](ROADMAP.md) | 未完成的计划与下一步 | 已发布细节、历史 |
-| [`CHANGELOG.md`](CHANGELOG.md) | 每个版本改了什么 | 计划、规范 |
-| [`MEMORY.md`](MEMORY.md) | 过程教训 + 当前方向 | 系统事实、规范 |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 命令、目录树、开发流程 | 规范（见 `AGENTS.md`）、事实（见 `SPEC.md`）|
-| [`AGENTS.md`](AGENTS.md) | 工程规范——以上全部职责的权威 | 系统细节、历史 |
-| [`NOTICE`](NOTICE) | 第三方库及其许可 | — |
+每份文档只负责一件事；**哪份文档负责什么**的表在
+[`AGENTS.md` §9](AGENTS.md) —— 它们的权威。
 
 ## 已知边界
 

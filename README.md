@@ -202,15 +202,8 @@ What the verdict will and will not say:
 
 ## Documentation map
 
-| Document | Owns | Does not contain |
-|---|---|---|
-| [`SPEC.md`](SPEC.md) | What the system is + verified system facts | Progress, usage, lessons |
-| [`ROADMAP.md`](ROADMAP.md) | Unfinished work and next steps | Released detail, history |
-| [`CHANGELOG.md`](CHANGELOG.md) | What each version changed | Plans, rules |
-| [`MEMORY.md`](MEMORY.md) | Process lessons + current direction | System facts, rules |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Commands, directory tree, workflow | Rules (see `AGENTS.md`), facts (see `SPEC.md`) |
-| [`AGENTS.md`](AGENTS.md) | Engineering rules — the authority for all of the above | System detail, history |
-| [`NOTICE`](NOTICE) | Vendored third-party libraries and their licenses | — |
+Each document owns exactly one thing, and the table that says which lives in
+[`AGENTS.md` §9](AGENTS.md) — the authority for all of them.
 
 ## Known limitations
 
