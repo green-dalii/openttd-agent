@@ -934,14 +934,9 @@
         const deliveredMax = scale((r) => r._delivered);
         const waitingMax = scale((r) => r._waiting);
         const incomeMax = scale((r) => r._income);
-        const bar = (value, max) => {
-          if (value === null || !Number.isFinite(value)) return null;
-          // `nonZero`：真实零**不能画出那个最小可见点**（CSS 的 min-width）——
-          // 一个 2px 的绿点会让读者以为"运了一点"（2026-12-09 真机截图）。
-          const nonZero = value !== 0;
-          if (max <= 0) return { value, ratio: 0, sign: value < 0 ? -1 : 1, nonZero };
-          return { value, ratio: Math.abs(value) / max, sign: value < 0 ? -1 : 1, nonZero };
-        };
+        // The geometry is the dashboard's one implementation (common.js):
+        // a missing reading has no bar, a real zero has an empty track.
+        const bar = (value, max) => U.barDescriptor(value, max);
         return rows.map((r) => ({
           key: r.key,
           job: r.job,
@@ -970,15 +965,13 @@
        */
       barFillClass(job, kind) {
         const b = this.barFor(job, kind);
-        if (!b) return "bar-fill";
-        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+        return U.barFillClass(b);
       },
 
       /** The cargo bar's fill class (same rule as the routes'). */
       cargoBarFillClass(key, kind) {
         const b = this.cargoBar(key, kind);
-        if (!b) return "bar-fill";
-        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+        return U.barFillClass(b);
       },
 
       /**
@@ -989,10 +982,9 @@
        */
       barPct(job, kind, negative) {
         const b = this.barFor(job, kind);
-        if (!b) return 0;
-        if (!negative && kind === "income") return b.sign > 0 ? b.ratio * 50 : 0;
-        if (negative && kind === "income") return b.sign < 0 ? b.ratio * 50 : 0;
-        return b.ratio * 100;
+        // The income bar is signed: a losing line grows left of the zero line.
+        if (kind === "income") return U.barSignedWidth(b, negative ? -1 : 1);
+        return U.barWidth(b);
       },
 
       /**
@@ -1523,7 +1515,8 @@
           const known = Number.isFinite(r._population);
           return {
             key: r.key,
-            population: known ? { value: r._population, ratio: max > 0 ? r._population / max : 0, nonZero: r._population !== 0 } : null,
+            // The geometry is the dashboard's one implementation (common.js).
+            population: U.barDescriptor(known ? r._population : null, max),
           };
         });
       },
@@ -1537,15 +1530,13 @@
 
       /** The town bar's width in percent. */
       townBarPct(key) {
-        const b = this.townBar(key);
-        return b ? b.ratio * 100 : 0;
+        return U.barWidth(this.townBar(key));
       },
 
       /** The town bar's fill class (a real zero paints no dot). */
       townBarFillClass(key) {
         const b = this.townBar(key);
-        if (!b) return "bar-fill";
-        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+        return U.barFillClass(b);
       },
 
       /** The town bar's tooltip. */
@@ -1721,9 +1712,7 @@
 
       /** The cargo bar's width in percent. */
       cargoBarPct(key, kind) {
-        const b = this.cargoBar(key, kind);
-        if (!b) return 0;
-        return b.ratio * 100;
+        return U.barWidth(this.cargoBar(key, kind));
       },
 
       /**
@@ -1842,15 +1831,13 @@
 
       /** The industry bar's width in percent. */
       industryBarPct(key, kind) {
-        const b = this.industryBar(key, kind);
-        return b ? b.ratio * 100 : 0;
+        return U.barWidth(this.industryBar(key, kind));
       },
 
       /** The industry bar's fill class (a real zero paints no dot). */
       industryBarFillClass(key, kind) {
         const b = this.industryBar(key, kind);
-        if (!b) return "bar-fill";
-        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+        return U.barFillClass(b);
       },
 
       /** The industry bar's tooltip. */
@@ -1983,15 +1970,13 @@
 
       /** The own-delivery bar's width in percent. */
       ownCargoBarPct(key) {
-        const b = this.ownCargoBar(key);
-        return b ? b.ratio * 100 : 0;
+        return U.barWidth(this.ownCargoBar(key));
       },
 
       /** The own-delivery bar's fill class (a real zero paints no dot). */
       ownCargoBarFillClass(key) {
         const b = this.ownCargoBar(key);
-        if (!b) return "bar-fill";
-        return b.nonZero ? "bar-fill" : "bar-fill is-zero";
+        return U.barFillClass(b);
       },
 
       /** The own-delivery bar's tooltip. */

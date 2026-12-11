@@ -388,17 +388,9 @@ window.EvolutionView = (function () {
         const opMax = scale((m) => m.operatingProfitPerDay);
         const linesMax = scale((m) => m.lines);
         const tokenMax = scale((m) => m.totalTokens);
-        /** One bar: the value, its share of the column, and whether it is a real zero. */
-        const bar = (value, max) => {
-          if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
-          const n = Number(value);
-          return {
-            value: n,
-            ratio: max > 0 ? Math.abs(n) / max : 0,
-            sign: n < 0 ? -1 : 1,
-            nonZero: n !== 0,
-          };
-        };
+        // The geometry is the dashboard's one implementation (common.js):
+        // a missing reading has no bar, a real zero has an empty track.
+        const bar = (value, max) => U.barDescriptor(value, max);
         const num = (v) =>
           v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v);
         return rows.map((m) => {
@@ -430,20 +422,15 @@ window.EvolutionView = (function () {
               linesBar: bar(num(m.lines), linesMax),
               tokenBar: bar(num(m.totalTokens), tokenMax),
               // The template's accessors (the geometry lives in one place).
-              operatingBarNegPct:
-                bar(num(m.operatingProfitPerDay), opMax)?.sign === -1
-                  ? (opMax > 0 ? (Math.abs(num(m.operatingProfitPerDay)) / opMax) * 50 : 0)
-                  : 0,
-              operatingBarPosPct:
-                bar(num(m.operatingProfitPerDay), opMax)?.sign === 1
-                  ? (opMax > 0 ? (Math.abs(num(m.operatingProfitPerDay)) / opMax) * 50 : 0)
-                  : 0,
-              operatingBarFillClass:
-                num(m.operatingProfitPerDay) === 0 ? "bar-fill is-zero" : "bar-fill",
-              linesBarPct: linesMax > 0 && num(m.lines) !== null ? (num(m.lines) / linesMax) * 100 : 0,
-              linesBarFillClass: num(m.lines) === 0 ? "bar-fill is-zero" : "bar-fill",
-              tokenBarPct: tokenMax > 0 && num(m.totalTokens) !== null ? (num(m.totalTokens) / tokenMax) * 100 : 0,
-              tokenBarFillClass: num(m.totalTokens) === 0 ? "bar-fill is-zero" : "bar-fill",
+              // The signed operating-profit bar: a loss grows left of the zero
+              // line, a gain grows right (the geometry is common.js's one).
+              operatingBarNegPct: U.barSignedWidth(bar(num(m.operatingProfitPerDay), opMax), -1),
+              operatingBarPosPct: U.barSignedWidth(bar(num(m.operatingProfitPerDay), opMax), 1),
+              operatingBarFillClass: U.barFillClass(bar(num(m.operatingProfitPerDay), opMax)),
+              linesBarPct: U.barWidth(bar(num(m.lines), linesMax)),
+              linesBarFillClass: U.barFillClass(bar(num(m.lines), linesMax)),
+              tokenBarPct: U.barWidth(bar(num(m.totalTokens), tokenMax)),
+              tokenBarFillClass: U.barFillClass(bar(num(m.totalTokens), tokenMax)),
               operatingBarTitle:
                 num(m.operatingProfitPerDay) === null
                   ? ""

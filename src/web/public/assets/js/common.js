@@ -1282,12 +1282,79 @@ function verdictCard(card) {
   };
 }
 
+/**
+ * The bar's geometry — the **one** description every bar on this dashboard uses.
+ *
+ * 职责: 把「一个数 + 一把尺子」变成条形要用的描述子，并把三条视觉规则
+ *   （缺读数没有条 / 真实零是空轨道 / 跨零的量分两侧）**只写一遍**。
+ *
+ * 为什么放在这里（2026-12-11 全面审计）：条的几何此前在**三处**各写了一遍
+ *   （`live-view.js` 的五组、`evolution-view.js`、`compare-view.js`）⇒
+ *   「缺读数没有条」这条规则每处都自己写 ⇒ 将来改一条要改三处 ⇒ 必然漂移。
+ *   ⇒ 现在：**尺子**与**文案**仍归各页（它们是各页的事实），
+ *   **怎么把数变成条**归这里（它是一条规则，不是一页的事实）。
+ *
+ * 三条规则为什么重要（它们是「读者会不会误读数字」的分界）：
+ *   ① **缺读数没有条** —— 没测到的东西画成 0 长的条 ⇒ 读者读成「真的是 0」；
+ *   ② **真实零是空轨道** —— CSS 的 `min-width` 最小点必须关掉，否则 2px 的
+ *      绿点会让读者以为「运了一点」（2026-12-09 真机截图）；
+ *   ③ **跨零的量分两侧** —— 亏损向左、盈利向右 ⇒ 一根条就能看出正负。
+ */
+
+/**
+ * One bar's description, or null when the reading was not measured.
+ *
+ * `max` is the scale of this column (its own largest reading). A negative
+ * reading keeps its length in absolute value and carries its sign separately,
+ * so the signed view can put it on the left of the zero line.
+ */
+function barDescriptor(value, max) {
+	if (value === null || value === undefined) return null;
+	const n = Number(value);
+	if (!Number.isFinite(n)) return null;
+	const scale = Number(max);
+	const denom = Number.isFinite(scale) && scale > 0 ? scale : 0;
+	return {
+		value: n,
+		ratio: denom > 0 ? Math.abs(n) / denom : 0,
+		sign: n < 0 ? -1 : 1,
+		nonZero: n !== 0,
+	};
+}
+
+/** The bar's width in percent (not signed). A missing bar has no width. */
+function barWidth(bar) {
+	return bar ? bar.ratio * 100 : 0;
+}
+
+/**
+ * The width of one side of a signed bar: the positive side grows right, the
+ * negative side grows left, and each takes half of the track.
+ */
+function barSignedWidth(bar, side) {
+	if (!bar) return 0;
+	if (bar.sign !== side) return 0;
+	return bar.ratio * 50;
+}
+
+/**
+ * The fill class: a missing reading paints no bar, a real zero paints an
+ * empty track (the CSS minimum-width dot is switched off), anything else is
+ * solid.
+ */
+function barFillClass(bar) {
+	if (!bar) return "bar-fill";
+	return bar.nonZero ? "bar-fill" : "bar-fill is-zero";
+}
+
 window.UI = {
   // dom
   $, esc,
   // format
   fmtInt, fmtMoney, fmtTok, fmtCost, fmtCostKnown, fmtDuration, fmtAgo, fmtClock, fmtPct, fmtGameDate,
   deltaClass, deltaChip,
+  // bars (one geometry for the whole dashboard)
+  barDescriptor, barWidth, barSignedWidth, barFillClass,
   // i18n
   term, termUnit, exclusionText, bindLocale, bumpLocale,
   // the one verdict card

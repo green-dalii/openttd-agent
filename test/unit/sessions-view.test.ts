@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { join } from "node:path";
 import { PUBLIC_DIR } from "../../src/web/server.js";
+import { barHelpers } from "../helpers/bar-helpers.js";
 
 const SRC = readFileSync(join(PUBLIC_DIR, "assets/js/sessions-view.js"), "utf8");
 
@@ -170,6 +171,7 @@ function load(
 		}
 	).SessionsView;
 	return {
+		...barHelpers(),
 		model: factory.create({
 			sessions,
 			data,

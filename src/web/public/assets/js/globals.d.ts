@@ -40,6 +40,14 @@ interface VerdictCardView {
 	reasons: { id: string; text: string; count: number | null }[];
 }
 
+/** One bar's geometry: the value, its share of the scale, its sign. */
+interface UiBarDescriptor {
+	value: number;
+	ratio: number;
+	sign: number;
+	nonZero: boolean;
+}
+
 interface UiModule {
 	// dom
 	$(id: string): UiElement;
@@ -61,6 +69,15 @@ interface UiModule {
 	fmtGameDate(v: any): string;
 	deltaClass(v: any): string;
 	deltaChip(v: any): string;
+	// bars — the one geometry for the whole dashboard (common.js).
+	/** A bar's description, or null when the reading was not measured. */
+	barDescriptor(value: any, max: any): UiBarDescriptor | null;
+	/** The bar's width in percent (not signed). */
+	barWidth(bar: UiBarDescriptor | null): number;
+	/** The width of one side of a signed bar (1 = right, -1 = left). */
+	barSignedWidth(bar: UiBarDescriptor | null, side: number): number;
+	/** The fill class: no bar for a missing reading, empty track for a real zero. */
+	barFillClass(bar: UiBarDescriptor | null): string;
 	// i18n
 	/** Translate a server-owned term by id; falls back to the server's wording. */
 	term(id: string, fallback: string): string;

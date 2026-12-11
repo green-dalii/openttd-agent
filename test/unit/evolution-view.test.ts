@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { join } from "node:path";
 import { PUBLIC_DIR } from "../../src/web/server.js";
+import { barHelpers } from "../helpers/bar-helpers.js";
 
 const SRC = readFileSync(join(PUBLIC_DIR, "assets/js/evolution-view.js"), "utf8");
 
@@ -96,6 +97,7 @@ interface EvModel {
 
 function uiStub() {
 	return {
+		...barHelpers(),
 		fmtInt: (v: unknown) => String(v ?? 0),
 		// Server-owned vocabulary is localized **by id** (B5): the front end
 		// looks up `metric.<id>.label` / `metric.<id>.unit` and falls back to
