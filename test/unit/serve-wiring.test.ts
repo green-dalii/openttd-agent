@@ -15,7 +15,7 @@
  * 而任何"断言 preflight 看得到 offlineDemo"的测试都会通过，
  * 因为它测的正是没坏的那一半。所以这里的断言必须落在 **launcher 实际收到的 opts** 上。
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -27,12 +27,31 @@ import { saveLlmSettingsFile } from "../../src/agent/llm-settings.js";
 const ROOT = process.cwd();
 
 /**
+ * A stand-in for the game binary: the gate only checks that the path is
+ * executable, and this test never starts a game.
+ *
+ * 背景（2026-12-12 第一次 CI 跑就抓到）：门禁（preflight）会检查 OpenTTD
+ * 二进制**可执行** ⇒ 这个单测此前靠**本机那个 macOS 安装路径**才通过 ⇒
+ * 在 CI 上（干净的 ubuntu）没有那个路径 ⇒ 红 ⇒ 而且连**既有的**测试也一起红。
+ * ⇒ **单元测试不许依赖本机状态**：它要检查的是「参数有没有传下去」，
+ * 不是「这台机器上装没装游戏」。
+ */
+const FAKE_BINARY = join(tmpdir(), "openttd-fake-binary-for-wiring-tests");
+if (!existsSync(FAKE_BINARY)) {
+	writeFileSync(FAKE_BINARY, "#!/bin/sh\nexit 0\n");
+	chmodSync(FAKE_BINARY, 0o755);
+}
+
+/**
  * 最小可用配置：不碰真机、不碰网络。走 loadConfig 而不是手写对象，
  * 这样 serve.ts 里 createLlmApi 依赖的每个字段都拿到真实默认值 ——
  * 手写对象会漏字段，报出来的错（reading 'model'）离真正原因很远。
  */
 function cfg(): Config {
-	return loadConfig({ OPENTTD_DATA_DIR: "/tmp/openttd-agent-serve-wiring-test" });
+	return loadConfig({
+		OPENTTD_DATA_DIR: "/tmp/openttd-agent-serve-wiring-test",
+		OPENTTD_BINARY: FAKE_BINARY,
+	});
 }
 
 /** 起一个 serve，捕获 launcher 收到的 opts，然后点一次 Start。 */

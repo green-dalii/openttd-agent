@@ -97,6 +97,7 @@ scripts/       # dev 辅助 (loop-health, run-experiment, dashboard-smoke, sync/
 - `pnpm run test:live` — 含 `@live` 真机集成（需要本机 OpenTTD 二进制 + 可写临时 data dir）。
   **涉及 agent/决策/遥测的改动必须跑这个**，断言见 §5.1。
 - `pnpm run gate` = `typecheck && lint && test`。**红=停**。
+- **单元测试不许依赖本机状态**（HOME、已装软件、本地目录、端口）⇒ **只有干净 clone 里绿才算绿**（远端门禁会替我发现：2026-12-12 CI 第一次跑就抓到两条「只在本地成立」的断言）。
 - 新增测试命名：`*.test.ts`。协议 golden 字节样张放 `test/fixtures/`。
 
 ## 5.1 E2E 必须证明「智能真的接上了」（血泪教训）

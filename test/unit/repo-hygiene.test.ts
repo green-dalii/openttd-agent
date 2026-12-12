@@ -88,8 +88,22 @@ describe("repo hygiene: 临时脚本", () => {
 		expect(gi).toMatch(/^\/vfy\*\.mjs$/m);
 	});
 
-	it(".scratch/ 目录存在(约定，不靠记忆)", () => {
-		expect(existsSync(join(ROOT, ".scratch"))).toBe(true);
+	/**
+	 * The convention is the **gitignore entry**, not a directory on disk.
+	 *
+	 * 背景（2026-12-12 第一次 CI 跑就抓到）：这条断言原来检查「`.scratch/`
+	 * 目录存在」⇒ **在任何人的本地都成立**（谁都在那儿扔探针）⇒ 于是它
+	 * 一直绿 ⇒ 直到 CI 在一个**干净的 clone** 上跑 ⇒ 目录不存在 ⇒ 红。
+	 *
+	 * ⇒ **一个只在本地成立的断言，等于没有断言**。约定要由**被提交的东西**
+	 * （这里是 `.gitignore`）来守 ⇒ 上一条已经守住了它。
+	 */
+	it(".scratch/ 的约定由 .gitignore 承担（不靠本地目录存在）", () => {
+		// 目录在不在都行；**它在 git 里**才是问题（那才会被提交）。
+		const tracked = execFileSync("git", ["ls-files", ".scratch"], { cwd: ROOT })
+			.toString()
+			.trim();
+		expect(tracked, ".scratch/ 里有被提交的文件（临时脚本进了仓库）").toBe("");
 	});
 });
 
