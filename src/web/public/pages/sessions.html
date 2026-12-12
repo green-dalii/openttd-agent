@@ -72,6 +72,11 @@
       </div>
       <p class="empty" x-show="trainingFlat()"
          x-text="'flat at 0: every comparable run delivered nothing — that is a finding, not a drawing error.'"></p>
+      <!-- 一个点不是趋势。图会画出来（画出来总比空白好），但读者必须同时被告知
+           「样本不足，看不出趋势」—— 否则一个点会被读成一个方向（D61：可比局 < 2
+           时不可判定）。 -->
+      <p class="empty" x-show="trainingTooFewToTrend()"
+         x-text="'too few comparable runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
       <p class="empty" x-show="!trainingSeries(metrics).runs.length"
          x-text="'no metrics ledger yet — one line is appended when a run finalizes'"></p>
       <div class="training-facts" x-show="trainingSeries(metrics).runs.length">

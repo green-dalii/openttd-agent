@@ -655,6 +655,8 @@ window.I18nMessages = {
     "shown across {0} comparable runs": "在 {0} 局可比的局上显示",
     "flat at 0: every comparable run delivered nothing — that is a finding, not a drawing error.":
       "全都在 0：每一局可比的局都没交付 —— 这是**结论**，不是画错了。",
+    "too few comparable runs to show a trend — one point is not a direction. Run more worlds to compare.":
+      "可比局太少，看不出趋势 —— 一个点不是一个方向。再多跑几个世界才能比较。",
     "no metrics ledger yet — one line is appended when a run finalizes": "还没有度量账本 —— 一局结束时追加一行",
     "model": "模型",
     "seed": "种子",

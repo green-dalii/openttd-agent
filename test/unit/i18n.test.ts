@@ -84,6 +84,44 @@ describe("i18n 消息表", () => {
 		expect(stale, `这些译文已经对不上源文本：${stale.join(" | ")}`).toEqual([]);
 	});
 
+	/**
+	 * Every English sentence the page prints must have a Chinese wording.
+	 *
+	 * 背景（2026-12-12 全面审计）：已有的守卫只查**一个方向** —— 译文里的
+	 * msgid 必须还在源里（防漂移）⇒ **反方向没人管** ⇒ 页面里**新增**一句
+	 * 英文时，中文界面会默默漏出英文，而**门禁全绿**。
+	 *
+	 * 为什么这条必须机械检查：漏译在中文界面上**看得见**（半个句子是英文），
+	 * 但它只在**语言切换之后**出现 ⇒ 靠人工记得加词条，是靠不住的。
+	 *
+	 * 怎么算「页面打印的一句英文」：`x-text="'...'"` 里**整串**的静态文本。
+	 * 带插值的（`{0}`）与形如 id 的（走 `term()` 查表）不在此列。
+	 */
+	it("页面打印的每句静态英文都有中文词条（漏一个就默默回落成英文）", () => {
+		const missing: string[] = [];
+		const files = [
+			...readdirSync(PAGES).map((f) => join(PAGES, f)),
+			...readdirSync(ASSETS)
+				.filter((f) => f.endsWith(".js"))
+				.map((f) => join(ASSETS, f)),
+		];
+		for (const f of files) {
+			const src = read(f);
+			for (const m of src.matchAll(/x-text="'([^']{6,})'"/g)) {
+				const t = m[1];
+				if (t === undefined) continue;
+				if (/[{}]/.test(t)) continue; // interpolation ⇒ a template, not a sentence
+				if (/^[a-z0-9_.]+$/.test(t)) continue; // an id ⇒ looked up by id
+				const zh = catalog().zh as Record<string, string | undefined>;
+				if (!zh[t]) missing.push(`${f}: ${t.slice(0, 60)}`);
+			}
+		}
+		expect(
+			missing,
+			`这些页面句子没有中文词条（中文界面会漏出英文）：${missing.join(" | ")}`,
+		).toEqual([]);
+	});
+
 	it("译文不是空串，也不等于原文（否则等于没翻）", () => {
 		const zh = catalog().zh ?? {};
 		for (const [k, v] of Object.entries(zh)) {

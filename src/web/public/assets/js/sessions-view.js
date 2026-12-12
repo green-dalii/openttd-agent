@@ -604,6 +604,22 @@
        * 全 0 时页面应给一句陈述句（几局、都没交付），而不是画图。
        * 注意：**"没测到"不是全 0**（`deliveredRun === null`），所以只有确实测到 0 才算。
        */
+      /**
+       * Too few comparable runs to talk about a trend.
+       *
+       * 背景（2026-12-12 Dashboard 审计）：图上**画出**了一个点（单点时也画），
+       * 但一个点**不是趋势** ⇒ 读者会以为「这一局之后变好了/变差了」⇒
+       * 而口径（D61）说：可比局 < 2 时**不可判定** ⇒ 页面必须**说出来**。
+       *
+       * 与 `trainingFlat` 的区别：那是「全都测到 0」（一个发现），
+       * 这里是「**样本太少**」（一个限制）—— 两句都要说，且不能互相替代。
+       */
+      trainingTooFewToTrend() {
+        const series = this.trainingSeries(this.metrics);
+        const comparable = series.runs.filter((r) => r.comparable).length;
+        return series.runs.length > 0 && comparable < 2;
+      },
+
       trainingFlat() {
         const series = this.trainingSeries(this.metrics);
         const vals = series.runs.map((r) => r.deliveredRun).filter((v) => v !== null);
