@@ -16,9 +16,37 @@
  */
 
 import type { ComparePlanCell } from "./compare-plan.js";
+import { EXIT_RATE_LIMITED } from "./provider-failure.js";
 
-/** The state of one cell. */
-export type PlanCellStatus = "pending" | "running" | "done" | "failed" | "skipped";
+/**
+ * The state of one cell.
+ *
+ * `rate_limited` is its own state on purpose: the provider's quota ran out, so
+ * this cell **never produced a sample**. It is neither a failure (nothing broke)
+ * nor a completion (nothing was measured) — the plan is missing a cell, and the
+ * page has to say so instead of counting a cell that never ran.
+ */
+export type PlanCellStatus =
+	| "pending"
+	| "running"
+	| "done"
+	| "failed"
+	| "skipped"
+	| "rate_limited";
+
+/**
+ * The same set, as data — so the page's vocabulary guard can check that every
+ * status has a readable wording (a raw id on screen is not a fact a reader can
+ * act on).
+ */
+export const PLAN_CELL_STATUSES = [
+	"pending",
+	"running",
+	"done",
+	"failed",
+	"skipped",
+	"rate_limited",
+] as const satisfies readonly PlanCellStatus[];
 
 /** One cell as the page sees it. */
 export interface PlanQueueCell extends ComparePlanCell {
@@ -29,14 +57,24 @@ export interface PlanQueueCell extends ComparePlanCell {
 
 /** The queue's whole state (what the page polls). */
 export interface PlanQueueState {
-	/** idle: nothing queued; running: a plan is in flight; done/failed: finished. */
-	status: "idle" | "running" | "done" | "failed";
+	/**
+	 * idle: nothing queued; running: a plan is in flight;
+	 * done/failed/rate_limited: finished.
+	 */
+	status: "idle" | "running" | "done" | "failed" | "rate_limited";
 	/** How many cells the plan had. */
 	total: number;
-	/** How many cells finished (done or failed). */
+	/** How many cells finished (done, failed or rate-limited). */
 	completed: number;
-	/** How many cells failed. */
+	/** How many cells failed (something broke — the cell is worthless but present). */
 	failed: number;
+	/**
+	 * How many cells never ran because the provider's quota ran out.
+	 *
+	 * **不是 failed**：配额会恢复 ⇒ 这些格子**可以重跑** ⇒ 它们是**缺样本**，
+	 * 不是坏样本（与 `scripts/lib/cell-retry.ts` 的重试口径一致）。
+	 */
+	rateLimited: number;
 	/** The cell being run right now. */
 	current: ComparePlanCell | null;
 	/** Every cell with its status. */
@@ -54,7 +92,15 @@ export interface PlanQueueOptions {
  * Run one cell. Must resolve when the cell's run has **finished** (not when it
  * starts) and throw when the cell could not run.
  */
-export type PlanCellRunner = (cell: ComparePlanCell) => Promise<void>;
+/**
+ * Run one cell.
+ *
+ * The resolved value is the run's **exit code** (`0` when the run ended
+ * normally). It matters because one exit code means "the quota ran out"
+ * (`EXIT_RATE_LIMITED`) — the cell produced no sample, and the queue must say
+ * so. A runner that resolves with nothing counts as a normal end.
+ */
+export type PlanCellRunner = (cell: ComparePlanCell) => Promise<number | void>;
 
 /**
  * A sequential runner for a comparison's cells.
@@ -69,6 +115,7 @@ export class PlanQueue {
 		total: 0,
 		completed: 0,
 		failed: 0,
+		rateLimited: 0,
 		current: null,
 		cells: [],
 		error: null,
@@ -113,6 +160,7 @@ export class PlanQueue {
 			total: cells.length,
 			completed: 0,
 			failed: 0,
+			rateLimited: 0,
 			current: null,
 			cells: cells.map((c) => ({ ...c, status: "pending", error: null })),
 			error: null,
@@ -143,8 +191,19 @@ export class PlanQueue {
 				this.state.current = { model: cell.model, seed: cell.seed };
 				this.publish();
 				try {
-					await this.runner?.({ model: cell.model, seed: cell.seed });
-					cell.status = "done";
+					const code = (await this.runner?.({ model: cell.model, seed: cell.seed })) ?? 0;
+					if (code === EXIT_RATE_LIMITED) {
+						// The quota ran out: this cell **never ran** ⇒ no sample.
+						// Recording it as done would turn a missing cell into a
+						// measured one; recording it as failed would say something
+						// broke. It has its own state so the page can say "wait for
+						// the quota, then run this cell again".
+						cell.status = "rate_limited";
+						cell.error = null;
+						this.state.rateLimited += 1;
+					} else {
+						cell.status = "done";
+					}
 				} catch (e) {
 					// One cell's failure must not end the comparison: the remaining
 					// worlds are still worth running, and the state says what failed.
@@ -156,7 +215,8 @@ export class PlanQueue {
 				this.state.current = null;
 				this.publish();
 			}
-			this.state.status = this.state.failed > 0 ? "failed" : "done";
+			this.state.status =
+				this.state.failed > 0 ? "failed" : this.state.rateLimited > 0 ? "rate_limited" : "done";
 		} catch (e) {
 			this.state.status = "failed";
 			this.state.error = e instanceof Error ? e.message : String(e);

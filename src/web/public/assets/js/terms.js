@@ -243,6 +243,18 @@ window.I18nTerms = {
 	"nextStep.resolve_confound": "两臂不可比 —— 先解决这个，再多的局也不解决问题。",
 	"nextStep.design_cannot_decide": "这个轴的预登记上限就决定了它判不了 —— 再多的局也不会改变结论。",
 	"nextStep.thenPairs": "重跑完还差 {0} {1}。",
+
+	/* ---- 比较队列的格子状态（服务端闭集，页面按 id 查表；绝不显示 raw id）----
+	   「配额用完」是一个**独立的格子状态**：那一格**根本没跑成** ⇒
+	   它是**缺样本**，不是失败（`EXIT_RATE_LIMITED` ⇒ 2026-12-11 审计 P0-a）。 */
+	"planCell.status.pending": "排队中",
+	"planCell.status.running": "运行中",
+	"planCell.status.done": "已完成",
+	"planCell.status.failed": "失败",
+	"planCell.status.skipped": "已跳过",
+	"planCell.status.rate_limited": "配额用完，未跑成",
+	"compare.queue.rateLimited": "{0} 格因配额用完没有跑成 —— 缺样本，不是坏样本。",
+	"compare.queue.noSample": "没有样本（配额用完）",
 	"nextStep.seeds": "seed {0}",
 	"nextStep.seedsJoin": "、",
 

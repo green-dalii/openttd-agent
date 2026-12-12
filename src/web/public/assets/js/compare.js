@@ -84,6 +84,14 @@
         planProblemsList: [],
         /** The queue's state (which cell runs now). */
         planQueueState: { status: "idle", text: "", cells: [] },
+        /**
+         * The cells that never ran (the provider's quota ran out).
+         *
+         * 为什么是**组件上的数组**而不是 `planQueue().cells.filter(...)`：
+         * `x-for` 会**独立求值** ⇒ `fn().field` 在数据加载前可能为 null ⇒
+         * Alpine 表达式错误（`alpine-templates.test.ts` 的守卫会抓到）。
+         */
+        missingCells: [],
         /** True while a plan request is in flight. */
         planLoading: false,
         /** The plan poll timer (the page watches the queue while it runs). */
@@ -153,6 +161,30 @@
         /** The queue's state. */
         planQueue() {
           return window.CompareView.planQueueState(this.planQueueState);
+        },
+
+        /**
+         * One cell's status, in the reader's language.
+         *
+         * 查表发生在**渲染时**（不是提前算好）⇒ 切语言后会重算。
+         */
+        planCellStatusText(status) {
+          return window.CompareView.planCellStatusText(status);
+        },
+
+        /**
+         * Copy the cells that produced no sample into the plain array the
+         * template iterates (and keep it in step with the queue's state).
+         */
+        syncMissingCells() {
+          const cells = Array.isArray(this.planQueueState.cells) ? this.planQueueState.cells : [];
+          this.missingCells = cells
+            .filter((c) => String(c?.status ?? "") === "rate_limited")
+            .map((c) => ({
+              model: String(c?.model ?? ""),
+              seed: Number(c?.seed ?? 0),
+              status: String(c?.status ?? ""),
+            }));
         },
 
         /** The seeds the user typed, as numbers (the server parses them). */
@@ -243,6 +275,7 @@
             }
             this.planProblemsList = [];
             this.planQueueState = out.state || this.planQueueState;
+            this.syncMissingCells();
             this.startPlanPolling();
           } catch (e) {
             this.planProblemsList = [{ code: "launch_failed", message: `Launch failed: ${e}`, hint: "" }];
@@ -257,6 +290,7 @@
             const r = await fetch("/api/compare/plan");
             if (!r.ok) return;
             this.planQueueState = await r.json();
+            this.syncMissingCells();
             if (this.planQueueState.status === "running") this.startPlanPolling();
           } catch {
             /* the plan feature may not be wired */

@@ -12,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 import { PlanQueue, type PlanQueueState } from "../../src/agent/plan-queue.js";
 import type { ComparePlanCell } from "../../src/agent/compare-plan.js";
+import { EXIT_RATE_LIMITED } from "../../src/agent/provider-failure.js";
 
 const CELLS: ComparePlanCell[] = [
 	{ model: "a", seed: 1 },
@@ -56,6 +57,45 @@ describe("plan queue", () => {
 		expect(failed?.status).toBe("failed");
 		expect(failed?.error).toContain("preflight refused");
 		expect(state.cells.find((c) => c.seed === 1 && c.model === "a")?.status).toBe("done");
+	});
+
+	/**
+	 * A cell that ran out of quota is **not a failed cell** and **not a done cell**.
+	 *
+	 * 背景（2026-12-11 全面审计，缺陷 P0-a）：serve 路径上 `launch()` 的**退出码
+	 * 被丢弃** ⇒ 退出码 3（`EXIT_RATE_LIMITED`，配额用完）到了队列这里就是
+	 * 「没抛异常」⇒ 队列把它记成 **`done`** ⇒ **一格根本没跑成的样本被记成了
+	 * 有效样本**（假成功）⇒ 而且它没有 `error` 字样 ⇒ 页面看不出任何异常。
+	 *
+	 * 规则：**配额用完是缺样本，不是坏样本** —— 它要单独一个具名状态，
+	 * 让页面说「配额用完，等恢复后重跑这一格」，而不是说「完成」。
+	 */
+	it("a cell that ran out of quota is 'rate_limited', not 'done' and not 'failed'", async () => {
+		const queue = new PlanQueue({});
+		queue.start(CELLS, async (cell) =>
+			cell.seed === 2 ? EXIT_RATE_LIMITED : 0,
+		);
+		await queue.waitForIdle();
+		const st = queue.getState();
+		const second = st.cells[1]!;
+		expect(second.status).toBe("rate_limited");
+		// 缺样本 ≠ 坏样本 ⇒ 不进 failed 计数
+		expect(st.failed).toBe(0);
+		expect(st.rateLimited).toBe(1);
+		// 这一格**确实结束了**（不是还在飞）
+		expect(st.completed).toBe(3);
+		// 队列整体：既没有失败，也不是全好 ⇒ 单独一个状态
+		expect(st.status).toBe("rate_limited");
+	});
+
+	it("a cell that ends normally is still 'done' (the exit code changes nothing else)", async () => {
+		const queue = new PlanQueue({});
+		queue.start(CELLS, async () => 0);
+		await queue.waitForIdle();
+		const st = queue.getState();
+		expect(st.cells.every((c) => c.status === "done")).toBe(true);
+		expect(st.status).toBe("done");
+		expect(st.rateLimited).toBe(0);
 	});
 
 	it("refuses a second plan while one is in flight", async () => {

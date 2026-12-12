@@ -1357,6 +1357,14 @@ window.UI = {
   barDescriptor, barWidth, barSignedWidth, barFillClass,
   // i18n
   term, termUnit, exclusionText, bindLocale, bumpLocale,
+  /**
+   * The language counter's **value**, as a function.
+   *
+   * 为什么是函数而不是 counter 对象：Alpine 的响应式依赖建立在**被读的属性**上
+   * ⇒ 必须读 `.v` ⇒ 只把对象传出去（不读它的属性）**不会**建立依赖 ⇒
+   * 切语言后已经算好的文案不会重算。
+   */
+  localeTick: () => localeCounterRef().v,
   // the one verdict card
   verdictCard, verdictValueText, verdictCiText, verdictNeedText, nextStepText, VERDICT_STATES,
   VERDICT_STATE_WORDS,

@@ -479,6 +479,21 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **A comparison cell that ran out of quota is no longer recorded as a finished cell.** The
+  launcher returns an exit code - `3` means the provider's quota ran out - and the serve path
+  used to throw it away. The queue then saw a cell that had not thrown, and wrote it down as
+  done: a cell that never ran became a measured sample, with nothing on the page to show that
+  it was missing. It now has a state of its own, "the quota ran out", which is counted apart
+  from failures because the quota comes back and the cell can be run again.
+- **A run that ends before the start call returns stays ended.** The supervisor marked the run
+  as running after the start call returned, so a launcher that returned at once had its ending
+  overwritten - the run showed as running forever on the page, and the exit code was lost.
+- **The comparison page can now change language without leaving half-translated sentences.**
+  The lookup this page used did not read the language counter, so the wording it had already
+  computed stayed in the old language. A guard now checks every file that looks a term up.
+
+### Fixed
+
 - **The written session now says which price gap it was in.** A session's totals have two
   writers - one when the run ends, one after every decision - and the session store replaces the
   totals wholesale, so the second erased what the first had written. The file on disk said

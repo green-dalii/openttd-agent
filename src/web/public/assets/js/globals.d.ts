@@ -102,6 +102,11 @@ interface UiModule {
 	 */
 	bumpLocale(): void;
 	/**
+	 * The language counter's value — read it to make a lookup depend on the
+	 * language (the reactive dependency is the **read** of `.v`).
+	 */
+	localeTick(): number;
+	/**
 	 * The **one** verdict card (D165–D167): the server's card projected into
 	 * words and numbers (the verdict's word by **id**, the four states, the
 	 * named reasons). Returns null when the server sent no card.

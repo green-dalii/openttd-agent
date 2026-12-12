@@ -24,6 +24,15 @@ export interface RunStatus {
 	startedAt: number | null;
 	error: string | null;
 	/**
+	 * How the run ended, in the runner's own words: `0` is a normal end, `3` is
+	 * "the provider's quota ran out" (`EXIT_RATE_LIMITED`).
+	 *
+	 * Why it has to be kept (2026-12-11 audit, defect P0-a): the launcher
+	 * returns it and somebody used to throw it away, so a cell that never ran
+	 * because the quota ran out looked exactly like a cell that ran fine.
+	 */
+	exitCode: number | null;
+	/**
 	 * 暂停的**来源**：`"dashboard"`（页面按钮）或 `"agent"`（agent 自己调用了 `set_pause`）。
 	 *
 	 * 为什么必须区分（2026-09-23 真实事故）：一个长跑在 **turn 90 被 agent 自己暂停**，
@@ -44,7 +53,11 @@ export interface RunHooks {
 	/** Resume the game and the decision cadence. */
 	resume?: () => void;
 	/** Called by the run when it has fully finished. */
-	onStopped?: () => void;
+	/**
+	 * The run has ended. The code says **how** it ended (`0` normal, `3` the
+	 * quota ran out) — it is `null` when the run could not even start.
+	 */
+	onStopped?: (exitCode?: number | null) => void;
 	/**
 	 * Ask the running game for the **full** industry / cargo list.
 	 *
@@ -70,12 +83,27 @@ export interface SupervisorOptions {
 
 export class RunSupervisor {
 	private readonly opts: SupervisorOptions;
+	/**
+	 * Whether this round has already ended.
+	 *
+	 * 为什么要记这个（2026-12-11 审计，缺陷 P0-a 的第二层）：`start()` 在
+	 * `await opts.start(...)` **之后**才把状态置成 `running`；而 launcher
+	 * 可以**立即返回**（脚本化、测试、或一次被门禁拒绝的运行）⇒
+	 * 于是 `markFinished()` 先跑（状态回到 `idle`、退出码记下），
+	 * `start()` 随后才把状态改回 `running` 并**把退出码清成 null** ⇒
+	 * **一个已经结束的 run 在页面上永远显示「运行中」**。
+	 *
+	 * ⇒ 结束的事实先到，就不再把它覆盖回去。
+	 */
+	private finished = false;
+
 	private cur: RunStatus = {
 		state: "idle",
 		mode: null,
 		sessionId: null,
 		startedAt: null,
 		error: null,
+		exitCode: null,
 	};
 	private hooks: RunHooks = {};
 	/** Waiters for "the run has finished" (the plan queue's cells). */
@@ -107,9 +135,10 @@ export class RunSupervisor {
 		if (this.canControl() || this.cur.state === "starting") {
 			throw new Error(`a run is already running (mode=${this.cur.mode})`);
 		}
+		this.finished = false;
 		this.set({ state: "starting", mode, sessionId: null, startedAt: null, error: null });
 		const hooks: RunHooks = {
-			onStopped: () => this.markFinished(),
+			onStopped: (exitCode) => this.markFinished(exitCode),
 		};
 		try {
 			await this.opts.start(mode, hooks, knobs);
@@ -120,7 +149,13 @@ export class RunSupervisor {
 			throw e;
 		}
 		this.hooks = hooks;
-		this.set({ state: "running", startedAt: Date.now(), error: null });
+		// The run may already have ended while `opts.start` was still running
+		// (a launcher that returns at once). Then the ending is the truth and
+		// this must not overwrite it — not the state, not the exit code.
+		if (this.finished) return;
+		// A new run must not inherit the previous one's ending (the queue reads
+		// this after `waitForIdle`).
+		this.set({ state: "running", startedAt: Date.now(), error: null, exitCode: null });
 	}
 
 	/**
@@ -185,9 +220,17 @@ export class RunSupervisor {
 	}
 
 	/** The run has fully finished (also used by tests). */
-	markFinished(): void {
+	markFinished(exitCode: number | null = null): void {
+		this.finished = true;
 		this.hooks = {};
-		this.set({ state: "idle", mode: null, sessionId: null, startedAt: null, error: null });
+		this.set({
+			state: "idle",
+			mode: null,
+			sessionId: null,
+			startedAt: null,
+			error: null,
+			exitCode,
+		});
 	}
 
 	private set(patch: Partial<RunStatus>): void {

@@ -183,6 +183,13 @@ export interface ServeHandle {
 	port: number;
 	supervisor: RunSupervisor;
 	/**
+	 * The comparison queue, so its state can be read without going through HTTP.
+	 *
+	 * 为什么暴露（2026-12-11 审计，缺陷 P0-a）：队列状态里有**缺样本**的格子
+	 * （`rate_limited`）⇒ 谁要判「这个计划有没有真的测到东西」就得能读它。
+	 */
+	planQueue: PlanQueue;
+	/**
 	 * The next-run preview, resolved server-side.
 	 *
 	 * Exposed on the handle (not only through HTTP) so the preview and the
@@ -411,6 +418,9 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 				// One cell = one complete run; the next cell waits for it.
 				await supervisor.start("agent", { ...shared, seed: cell.seed, model: cell.model });
 				await supervisor.waitForIdle();
+				// How it ended: the queue needs to know that a cell which ran
+				// out of quota produced **no sample** (it is not a failure).
+				return supervisor.state().exitCode ?? 0;
 			},
 		);
 		return { plan, problems: [], state: planQueue.getState() };
@@ -540,9 +550,15 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 			// Run in the background: the supervisor tracks completion via onStopped.
 			// `scopedCfg`（已合并当前 llm.json + 本局旋钮）而不是启动时那份：
 			// 否则门禁放行、运行却用旧配置。
+			// The exit code says how the run ended (3 = the quota ran out).
+			// It used to be thrown away here, so a cell that never ran because
+			// the quota ran out was recorded as a cell that ran fine (P0-a).
 			void launch(mode, scopedCfg, runOpts)
-				.catch((e) => console.error(`[serve] run failed: ${e instanceof Error ? e.message : e}`))
-				.finally(() => hooks.onStopped?.());
+				.then((code) => hooks.onStopped?.(code))
+				.catch((e) => {
+					console.error(`[serve] run failed: ${e instanceof Error ? e.message : e}`);
+					hooks.onStopped?.(null);
+				});
 		},
 	});
 
@@ -612,6 +628,7 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 	return {
 		port: web.actualPort,
 		supervisor,
+		planQueue,
 		preview: (knobs?: RunKnobInput) => previewRun(knobs),
 		done,
 		async stop() {

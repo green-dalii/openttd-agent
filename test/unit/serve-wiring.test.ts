@@ -61,6 +61,88 @@ async function captureStartOpts(serveOpts: Parameters<typeof runServe>[1]) {
 	return captured;
 }
 
+/**
+ * The exit code has to survive the trip from the launcher.
+ *
+ * 背景（2026-12-11 全面审计，缺陷 P0-a）：`launch()` 返回退出码（`3` =
+ * 配额用完），`serve.ts` 以前把它**丢掉** ⇒ 队列看到的就是「没抛异常」⇒
+ * 那一格被记成 **`done`** ⇒ **一格根本没跑成的样本被当成了有效样本**，
+ * 而且页面看不出任何异常（没有 error 字样）。
+ *
+ * 这个测试盯住那条**接线**，因为丢一个返回值正是这种缺陷的形状：
+ * 每一步单独看都对，合起来就少了一样东西。
+ */
+describe("serve 接线: 退出码必须传到 supervisor", () => {
+	it("launcher 返回 3（配额用完）⇒ supervisor 记下 3（不是「正常结束」）", async () => {
+		const handle = await runServe(cfg(), {
+			skipPreflight: true,
+			// The gate refuses a run with no provider; the scripted demo is the
+			// documented way to start without one. The launcher below is a fake,
+			// so nothing actually runs.
+			offlineDemo: true,
+			launcher: (async () => 3) as unknown as NonNullable<
+				NonNullable<Parameters<typeof runServe>[1]>["launcher"]
+			>,
+		});
+		try {
+			await handle.supervisor.start("agent");
+			for (let i = 0; i < 50 && handle.supervisor.state().state !== "idle"; i++) {
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			expect(handle.supervisor.state().exitCode).toBe(3);
+		} finally {
+			await handle.stop();
+		}
+	});
+
+	/**
+	 * A run that ends before `start()` returns must stay ended.
+	 *
+	 * 背景（2026-12-11 全面审计，缺陷 P0-a 的第二层）：`start()` 在
+	 * `await opts.start(...)` **之后**才把状态置成 `running`；launcher 立即
+	 * 返回时，结束先到、`start()` 后到 ⇒ 状态被改回 `running` ⇒ **一个已经
+	 * 结束的 run 在页面上永远显示「运行中」**，而且退出码被清掉。
+	 */
+	it("launcher 立即返回 ⇒ 状态是 idle（不是 running），退出码还在", async () => {
+		const handle = await runServe(cfg(), {
+			skipPreflight: true,
+			offlineDemo: true,
+			launcher: (async () => 3) as unknown as NonNullable<
+				NonNullable<Parameters<typeof runServe>[1]>["launcher"]
+			>,
+		});
+		try {
+			await handle.supervisor.start("agent");
+			for (let i = 0; i < 50 && handle.supervisor.state().state !== "idle"; i++) {
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			expect(handle.supervisor.state().state).toBe("idle");
+			expect(handle.supervisor.state().exitCode).toBe(3);
+		} finally {
+			await handle.stop();
+		}
+	});
+
+	it("launcher 返回 0 ⇒ supervisor 记下 0", async () => {
+		const handle = await runServe(cfg(), {
+			skipPreflight: true,
+			offlineDemo: true,
+			launcher: (async () => 0) as unknown as NonNullable<
+				NonNullable<Parameters<typeof runServe>[1]>["launcher"]
+			>,
+		});
+		try {
+			await handle.supervisor.start("agent");
+			for (let i = 0; i < 50 && handle.supervisor.state().state !== "idle"; i++) {
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			expect(handle.supervisor.state().exitCode).toBe(0);
+		} finally {
+			await handle.stop();
+		}
+	});
+});
+
 describe("serve 接线: Start 按钮转交给 runner 的参数", () => {
 	it("真机路径：Start 按钮走到底时 offlineDemo 确实到了 launcher", async () => {
 		// 全链路（serve → preflight → supervisor → launcher），不是只测纯函数。

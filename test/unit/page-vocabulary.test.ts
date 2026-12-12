@@ -130,6 +130,28 @@ describe("服务端排除原因的 id 必须有中文词条", () => {
 		expect(missing, `这些排除 id 没有中文词条（页面会漏出英文）：${missing.join(", ")}`).toEqual([]);
 	});
 
+	/**
+	 * The comparison queue's cell statuses are a **closed set from the server**.
+	 *
+	 * 背景（2026-12-11 全面审计，缺陷 P0-a）：服务端新增了 `rate_limited`
+	 * （配额用完 ⇒ 那一格**没跑成** ⇒ 缺样本）。如果页面把它当字符串直接显示，
+	 * 读者会看到 `rate_limited` —— 一个 raw id，**不是可读的事实**。
+	 */
+	it("比较队列的每个格子状态都有中文词条（页面不显示 raw id）", async () => {
+		const { PLAN_CELL_STATUSES } = await import("../../src/agent/plan-queue.js");
+		const table = vocab();
+		const missing = PLAN_CELL_STATUSES.filter((id) => !table[`planCell.status.${id}`]);
+		expect(missing, `这些格子状态没有中文词条（页面会漏出 raw id）：${missing.join(", ")}`).toEqual([]);
+	});
+
+	it("比较队列的缺样本文案也有中文词条", () => {
+		const table = vocab();
+		const missing = ["compare.queue.rateLimited", "compare.queue.noSample"].filter(
+			(id) => !table[id],
+		);
+		expect(missing, `这些队列文案没有中文词条：${missing.join(", ")}`).toEqual([]);
+	});
+
 	it("页面不把服务端的排除散文复制成第二份规范文案", () => {
 		const src = readFileSync(join(ASSETS, "locales.js"), "utf8");
 		// The whole-string table is for the **page's own** English literals. The

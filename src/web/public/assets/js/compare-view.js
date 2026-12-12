@@ -116,9 +116,47 @@
    * 页面不重写词表：十类成因的名字与含义由服务端给（`describeOutcome`），这里只照抄。
    * 旧记录里没有这一项（`outcomeDistribution`）时退回空数组——不是自己编一份。
    */
-  /** The server-owned wording, localised by id (B5); the server's text is the fallback. */
+  /**
+   * The server-owned wording, localised by id (B5); the server's text is the fallback.
+   *
+   * 为什么这里要**读语言计数器**（与 `common.js` 的全局 `term()` 一致）：
+   * 查表层本身必须是语言的**响应式依赖** ⇒ 否则切语言后，已经算好的文案
+   * 不会重算 ⇒ 页面上会留下半中半英的句子（2026-12-11 真机验收发现）。
+   */
   function term(id, fallback) {
+    // Read the counter ⇒ the caller re-runs when the language changes.
+    const tick = window.UI && typeof window.UI.localeTick === "function" ? window.UI.localeTick() : null;
+    void tick;
     return window.UI && typeof window.UI.term === "function" ? window.UI.term(id, fallback) : fallback;
+  }
+
+  /**
+   * The comparison queue's cell statuses, in English.
+   *
+   * 为什么需要这张表（2026-12-11 审计）：`term()` 在**英文界面**下直接返回
+   * fallback ⇒ fallback 必须是**可读的话** ⇒ raw id（`rate_limited`）不是
+   * 读者能行动的事实，只是实现细节。
+   *
+   * 形状与 `terms.js` 里的中文词条一一对应（同一个 id，两种语言）。
+   */
+  const PLAN_CELL_STATUS_WORDS = {
+    pending: "waiting",
+    running: "running",
+    done: "finished",
+    failed: "failed",
+    skipped: "skipped",
+    rate_limited: "no sample (the quota ran out)",
+  };
+
+  /**
+   * One cell's status, in the reader's language.
+   *
+   * 为什么是**渲染时**查表而不是提前算好：提前算好的文案在切语言后不会重算
+   * ⇒ 页面会留下半中半英的句子。查表放在渲染路径里，语言一变就重算。
+   */
+  function planCellStatusText(status) {
+    const id = String(status ?? "pending");
+    return term(`planCell.status.${id}`, PLAN_CELL_STATUS_WORDS[id] ?? "unknown");
   }
 
   /**
@@ -728,11 +766,18 @@
       status: String(state.status ?? "idle"),
       text: `${state.completed ?? 0}/${state.total ?? 0} cells`,
       failed: Number(state.failed ?? 0),
+      // Cells that never ran because the provider's quota ran out. They are
+      // **missing samples**, not failures: the page has to say so, or the plan
+      // looks finished while a cell was never measured.
+      rateLimited: Number(state.rateLimited ?? 0),
       current: state.current ? `${state.current.model} (seed ${state.current.seed})` : "",
       cells: cells.map((c) => ({
         model: String(c.model ?? ""),
         seed: Number(c.seed ?? 0),
         status: String(c.status ?? "pending"),
+        // The status is a **closed set from the server** ⇒ the page looks it up
+        // by id. It must never show the raw id: "rate_limited" is a fact about
+        // the run, not something a reader can act on.
         error: String(c.error ?? ""),
       })),
     };
@@ -822,6 +867,7 @@
     planCells,
     planProblems,
     planQueueState,
+    planCellStatusText,
     modelRows,
     normalizedRows,
     normalizedRunRows,

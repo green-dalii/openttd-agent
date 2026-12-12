@@ -173,7 +173,20 @@
           <span x-text="planQueue().text"></span>
           <span x-show="planQueue().current" x-text="' — now running ' + planQueue().current"></span>
           <span x-show="planQueue().failed" x-text="' — ' + planQueue().failed + ' cell(s) failed'"></span>
+          <span
+            x-show="planQueue().rateLimited"
+            x-text="' — ' + term('compare.queue.rateLimited', '{0} cell(s) ran out of quota and did not run').replace('{0}', planQueue().rateLimited)"
+          ></span>
           <span x-show="planQueue().status === 'done'" x-text="' — every cell finished'"></span>
+          <!-- A cell that never ran is a **missing sample**, not a result. The
+               page lists those cells so a reader can see which world is absent. -->
+          <template x-if="missingCells.length">
+            <ul class="cmp-queue-missing">
+              <template x-for="c in missingCells" :key="c.model + '-' + c.seed">
+                <li x-text="c.model + ' · seed ' + c.seed + ' — ' + planCellStatusText(c.status)"></li>
+              </template>
+            </ul>
+          </template>
         </p>
       </div>
     </section>

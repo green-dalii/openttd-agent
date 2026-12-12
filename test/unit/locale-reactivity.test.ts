@@ -19,7 +19,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 import { PUBLIC_DIR } from "../../src/web/server.js";
@@ -93,6 +93,33 @@ describe("本地化值必须随语言重算", () => {
 		h.reads.length = 0;
 		h.term("outcome.delivered", "Delivered");
 		expect(h.reads, "term() 没有读语言计数器 ⇒ 切语言后不会重算").toContain("v");
+	});
+
+	/**
+	 * Every file that looks a term up must depend on the language.
+	 *
+	 * 背景（2026-12-11 真机验收，缺陷 P0-a 的连带发现）：`compare-view.js` 有
+	 * 一个**自己的** `term()`（用来查服务端的 id）⇒ 它没有读语言计数器 ⇒
+	 * **切语言后该页已经算好的文案不会重算** ⇒ 页面留下半中半英的句子。
+	 *
+	 * 为什么这条必须**对所有文件**成立：每个视图都可能有自己的 `term()`，
+	 * 而漏掉一个就是一处静默的漂移 ⇒ 逐个文件人工检查会漏。
+	 */
+	it("每个自己定义了 term() 的文件都必须读语言计数器", () => {
+		const files = readdirSync(join(PUBLIC_DIR, "assets/js")).filter((f) => f.endsWith(".js"));
+		const offenders: string[] = [];
+		for (const f of files) {
+			const src = readFileSync(join(PUBLIC_DIR, "assets/js", f), "utf8");
+			// A file-local `term` (not the global one in common.js).
+			if (!/function term\s*\(/.test(src)) continue;
+			if (f === "common.js") continue; // the global one is the reference
+			// The lookup must read the language counter (the reactive `.v`).
+			if (!/localeTick|counterRef|localeCounter/.test(src)) offenders.push(f);
+		}
+		expect(
+			offenders,
+			`这些文件自己的 term() 没有读语言计数器 ⇒ 切语言后不会重算：${offenders.join(", ")}`,
+		).toEqual([]);
 	});
 
 	it("切语言会推动那个计数器（⇒ 依赖它的地方重算）", () => {
