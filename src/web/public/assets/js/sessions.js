@@ -77,6 +77,9 @@
               xTitle: U.term("chart.x.runs", "run"),
               area: false,
               height: 200,
+              // 无障碍：名字是这一节的标题，描述是图下那句口径说明。
+              labelledBy: "training-heading",
+              describedBy: "training-note",
             });
           });
         },

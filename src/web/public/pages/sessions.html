@@ -61,7 +61,7 @@
       <span class="dim">is it getting better &mdash; and why a run does not count</span></div>
 
     <section class="panel" id="training">
-      <div class="panel-head"><h2>TRAINING</h2>
+      <div class="panel-head"><h2 id="training-heading">TRAINING</h2>
         <span class="dim" x-text="trainingSeries(metrics).verdict">…</span></div>
       <!-- 一张全 0 的图传达 0 字节信息，还像是渲染失败（审计 A11）。全 0 时给陈述句。 -->
       <!-- The training chart is drawn with the site's one chart implementation
@@ -91,7 +91,7 @@
           </span>
         </div>
       </div>
-      <p class="dim">deliveredRun = cargo + passengers delivered per run window (game days). Filled points are comparable runs;
+      <p class="dim" id="training-note">deliveredRun = cargo + passengers delivered per run window (game days). Filled points are comparable runs;
         hollow points are excluded, each with its named reason (a stopped run is not a failed run).</p>
     </section>
     </div><!-- /.sec -->
@@ -406,7 +406,7 @@
          名字与位置要对得上内容：它管的是**记忆**（lessons / strategies），
          所以它住在 History 里，而不是一个叫 "Evolution" 的独立页（F9）。 -->
     <section class="memory-section" x-data="evolution">
-    <div class="group" id="memory"><h2>Memory</h2><div class="rule"></div>
+    <div class="group" id="memory"><h2 id="memory-heading">Memory</h2><div class="rule"></div>
       <span class="dim">what the agent remembers across games — the lessons and the strategy candidates</span></div>
 
     <p class="notice" x-show="error" x-text="error"></p>
@@ -502,7 +502,7 @@
            点与点**不连线**（每一对互相独立）⇒ 连线会画出不存在的连续性。 -->
       <div class="chart-box" x-show="pairedDiffChart().labels.length">
         <div id="evo-paired-diff" x-ref="pairedDiff" x-effect="drawPairedDiff()"></div>
-        <p class="dim" x-text="pairedDiffCaption()"></p>
+        <p class="dim" id="paired-diff-note" x-text="pairedDiffCaption()"></p>
       </div>
       <template x-for="e in pairedExclusions()" :key="e.key">
         <p class="dim">
@@ -519,19 +519,19 @@
     <!-- ========================= ② across games ========================= -->
     <section class="panel" x-show="!loading && !error && metrics().length">
       <div class="panel-head">
-        <h2>Across games</h2>
+        <h2 id="across-games-heading">Across games</h2>
         <span class="dim" x-text="gameRows().length + ' runs recorded'"></span>
       </div>
       <div class="chart-box"><div id="evo-chart" x-ref="evoChart" x-effect="drawCurve()"></div></div>
       <!-- 运营利润/日：**闸的度量**（策略质量）。现金是"公司还剩多少钱"，
            两者单位不同 ⇒ **各自一张图**（共用一把尺子就是撒谎）。 -->
-      <div class="chart-title dim">Operating profit per game day — the promotion gate's measure</div>
+      <div class="chart-title dim" id="op-chart-title">Operating profit per game day — the promotion gate's measure</div>
       <div class="chart-box"><div id="evo-op-chart" x-ref="evoOpChart" x-effect="drawOperating()"></div></div>
       <!-- 能力图：**一条线 / 一辆车**能运多少、能赚多少。
            单位不同的两条轴**一次只画一条**（共用一把尺子就是撒谎）；
            读数来自服务端（`normalizedSeries`）⇒ 页面不重算；
            不可比的局（没建线 / 老局没记分母）画成断点，不是 0。 -->
-      <div class="chart-title dim">Capability — what one line, one vehicle, or one decision delivered and earned</div>
+      <div class="chart-title dim" id="cap-chart-title">Capability — what one line, one vehicle, or one decision delivered and earned</div>
       <div class="group-by">
         <span class="dim">metric</span>
         <template x-for="m in ['delivered','operating']" :key="'cm-' + m">
@@ -547,11 +547,11 @@
         </template>
       </div>
       <div class="chart-box">
-        <p class="chart-cap" x-text="capabilityCaption()"></p>
+        <p class="chart-cap" id="cap-chart-note" x-text="capabilityCaption()"></p>
         <div id="evo-cap-chart" x-ref="evoCapChart" x-effect="drawCapability()"></div>
       </div>
       <div class="tbl-wrap">
-        <table class="tbl">
+        <table class="tbl" id="across-games-table">
           <thead><tr>
             <th>Session</th><th>Seed</th><th>LLM</th><th>Memory</th>
             <th>Cash</th><th>Operating/day</th><th>Lines</th>

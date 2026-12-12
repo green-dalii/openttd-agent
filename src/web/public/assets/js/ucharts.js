@@ -192,6 +192,168 @@
         : (v) => String(v);
   }
 
+  /* ----------------------------- a11y ----------------------------- */
+
+  /**
+   * The chart's **accessible identity**, as the page gives it.
+   *
+   * Why (2026-12-12 audit): a uPlot chart is a `<canvas>` inside a `<div>` ⇒
+   * a screen reader sees **nothing**: no name, no values, no way in. The
+   * canvas is a picture; the information is in the numbers.
+   *
+   * The page owns the wording (it knows the language and the metric's name),
+   * so the page passes **ids** of elements that already say it:
+   *   - `labelledBy`: the visible heading of the chart ("Cash history") ⇒ the
+   *     chart announces itself with the heading's (already translated) text.
+   *   - `describedBy`: the table or note that carries the same numbers ⇒ the
+   *     reader can go from the picture to the numbers.
+   *   - `label`: a literal fallback when the page has no heading to point at.
+   *
+   * Why ids and not sentences: the page's headings are translated by the
+   * i18n layer (the DOM text is translated in place) ⇒ pointing at them
+   * keeps **one** wording for the heading and the chart.
+   */
+  function a11yOf(cfg) {
+    const c = cfg || {};
+    return {
+      labelledBy: c.labelledBy ? String(c.labelledBy) : "",
+      describedBy: c.describedBy ? String(c.describedBy) : "",
+      label: c.label ? String(c.label) : "",
+    };
+  }
+
+  /** The last finite value of a data column (null when the column has none). */
+  function lastFinite(column) {
+    if (!Array.isArray(column)) return null;
+    for (let i = column.length - 1; i >= 0; i--) {
+      const n = Number(column[i]);
+      if (column[i] !== null && column[i] !== undefined && Number.isFinite(n)) return n;
+    }
+    return null;
+  }
+
+  /**
+   * The chart's **text equivalent** — the numbers a reader cannot see.
+   *
+   * What it says: each series' name (already localized by the page) and its
+   * **latest** value, formatted by the same formatter the axis uses ⇒ the
+   * spoken number and the printed number are the same number.
+   *
+   * A missing reading is written as "—" (the same mark the legend uses) ⇒
+   * "not measured" never reads as zero.
+   *
+   * The name goes through the i18n runtime **here** (and not only in the
+   * legend): the legend is a DOM text node ⇒ the language switch translates
+   * it in place; an `aria-label` is an **attribute** ⇒ nothing translates it
+   * for us ⇒ a raw English series name would leave English in the DOM of the
+   * Chinese interface.
+   */
+  function chartSummaryText(built) {
+    const b = built || {};
+    const opts = b.opts || {};
+    const series = opts.series || [];
+    const data = b.data || [];
+    const parts = [];
+    for (let i = 1; i < series.length; i++) {
+      const s = series[i] || {};
+      const v = lastFinite(data[i]);
+      const text =
+        v === null
+          ? "—"
+          : typeof s.value === "function"
+            ? s.value(null, v)
+            : String(v);
+      const name = s.label ? translated(s.label) : "";
+      parts.push(name ? `${name}: ${text}` : text);
+    }
+    return parts.join("; ");
+  }
+
+  /**
+   * Translate a source string through the page's i18n runtime, if there is one.
+   *
+   * The runtime is **optional**: the chart module must work without it (the
+   * unit tests run in a bare sandbox, and a page may load the charts before
+   * the i18n runtime) ⇒ a missing runtime means "the source text", never an
+   * exception.
+   */
+  function translated(text) {
+    const src = String(text);
+    try {
+      if (typeof window !== "undefined" && window.I18n && typeof window.I18n.t === "function") {
+        return String(window.I18n.t(src));
+      }
+    } catch {
+      /* the runtime is optional */
+    }
+    return src;
+  }
+
+  /**
+   * Put the chart's identity on the DOM: role, keyboard reach, name, and the
+   * pointer to the equivalent table/note.
+   *
+   * `role="img"` says "this element is a picture; its text equivalent is the
+   * name and the description" ⇒ the reader gets the numbers instead of
+   * nothing. `tabindex="0"` makes the chart **reachable by keyboard** (the
+   * zoom buttons are real buttons; the chart itself carries the readout).
+   */
+  function applyChartA11y(el, built, a11y) {
+    if (!el || typeof el.setAttribute !== "function") return;
+    const a = a11y || {};
+    el.setAttribute("role", "img");
+    if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0");
+    // `aria-labelledby` wins over `aria-label` ⇒ when the page points at a
+    // heading, that heading's (translated) text is the name.
+    if (a.labelledBy) el.setAttribute("aria-labelledby", a.labelledBy);
+    else el.removeAttribute("aria-labelledby");
+    if (a.describedBy) el.setAttribute("aria-describedby", a.describedBy);
+    else el.removeAttribute("aria-describedby");
+    const label = a.label || chartSummaryText(built) || (built && built.emptyText ? translated(built.emptyText) : "");
+    if (label) el.setAttribute("aria-label", label);
+    else el.removeAttribute("aria-label");
+    // 记住这次的数据：切语言时用它重算名字（属性不会自己被翻）。
+    el.__chartBuilt = built;
+  }
+
+  /** Every chart on the page, so a language switch can re-label it. */
+  const mounted = new Set();
+  /** Whether the language hook is already installed (install it once). */
+  let localeHooked = false;
+
+  /**
+   * Re-label every mounted chart after a language switch.
+   *
+   * Why this exists: the **legend** is a DOM text node ⇒ the i18n layer
+   * translates it in place. The `aria-label` is an **attribute** ⇒ nothing
+   * translates it ⇒ without this the Chinese interface kept an English
+   * summary in the DOM (measured: "Cash at end: £94.15k" while the legend
+   * next to it said 期末现金).
+   */
+  function relabelAll() {
+    for (const el of mounted) {
+      const built = el && el.__chartBuilt;
+      if (!built) continue;
+      try {
+        applyChartA11y(el, built, built.a11y);
+      } catch {
+        /* one broken chart must not stop the others */
+      }
+    }
+  }
+
+  /** Install the language hook once (the runtime may not exist yet). */
+  function ensureLocaleHook() {
+    if (localeHooked) return;
+    if (typeof window === "undefined" || !window.I18n || typeof window.I18n.onChange !== "function") return;
+    localeHooked = true;
+    try {
+      window.I18n.onChange(relabelAll);
+    } catch {
+      localeHooked = false;
+    }
+  }
+
   /* --------------------------- line charts --------------------------- */
 
   /**
@@ -223,7 +385,15 @@
       rows.push(row);
     }
     const hasAny = series.some((s) => (s && s.data ? s.data.length : 0) > 0);
-    if (!hasAny) return { kind: "line", empty: true, emptyText: "no history yet — points appear as the run progresses" };
+    if (!hasAny) {
+      return {
+        kind: "line",
+        empty: true,
+        emptyText: "no history yet — points appear as the run progresses",
+        // 空状态也要有身份（标题/表的指针）⇒ 否则空图既没名字也没去处。
+        a11y: a11yOf(c),
+      };
+    }
     return {
       kind: "line",
       data: rows,
@@ -236,6 +406,8 @@
       // 决策标记（可选）：画成曲线上的一根根竖线。放在配置里 ⇒ 新决策只重画竖线，
       // 不重建图（重建会丢掉读者刚拖出来的缩放）。
       markers: Array.isArray(c.markers) ? c.markers : [],
+      // 图表的无障碍身份（页面给 id，见 `a11yOf`）。
+      a11y: a11yOf(c),
     };
   }
 
@@ -553,6 +725,8 @@
       // The x axis's name: the legend's x cell says it at rest (see
       // `setLegendX`), so the reader knows what the numbers below it are.
       xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
+      // 图表的无障碍身份（页面给 id，见 `a11yOf`）。
+      a11y: a11yOf(c),
     };
   }
 
@@ -650,7 +824,13 @@
       });
     }
     if (!items || items.length === 0) {
-      return { kind: "stackedArea", empty: true, emptyText: "no turns recorded yet" };
+      return {
+        kind: "stackedArea",
+        empty: true,
+        emptyText: "no turns recorded yet",
+        // 空状态也要有身份（标题/表的指针）。
+        a11y: a11yOf(c),
+      };
     }
     return {
       kind: "stackedArea",
@@ -659,6 +839,8 @@
       // The x axis's name (see `setLegendX`).
       xTitle: c.xTitle === undefined ? "" : String(c.xTitle),
       range: { unit: c.rangeUnit || "turns", label: c.rangeLabel || null },
+      // 图表的无障碍身份（页面给 id，见 `a11yOf`）。
+      a11y: a11yOf(c),
     };
   }
 
@@ -853,6 +1035,12 @@
     p.className = "chart-empty";
     p.textContent = text;
     el.replaceChildren(p);
+    // 空状态也是一张"图"：读屏必须听到**为什么**是空的，而不是什么都没有。
+    if (typeof el.setAttribute === "function") {
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", translated(text));
+      if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0");
+    }
   }
 
   /* ------------------------------ zoom UI ------------------------------ */
@@ -1276,6 +1464,9 @@
   /** Mount `build()`'s uPlot instance, destroying whatever was there before. */
   function mount(el, build) {
     if (!el || !uplotAvailable()) return null;
+    // 登记自己：切语言时靠这张名单给每张图重算名字（属性不会自己被翻）。
+    mounted.add(el);
+    ensureLocaleHook();
     if (hostCannotRenderChildren(el)) {
       // Loud, because the failure mode is otherwise completely silent.
       if (typeof console !== "undefined" && console.error) {
@@ -1297,7 +1488,11 @@
     }
     // 翻译层判定"没有可画的数据" → 空状态（并且不再构造 uPlot）。
     if (built.empty) {
+      // 先写身份（heading/表），再写空状态的理由 ⇒ 读屏听到的是**为什么空**。
+      applyChartA11y(el, built, built.a11y);
       showEmpty(el, built.emptyText || "no data yet — this chart fills in as the run progresses");
+      // `showEmpty` 走过 `destroy` ⇒ 重新登记（否则切语言时这张空图不会被重写）。
+      mounted.add(el);
       return null;
     }
     // **复用路径**：形状没变就不重建，只 `setData`（数据也没变则完全不动）。
@@ -1324,6 +1519,8 @@
         chartCfg.set(el, Object.assign({}, built.range || {}, { markers: built.markers || [] }));
         // 标记变了：更新实例上的标记并重画（不重建图 ⇒ 读者的缩放保住）。
         prev.__markers = built.markers || [];
+        // 无障碍身份也要跟着数据更新（读数会变）⇒ 名字里是**当前**的数。
+        applyChartA11y(el, built, built.a11y);
         try { prev.redraw(false, true); } catch { /* redraw is best-effort */ }
         return prev;
       }
@@ -1374,6 +1571,8 @@
       // series shows its latest value (uPlot's own "--" would say nothing).
       setLegendX(el, "", built.xTitle);
       writeLatestValues(el, built);
+      // 无障碍身份：role/名字/指向等价表格的指针（见 `applyChartA11y`）。
+      applyChartA11y(el, built, built.a11y);
       // 决策标记挂在实例上（插件每次 draw 读最新的）。
       instance.__markers = built.markers || [];
       // 形状/数据签名存下来，供下一次复用判断
@@ -1436,6 +1635,7 @@
     }
     instances.delete(el);
     chartCfg.delete(el);
+    mounted.delete(el);
     setZoomed(el, false);
     // 区间读数与图同寿：图没了还留着一行"1960-01 → 1960-05"就是**幽灵事实**。
     const host = el && el.parentElement;
@@ -1485,5 +1685,7 @@
     stackedLowerBounds: stackedLowerBounds,
     stackedUpperBounds: stackedUpperBounds,
     toStackedAreaData: toStackedAreaData,
+    // Exposed for tests: the chart's text equivalent (no DOM).
+    chartSummaryText: chartSummaryText,
   };
 })();

@@ -94,6 +94,9 @@
               xTitle: U.term("chart.x.runs", "run"),
               area: false,
               height: 200,
+              // 无障碍：图的名字是它自己的标题，描述指向**载着同一组数的表**。
+              labelledBy: "op-chart-title",
+              describedBy: "across-games-table",
             });
           });
         },
@@ -127,6 +130,9 @@
               xTitle: U.term("chart.x.runs", "run"),
               area: false,
               height: 200,
+              // 无障碍：标题说清"这张图画的是什么"，说明段说清口径。
+              labelledBy: "cap-chart-title",
+              describedBy: "cap-chart-note",
             });
           });
         },
@@ -159,6 +165,9 @@
               xTitle: U.term("chart.x.pairs", "pair"),
               area: false,
               height: 200,
+              // 无障碍：名字是 Memory 这一节，描述是图下的那句口径说明。
+              labelledBy: "memory-heading",
+              describedBy: "paired-diff-note",
             });
           });
         },
@@ -181,6 +190,9 @@
               xTitle: U.term("chart.x.runs", "run"),
               area: series.length === 1,
               height: 240,
+              // 无障碍：名字是这一节的标题，描述指向**载着同一组数的表**。
+              labelledBy: "across-games-heading",
+              describedBy: "across-games-table",
             });
           });
         },

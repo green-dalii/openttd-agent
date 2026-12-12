@@ -542,6 +542,9 @@
               // 决策标记：每次决策在曲线上的一根竖线（x = 采样序号）。
               // 标记放在**配置**里 ⇒ 新决策只重画竖线，不重建图（保住读者的缩放）。
               markers: this.decisionMarkers(),
+              // 无障碍：名字是这一节的标题，描述是图下的那句操作说明。
+              labelledBy: "cash-heading",
+              describedBy: "cash-note",
             });
           });
         },
@@ -567,6 +570,9 @@
               // The x axis's name: the legend's first cell says it at rest, so
               // the reader knows the numbers below it are per turn (not "x").
               xTitle: U.term("chart.x.turn", "turn"),
+              // 无障碍：名字是这一节的标题，描述指向**逐轮的明细表**（同一组数）。
+              labelledBy: "token-heading",
+              describedBy: "token-turns",
             });
           });
         },

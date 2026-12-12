@@ -11,6 +11,16 @@
 
 ### Added
 
+- **Every chart now has a name, a keyboard stop, and a pointer to the numbers.**
+  A uPlot chart is a canvas inside a div, so a screen reader found **nothing** there: no
+  title, no values, no way in. The chart host now carries `role="img"` and `tabindex="0"`,
+  is named by the heading it sits under (`aria-labelledby`) and points at the table that
+  carries the same numbers (`aria-describedby`). Where a page has no heading to point at,
+  the name is built from the series' names and their latest values - a missing reading reads
+  as a dash, never as zero. The name goes through the page's i18n runtime and is recomputed
+  when the language changes, because an attribute is not a text node and nothing translates
+  it for us.
+
 - **The Live page now answers "what did it build" with bars instead of a table of numbers.** The
   routes and the map's cargo sat inside the Diagnostics fold as bare numbers, so the reader had to
   open a fold and then compare the numbers in their head. Both moved into the main view, and every

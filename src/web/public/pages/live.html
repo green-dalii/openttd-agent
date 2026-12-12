@@ -181,11 +181,11 @@
          a canvas host would make them fallback content nobody renders. -->
     <section class="panel run-curve" x-show="!companiesEmpty()">
       <div class="panel-head">
-        <h2>Cash history</h2>
+        <h2 id="cash-heading">Cash history</h2>
         <div class="actions"><div x-ref="cashMetric"></div></div>
       </div>
       <div class="chart-box"><div id="chart" x-ref="cashChart" x-effect="drawCash()"></div></div>
-      <div class="legend">
+      <div class="legend" id="cash-note">
         <span class="lg dim" x-text="'showing ' + cashMetric"></span>
         <span class="lg dim">dashed lines mark decisions · drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset</span>
       </div>
@@ -808,7 +808,7 @@
     <section class="grid split-21">
       <div class="panel">
         <div class="panel-head">
-          <h2>Token usage</h2>
+          <h2 id="token-heading">Token usage</h2>
           <div class="actions">
             <div x-ref="tokenMetric"></div>
             <span class="dim" x-text="tokenSummary()"></span>
@@ -822,7 +822,7 @@
         </div>
         <h3>Per-turn detail</h3>
         <div class="scroll-y">
-          <table class="kv">
+          <table class="kv" id="token-turns">
             <tr><th>Turn</th><th class="num">In</th><th class="num">Out</th><th class="num">Reason</th>
               <th class="num">Cache</th><th class="num">Total</th><th class="num">Cost</th><th class="num">Steps</th></tr>
             <template x-for="r in turnRows()" :key="r.turn">
