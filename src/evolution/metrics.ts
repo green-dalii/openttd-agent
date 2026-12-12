@@ -974,16 +974,26 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 	// the memory variable. A run that asked to freeze but never got a single
 	// acknowledgement received no intervention, so it counts as control.
 	const frozeConfirmed = (m: (typeof real)[number]) => (m.freeze?.confirmed ?? 0) > 0;
-	const withLessons =
-		by === "freeze"
-			? measured.filter(frozeConfirmed)
-			: measured.filter((m) => (hasArm(m) ? m.arm === "treatment" : injectedSomething(m)));
+	// **Both arms are measured over the same window.**
+	//
+	// 为什么（2026-12-11 全面审计，缺陷 P0-b）：这一对曾经是
+	// `measured`（treatment）与 `real`（control）⇒ **两臂的观察窗口不等** ⇒
+	// 差值里混了两样东西：记忆的效应 + **窗口长度的差异** ⇒ 一个「记忆让局
+	// 变短」的效应会被读成「记忆让成绩变好」（短局少跑一段 ⇒ 花费少 ⇒ 均值高）。
+	// ⇒ 窗口规则（跑满声明的视界）必须**对两臂一样**。
+	const isTreatment = (m: (typeof real)[number]) =>
+		by === "freeze" ? frozeConfirmed(m) : hasArm(m) ? m.arm === "treatment" : injectedSomething(m);
+	const withLessons = measured.filter(isTreatment);
 	// Control arm = received NOTHING (neither lessons nor facts). Using only
 	// lessonsInjected here put facts-only runs in BOTH arms (m3e).
-	const withoutLessons =
-		by === "freeze"
-			? real.filter((m) => !frozeConfirmed(m))
-			: real.filter((m) => (hasArm(m) ? m.arm === "control" : !injectedSomething(m)));
+	const withoutLessons = measured.filter((m) => !isTreatment(m));
+	// How many runs the window rule removed **per arm** — the reader can then
+	// see whether the two arms lost the same number of worlds.
+	const shortByArm = { treatment: 0, control: 0 };
+	for (const m of horizonShort) {
+		if (isTreatment(m)) shortByArm.treatment += 1;
+		else shortByArm.control += 1;
+	}
 	// Same source for both arms, decided by whether the corrected figure exists
 	// on BOTH sides. Old rows predate `deliveredRun`; a comparison that silently
 	// used "run" for one arm and "raw" for the other would be exactly the kind of
@@ -1061,9 +1071,15 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 	if (scenarioNotReady.length > 0)
 		parts.push(`${scenarioNotReady.length} whose prebuilt scenario never became ready`);
 	if (horizonShortByWallClock.length > 0)
-		parts.push(`${horizonShortByWallClock.length} that hit the wall-clock cap before the horizon`);
+		parts.push(
+			`${horizonShortByWallClock.length} that hit the wall-clock cap before the horizon ` +
+				`(treatment ${shortByArm.treatment}, control ${shortByArm.control} - both arms use the same window rule)`,
+		);
 	if (horizonShortByProvider.length > 0)
-		parts.push(`${horizonShortByProvider.length} cut short by a provider failure (not the wall clock)`);
+		parts.push(
+			`${horizonShortByProvider.length} cut short by a provider failure (not the wall clock) ` +
+				`(treatment ${shortByArm.treatment}, control ${shortByArm.control} - both arms use the same window rule)`,
+		);
 	if (horizonUnknown.length > 0)
 		parts.push(`${horizonUnknown.length} with no recorded simulated horizon (unknown opportunity)`);
 	if (frozen.length > 0)

@@ -130,7 +130,6 @@ paired CV **62.8%**、需 **158 对**；重跑前后的读数差 **32.6/日** �
 
 | # | 事 | 事实（已回代码复核） | 影响面 | 修法的取舍 |
 |---|---|---|---|---|
-| P0-b | **`compareArms` 的两臂机会窗口不对称** | `src/evolution/metrics.ts:1193-1200`：treatment 臂用 `measured`（剔除未达视界与 prebuilt 未就绪），control 臂用 `real`（**全保留**）⇒ 两臂的**观测机会长度不同** ⇒ `moneyDelta`/`incomeDelta`/`deliveredDelta`/`meanDelivered`/Fisher/Mann-Whitney/bootstrap CI **全在不同窗口上比较**；披露计数也取自 `real`（含 control 臂的短局） | **只影响 Compare 页的 arms 面板**（with/without lessons 的两臂均值差）⇒ **N1 的配对结论不受影响**（`src/evolution/paired-arms.ts` **不调用** `compareArms`，它自己按 seed 配对） | ① control 臂也用 `measured` ⇒ **所有已发布的 arms 数字会变**（须重新解读历史结论）；② 披露计数按臂分别统计 |
 
 ## 5. Dashboard 呈现面（2026-12-04 用真实实验数据重做的一次审计）
 

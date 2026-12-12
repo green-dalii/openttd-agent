@@ -211,6 +211,62 @@ describe("compareArms 必须排除被中断的局（2026-09-12）", () => {
 	});
 });
 
+/**
+ * The two arms must be measured over the **same** window.
+ *
+ * 背景（2026-12-11 全面审计，缺陷 P0-b）：`compareArms` 里 treatment 臂取自
+ * `measured`（**排除**了「没跑到声明视界」的短局），control 臂取自 `real`
+ * （**包含**短局）⇒ **两臂的观察窗口不等** ⇒ 差值里混了两样东西：
+ * 记忆的效应 + **窗口长度的差异** ⇒ 一个「记忆让局变短」的效应会被读成
+ * 「记忆让成绩变好」（短局花的钱少 ⇒ 均值高）。
+ *
+ * 规则：**两臂用同一条窗口规则**；被这条规则排除的局**按臂**披露。
+ */
+describe("compareArms：两臂的观察窗口必须一样（2026-12-11 P0-b）", () => {
+	const mk = (over: Record<string, unknown>) => ({
+		id: "x", seed: 7, mode: "agent", status: "completed", startedAt: 0, durationMs: 1,
+		appVersion: "0", llmKind: "real", llmModel: "m", constructionDone: true,
+		money: 1000, vehicles: 1, stations: 2, decisions: 3, toolCalls: 1, toolFailures: 0,
+		totalTokens: 10, costTotal: 0,
+		memory: { lessonsInjected: 0, strategiesInjected: 0 },
+		...over,
+	}) as never;
+
+	/** A run that never reached its declared horizon (a shorter world). */
+	const short = (arm: "treatment" | "control", money: number) =>
+		mk({ arm, reachedHorizon: false, money, memory: { lessonsInjected: arm === "treatment" ? 3 : 0, strategiesInjected: 0 } });
+
+	it("control 臂里的短局不进平均（两臂同一条窗口规则）", () => {
+		const c = compareArms([
+			// treatment：3 局跑完视界
+			...["t1", "t2", "t3"].map((id) =>
+				mk({ id, arm: "treatment", reachedHorizon: true, money: 1000, memory: { lessonsInjected: 3, strategiesInjected: 0 } }),
+			),
+			// control：2 局跑完视界 + 1 局**短局**（钱多，因为它少跑了一段）
+			mk({ id: "c1", arm: "control", reachedHorizon: true, money: 1000, memory: { lessonsInjected: 0, strategiesInjected: 0 } }),
+			mk({ id: "c2", arm: "control", reachedHorizon: true, money: 1000, memory: { lessonsInjected: 0, strategiesInjected: 0 } }),
+			short("control", 9000),
+		]);
+		// 旧行为：control 臂 = 3 局，均值被那个 9000 拉高
+		expect(c.withoutLessons.count).toBe(2);
+		expect(c.withoutLessons.meanMoney).toBe(1000);
+	});
+
+	it("被窗口规则排除的局按臂披露（读者能看到每臂各丢了多少）", () => {
+		const c = compareArms([
+			...["t1", "t2", "t3"].map((id) =>
+				mk({ id, arm: "treatment", reachedHorizon: true, money: 1000, memory: { lessonsInjected: 3, strategiesInjected: 0 } }),
+			),
+			mk({ id: "c1", arm: "control", reachedHorizon: true, money: 1000, memory: { lessonsInjected: 0, strategiesInjected: 0 } }),
+			short("treatment", 500),
+			short("control", 9000),
+		]);
+		expect(c.note).toMatch(/window|horizon/i);
+		// 两臂各丢了多少，要能看出来
+		expect(c.note).toMatch(/1/);
+	});
+});
+
 describe("compareArms", () => {
 	/** `n` runs in one arm, with a given money and injection state. */
 	function arm(id: string, n: number, money: number, injected: number, seed = 7): GameMetric[] {

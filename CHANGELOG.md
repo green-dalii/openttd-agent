@@ -479,6 +479,19 @@ operating profit per game day rose from +4.57/+5.06 to **+48.27/+25.49**, and th
 
 ### Fixed
 
+- **The two arms of a comparison are now measured over the same window.** One arm took its runs
+  from the set that reached its declared horizon and the other took every run, including the
+  short ones. The difference between the arms therefore mixed two things: the effect of the
+  intervention and the length of the window. A run that stopped early spends less, so its mean is
+  higher - which is why a short run in one arm could read as the other arm being worse. On this
+  repository's own data the sign of the difference flipped: the control arm's mean went from
+  96511 over five runs to 50118 over four, and the difference went from -30501 to +15892.
+  **Numbers published under the old rule must not be mixed with the new ones.** The page now also
+  says, per arm, how many runs the window rule removed. The paired statistics do not use this
+  function, so the six-pair conclusion is unchanged.
+
+### Fixed
+
 - **A comparison cell that ran out of quota is no longer recorded as a finished cell.** The
   launcher returns an exit code - `3` means the provider's quota ran out - and the serve path
   used to throw it away. The queue then saw a cell that had not thrown, and wrote it down as
