@@ -11,6 +11,20 @@
 
 ### Added
 
+- **The dashboard no longer scrolls sideways on a narrow screen.** On a 430px-wide
+  window the History and Compare pages were wider than the viewport, so a reader had to
+  drag the page sideways to finish reading it. Four causes, all fixed: the wrapper around
+  wide tables had no styling at all, grid children refused to shrink, the header's brand
+  and navigation did not wrap, and the row of exclusion chips did not wrap. Wide content
+  now scrolls inside its own box, which is where it belongs; the page itself no longer
+  moves sideways.
+- **The smoke check now guards that.** Every page is loaded at 430px and must not overflow
+  the viewport, and no content may spill out of its own box. The check needs pages with
+  content, so the smoke check now writes a small synthetic ledger into its own temporary
+  data directory: without rows there are no wide tables, and without wide tables the
+  check would always pass. Breaking the wrapper rule on purpose makes the smoke check
+  fail, which is how we know it is not idling.
+
 - **Every chart now has a name, a keyboard stop, and a pointer to the numbers.**
   A uPlot chart is a canvas inside a div, so a screen reader found **nothing** there: no
   title, no values, no way in. The chart host now carries `role="img"` and `tabindex="0"`,

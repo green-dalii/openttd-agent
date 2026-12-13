@@ -25,7 +25,7 @@
  *         否则 CI 里会把环境失败误读成产品失败。
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -60,6 +60,7 @@ async function ensureDashboard() {
     );
   }
   spawnTmpDir = mkdtempSync(join(tmpdir(), "dashboard-smoke-"));
+  seedLedger(spawnTmpDir);
   const { spawn: spawnProc } = await import("node:child_process");
   spawned = spawnProc("pnpm", ["run", "cli", "--serve", "--web-port", String(port)], {
     env: { ...process.env, OPENTTD_DATA_DIR: spawnTmpDir },
@@ -80,6 +81,63 @@ async function ensureDashboard() {
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`the dashboard this script started never came up on ${url}`);
+}
+/**
+ * Give the smoke's dashboard a **ledger with rows** (2026-12-12).
+ *
+ * Why: the narrow-screen check is about **layout**, and layout needs content:
+ * an empty ledger renders empty tables ⇒ a wide table never appears ⇒ the check
+ * would pass without ever looking at the thing it is meant to protect (a wide
+ * table widening the page). The rows below are synthetic - they are a **fixture
+ * for the layout**, not a claim about any real run.
+ *
+ * The numbers are deliberately ordinary: the pages must show them as ordinary
+ * readings (a missing reading is "—", never 0), and the ids are long on purpose
+ * (the ledger's real ids are long too, and a short one would not stress the
+ * columns that actually overflow).
+ */
+function seedLedger(dataDir) {
+  const dir = join(dataDir, "evolution");
+  mkdirSync(dir, { recursive: true });
+  const rows = [];
+  for (const seed of [11, 33, 55]) {
+    for (const arm of ["control", "treatment"]) {
+      const started = 1765500000000 + seed * 1000 + (arm === "treatment" ? 500 : 0);
+      rows.push({
+        id: `20261212-120000-seed${seed}-${arm === "control" ? "aaaa" : "bbbb"}`,
+        seed,
+        mode: "agent",
+        status: "completed",
+        startedAt: started,
+        durationMs: 1500000,
+        appVersion: "0.6.0",
+        llmKind: "real",
+        llmModel: "smoke-fixture",
+        constructionDone: true,
+        money: 94150 + seed * 100,
+        income: 12000,
+        netCashFlow: 40000,
+        netCashFlowVerified: true,
+        profitPerDay: 13.5,
+        operatingProfit: 25000,
+        operatingProfitPerDay: 12.7 + (arm === "treatment" ? 4.3 : 0),
+        decisions: 3,
+        totalTokens: 120000,
+        toolCalls: 30,
+        toolFailures: 2,
+        lines: 4,
+        vehicles: 7,
+        stations: 3,
+        simulatedDays: 400,
+        deliveredRun: 4000 + seed * 10,
+        costTotal: 1.23,
+        costKnown: true,
+        pair: arm === "treatment" ? `seed-${seed}` : null,
+        arm: arm === "treatment" ? "treatment" : "control",
+      });
+    }
+  }
+  writeFileSync(join(dir, "metrics.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
 }
 function stopSpawned() {
   if (spawned && spawned.pid) {
@@ -597,6 +655,79 @@ for (const path of PAGE_URLS) {
 console.log("PAGES:", JSON.stringify(pageViews, null, 2));
 
 /* ======================================================================
+ * 窄屏不能出现**整页的横向滚动**（2026-12-12 真机 430px 实测）
+ * ----------------------------------------------------------------------
+ * 现象：窄屏（430px）下 `/sessions` 与 `/compare` 的整页宽于视口 ⇒ 读者得
+ * 左右拖页面才能看完一页内容。根因不止一个：包裹层 `.tbl-wrap` **没有样式**
+ * （宽表直接顶到页面上）、grid 的子项默认**不收缩**（`min-width: auto`）、
+ * 页头的品牌与导航不换行、长芯片行不换行。
+ *
+ * 为什么在这里查（而不是写单测）：这是**布局**的事，只有真实浏览器知道
+ * 视口宽度与元素的实际宽度 ⇒ 单测永远看不见它。
+ * 判定用**页面级**的溢出（`documentElement.scrollWidth`），不是单个元素：
+ * 宽表在自己的盒子里滚是**允许的**（`.chart-box`/`.tbl-wrap` 会滚），
+ * 页面整体横移才是缺陷。
+ * ====================================================================== */
+const NARROW_WIDTH = 430;
+await send("Emulation.setDeviceMetricsOverride", {
+  width: NARROW_WIDTH,
+  height: 900,
+  deviceScaleFactor: 2,
+  mobile: true,
+});
+const narrowViews = [];
+for (const path of PAGE_URLS) {
+  await send("Page.navigate", { url: new global.URL(path, URL).toString() });
+  await sleep(2500);
+  const res = await send("Runtime.evaluate", {
+    expression: `(() => {
+      // 页面级的横移：**读者得左右拖页面**才能看完。
+      const pageOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      // 元素级的溢出：内容从自己的盒子里**溢出来**（表格压到旁边的内容上）。
+      // 两种情况不���：**祖先里有滚动容器**（内容被那个容器收着，是允许的），
+      // 以及**折叠起来的 details**（里面的东西没排版，宽度是假的）。
+      const contained = (el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') return true;
+        }
+        return false;
+      };
+      const spill = [];
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.clientWidth === 0) continue;
+        if (el.scrollWidth <= el.clientWidth + 1) continue;
+        const cs = getComputedStyle(el);
+        if (cs.overflowX === 'auto' || cs.overflowX === 'scroll' || cs.overflowX === 'hidden') continue;
+        const det = el.closest('details');
+        if (det && !det.open) continue;
+        if (contained(el)) continue;
+        spill.push(el.tagName + '.' + (el.className || '') + ' ' + el.scrollWidth + '>' + el.clientWidth);
+      }
+      return { client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, pageOverflow, spill: spill.slice(0, 6) };
+    })()`,
+    returnByValue: true,
+  });
+  const v = res.result?.value || {};
+  const overflow = Number(v.scroll || 0) - Number(v.client || 0);
+  narrowViews.push({ path, client: v.client, scroll: v.scroll, overflow, spill: v.spill });
+  if (overflow > 1) {
+    pageProblems.push(`${path}: 窄屏（${NARROW_WIDTH}px）下整页横向溢出 ${overflow}px（页面被撑宽，读者得左右拖）`);
+  }
+  if (Array.isArray(v.spill) && v.spill.length) {
+    pageProblems.push(`${path}: 窄屏下内容从盒子里溢出来：${v.spill.join(" | ")}`);
+  }
+}
+// 回到桌面尺寸，后面的检查按桌面跑。
+await send("Emulation.setDeviceMetricsOverride", {
+  width: 1440,
+  height: 900,
+  deviceScaleFactor: 2,
+  mobile: false,
+});
+console.log("NARROW:", JSON.stringify(narrowViews, null, 2));
+
+/* ======================================================================
  * 语言切换（Issue #88）：中文界面要真的翻，切回英文要真的还原
  * ----------------------------------------------------------------------
  * 为什么单测给不了：翻译发生在**真实 DOM** 上（文本节点被替换），
@@ -834,12 +965,15 @@ const planPanel = await send("Runtime.evaluate", {
     const box = (el) => el ? Math.round(el.getBoundingClientRect().height) : 0;
     const previewBtn = [...document.querySelectorAll('.cmp-plan button')].find(b => /Preview the plan/.test(b.textContent));
     const notice = panel ? (panel.innerText || '') : '';
+    const whyNot = d && typeof d.planWhyNot === 'function' ? d.planWhyNot() : null;
     return {
       panelVisible: box(panel) > 0,
       previewButton: !!previewBtn,
       previewDisabled: previewBtn ? previewBtn.disabled : null,
-      whyNot: d && typeof d.planWhyNot === 'function' ? d.planWhyNot() : null,
-      saysNextStep: /at least one|pick at least/i.test(notice),
+      whyNot,
+      // "说清下一步"：要么面板自己写着（没有模型可选），要么**服务端**的
+      // why-not 说明了还差什么（选了模型之前不能跑计划）。
+      saysNextStep: /at least one|pick at least|no models yet/i.test(notice) || /at least one/i.test(whyNot || ''),
       looksLikeError: /unknown_provider|not found|error/i.test(notice),
     };
   })()`,
