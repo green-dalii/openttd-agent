@@ -1,0 +1,100 @@
+/**
+ * 每一对的**度量行快照** —— 度量行会丢，所以每跑完一对就复制一份。
+ *
+ * 现象（2026-12-13 实测，实验根目录 `/tmp/n1new`）：seed 55 那一对的
+ * `evolution/metrics.jsonl` 与 session 产物**都不在了**（目录里只剩 `stages/`），
+ * 而同一批的其它对**完好** ⇒ 度量行会**在仓库之外**被删掉（D179 的现象，
+ * 根因至今未知）。后果很直接：那一对**无法参与配对统计**，于是
+ * 「六对、均值 +12.71」这个结论**无法从盘上的账本复现**（盘上只有五对，
+ * 均值 +8.23）⇒ 结论与数据对不上。
+ *
+ * 规则（防御性，不改口径）：**跑完一对就把它的度量行复制一份**到实验根目录的
+ * `ledger-snapshots/<对名>/metrics.jsonl` ⇒ 原目录的行没了，快照还在 ⇒
+ * 分析可以从快照重建。
+ *
+ * 边界：
+ *   - 快照是**副本**，不是事实源：页面的读数仍然读活的账本（D137 的目录布局
+ *     是产品事实），快照只用来**恢复**被删掉的行；
+ *   - 快照**不参与**配对统计，除非有人显式从它重建账本（那一步要留痕）；
+ *   - 没有度量行就不写快照（不制造空文件冒充"这一对跑过"）。
+ */
+
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+
+/** The snapshots live beside the pair directories, in their own namespace. */
+export const LEDGER_SNAPSHOT_DIR = "ledger-snapshots";
+
+/** The metric ledger of one data dir (a pair directory, or the root). */
+export function ledgerFile(dataDir: string): string {
+	return join(dataDir, "evolution", "metrics.jsonl");
+}
+
+/** Where a pair's ledger snapshot is kept inside the experiment root. */
+export function snapshotPath(root: string, pairDir: string): string {
+	return join(root, LEDGER_SNAPSHOT_DIR, basename(pairDir), "metrics.jsonl");
+}
+
+/**
+ * Copy a pair's metric ledger into the snapshot area.
+ *
+ * Returns the snapshot path, or null when the pair has no ledger yet (nothing
+ * to protect - and an empty snapshot would look like "this pair ran").
+ */
+export function snapshotPairLedger(root: string, pairDir: string): string | null {
+	const source = ledgerFile(pairDir);
+	if (!existsSync(source)) return null;
+	const target = snapshotPath(root, pairDir);
+	mkdirSync(join(root, LEDGER_SNAPSHOT_DIR, basename(pairDir)), { recursive: true });
+	copyFileSync(source, target);
+	return target;
+}
+
+/**
+ * The metric rows of a pair's ledger (one object per line).
+ *
+ * Malformed lines are skipped rather than fatal: a snapshot is a **recovery
+ * aid**, and a broken line must not stop the recovery of the rest.
+ */
+export function readLedgerRows(file: string): Record<string, unknown>[] {
+	if (!existsSync(file)) return [];
+	const rows: Record<string, unknown>[] = [];
+	for (const line of readFileSync(file, "utf8").split("\n")) {
+		const text = line.trim();
+		if (!text) continue;
+		try {
+			const parsed = JSON.parse(text) as unknown;
+			if (parsed && typeof parsed === "object") rows.push(parsed as Record<string, unknown>);
+		} catch {
+			// 一行坏了就跳过这一行（其余行仍然可用）
+		}
+	}
+	return rows;
+}
+
+/**
+ * Put a snapshot back into a pair's ledger, **without** losing what is there.
+ *
+ * Why "without losing": the ledger is a **record**; restoring must not drop
+ * rows that the live ledger has and the snapshot does not (a rerun appends).
+ * ⇒ rows are merged by their `id` (the ledger's own identity), the snapshot's
+ *   version wins for the same id.
+ */
+export function restorePairLedger(root: string, pairDir: string): number {
+	const snapshot = snapshotPath(root, pairDir);
+	if (!existsSync(snapshot)) return 0;
+	const live = ledgerFile(pairDir);
+	const byId = new Map<string, Record<string, unknown>>();
+	for (const row of readLedgerRows(live)) {
+		const id = typeof row.id === "string" ? row.id : JSON.stringify(row);
+		byId.set(id, row);
+	}
+	for (const row of readLedgerRows(snapshot)) {
+		const id = typeof row.id === "string" ? row.id : JSON.stringify(row);
+		if (!byId.has(id)) byId.set(id, row);
+	}
+	const body = [...byId.values()].map((r) => JSON.stringify(r)).join("\n") + "\n";
+	mkdirSync(join(pairDir, "evolution"), { recursive: true });
+	writeFileSync(live, body, "utf8");
+	return byId.size;
+}

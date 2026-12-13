@@ -1,0 +1,86 @@
+/**
+ * 度量行会丢 ⇒ 每跑完一对就留一份快照（scripts/lib/ledger-snapshot.ts）。
+ *
+ * 现象（2026-12-13 实测）：实验根目录里 seed 55 那一对的 `metrics.jsonl`
+ * 与 session 产物**都不在了**（只剩截图），同一批的其它对完好 ⇒ 度量行会
+ * 在仓库之外被删掉（D179）。后果：**「六对」这个结论无法从盘上的账本复现**
+ * （盘上只有五对）⇒ 结论与数据对不上。
+ *
+ * 这条测试钉住三件事：
+ *   ① 快照是**副本**，没有度量行就不写（不制造空文件冒充"跑过"）；
+ *   ② 快照**不参与**统计（它是恢复工具，不是第二个事实源）；
+ *   ③ 恢复时**不丢**活账本里已有的行（重跑会追加 ⇒ 恢复只能补，不能覆盖）。
+ */
+
+import { describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	LEDGER_SNAPSHOT_DIR,
+	readLedgerRows,
+	restorePairLedger,
+	snapshotPairLedger,
+	snapshotPath,
+} from "../../scripts/lib/ledger-snapshot.js";
+
+function dirs(): { root: string; pair: string } {
+	const root = mkdtempSync(join(tmpdir(), "ledger-snap-"));
+	const pair = join(root, "pair-1-seed77");
+	mkdirSync(join(pair, "evolution"), { recursive: true });
+	return { root, pair };
+}
+
+function writeRows(pair: string, rows: Record<string, unknown>[]): void {
+	writeFileSync(
+		join(pair, "evolution", "metrics.jsonl"),
+		rows.map((r) => JSON.stringify(r)).join("\n") + "\n",
+		"utf8",
+	);
+}
+
+describe("度量行快照（度量行会丢，所以每对留一份）", () => {
+	it("跑完一对就把它的度量行复制到实验根目录的快照区", () => {
+		const { root, pair } = dirs();
+		writeRows(pair, [{ id: "a", seed: 77 }, { id: "b", seed: 77 }]);
+		const target = snapshotPairLedger(root, pair);
+		expect(target).not.toBeNull();
+		expect(existsSync(snapshotPath(root, pair))).toBe(true);
+		// The snapshot lives in its own namespace (a pair dir named like this
+		// must not be mistaken for a pair by `pairDirs`).
+		expect(snapshotPath(root, pair).includes(LEDGER_SNAPSHOT_DIR)).toBe(true);
+		expect(readLedgerRows(snapshotPath(root, pair)).length).toBe(2);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it("没有度量行就不写快照（空快照会冒充「这一对跑过」）", () => {
+		const { root, pair } = dirs();
+		expect(snapshotPairLedger(root, pair)).toBeNull();
+		expect(existsSync(snapshotPath(root, pair))).toBe(false);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it("恢复时补回缺的行，但不丢活账本里已有的行", () => {
+		const { root, pair } = dirs();
+		writeRows(pair, [{ id: "a", seed: 77 }]);
+		snapshotPairLedger(root, pair);
+		// The live ledger loses a row (the phenomenon), and gains another one
+		// (a rerun appends).
+		writeRows(pair, [{ id: "b", seed: 77 }]);
+		const count = restorePairLedger(root, pair);
+		expect(count).toBe(2);
+		const ids = readLedgerRows(join(pair, "evolution", "metrics.jsonl")).map((r) => r.id);
+		expect(ids.sort()).toEqual(["a", "b"]);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it("坏行只跳过它自己（快照是恢复工具，不能因为一行坏了就全废）", () => {
+		const { root, pair } = dirs();
+		writeRows(pair, [{ id: "a" }]);
+		snapshotPairLedger(root, pair);
+		const file = join(pair, "evolution", "metrics.jsonl");
+		writeFileSync(file, '{bad json\n' + readFileSync(file, "utf8"), "utf8");
+		expect(readLedgerRows(file).length).toBe(1);
+		rmSync(root, { recursive: true, force: true });
+	});
+});

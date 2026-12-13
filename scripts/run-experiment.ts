@@ -24,6 +24,7 @@ import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { runCellWithRetry } from "./lib/cell-retry.js";
 import { snapshotMemoryLedger, restoreMemoryLedger, resetMemoryLedger } from "./lib/memory-snapshot.js";
+import { snapshotPairLedger } from "./lib/ledger-snapshot.js";
 import { experimentPorts } from "./lib/experiment-ports.js";
 import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
@@ -454,6 +455,16 @@ for (const pair of plan.pairs) {
 		if (arm === "control") codes.control.push(code);
 		else codes.treatment.push(code);
 	}
+	// **这一对的度量行留一份快照**（2026-12-13 实测：seed 55 那一对的度量行与
+	// session 产物在仓库之外**没了**，只剩截图 ⇒ 「六对」这个结论无法从盘上的
+	// 账本复现 ⇒ 每跑完一对就把度量行复制一份到 `ledger-snapshots/`。
+	// 快照是**副本**：页面的读数仍然读活的账本（目录布局是产品事实）。
+	const snapshot = snapshotPairLedger(args.dir, pair.dir);
+	console.log(
+		snapshot
+			? `### pair ${pair.index} (seed ${pair.seed}): metric ledger snapshotted to ${snapshot}`
+			: `### pair ${pair.index} (seed ${pair.seed}): no metric ledger to snapshot`,
+	);
 }
 cleanupGame(args.dir);
 
