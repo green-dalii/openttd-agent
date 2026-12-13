@@ -11,6 +11,32 @@
 
 ### Added
 
+- **Every pair keeps a copy of its ledger, because metric rows disappear.** Measured
+  tonight in the experiment root: the seed 55 pair's metric ledger and session products
+  were gone - only the screenshots were left - while every other pair of the same batch
+  was intact. While the next batch was running, two more pairs' rows vanished, and so
+  did the provider files in the experiment root (which is why two pairs could not even
+  start: the preflight said "no provider/model configured" - the files were simply
+  gone). The runner now copies each pair's metric ledger **and** its session metas into
+  `ledger-snapshots/` under the experiment root as soon as the pair finishes. A metric row
+  is a projection of the session meta, so the meta holds the facts: when a row is lost,
+  it can be rebuilt from the meta, and the rebuild merges by id so it never drops a row
+  the live ledger has.
+
+- **One point is not a direction, on every chart that counts runs.** The training chart
+  already said "too few comparable runs to show a trend"; the across-games charts (cash,
+  operating profit, capability) did not, so with one run in the ledger a reader would
+  take that point for a direction - an invented trend. The rule now lives in one place,
+  because two charts each writing "fewer than two points" would drift apart, the same
+  reason the bar geometry has a single implementation.
+
+- **A replay panel with no readings says why.** The panel opens the newest run, and the
+  newest run is often the one that never finished (stopped, cut off by the provider, a
+  demo run). Its panel then showed six readings of "not measured" and zeros, which reads
+  like a broken dashboard rather than a fact. It now says why: this run has no ledger
+  row, it never finished a comparable window, so the readings below are "not measured",
+  not zero.
+
 - **The dashboard no longer scrolls sideways on a narrow screen.** On a 430px-wide
   window the History and Compare pages were wider than the viewport, so a reader had to
   drag the page sideways to finish reading it. Four causes, all fixed: the wrapper around
