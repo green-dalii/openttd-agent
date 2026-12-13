@@ -78,6 +78,11 @@ interface UiModule {
 	barSignedWidth(bar: UiBarDescriptor | null, side: number): number;
 	/** The fill class: no bar for a missing reading, empty track for a real zero. */
 	barFillClass(bar: UiBarDescriptor | null): string;
+	/**
+	 * One point is not a trend: fewer than two comparable points show no
+	 * direction (the one implementation of that rule).
+	 */
+	tooFewToTrend(count: any): boolean;
 	// i18n
 	/** Translate a server-owned term by id; falls back to the server's wording. */
 	term(id: string, fallback: string): string;

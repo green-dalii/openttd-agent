@@ -523,6 +523,11 @@
         <span class="dim" x-text="gameRows().length + ' runs recorded'"></span>
       </div>
       <div class="chart-box"><div id="evo-chart" x-ref="evoChart" x-effect="drawCurve()"></div></div>
+      <!-- 一个点不是趋势：这三张图都随**局数**变化 ⇒ 局数太少时读者会把那个点
+           读成「在涨 / 在跌」⇒ 必须同时告知「样本不足，看不出趋势」（与训练图
+           同一条规则，见 `common.js::tooFewToTrend`）。 -->
+      <p class="empty" x-show="acrossGamesTooFewToTrend()"
+         x-text="'too few runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
       <!-- 运营利润/日：**闸的度量**（策略质量）。现金是"公司还剩多少钱"，
            两者单位不同 ⇒ **各自一张图**（共用一把尺子就是撒谎）。 -->
       <div class="chart-title dim" id="op-chart-title">Operating profit per game day — the promotion gate's measure</div>

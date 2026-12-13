@@ -617,7 +617,8 @@
       trainingTooFewToTrend() {
         const series = this.trainingSeries(this.metrics);
         const comparable = series.runs.filter((r) => r.comparable).length;
-        return series.runs.length > 0 && comparable < 2;
+        // 一个点不是趋势（规则只有一份：`common.js::tooFewToTrend`）。
+        return series.runs.length > 0 && U.tooFewToTrend(comparable);
       },
 
       trainingFlat() {
@@ -663,11 +664,17 @@
         const totals = meta.totals || {};
         const usage = totals.usage || {};
         const outcome = meta.outcome || {};
+        // **这一局没有账本行**（它没跑完一个可比的窗口：被停了、被 provider 切断了、
+        // 或者它是一局演示）⇒ 面板上的读数全是「未测到」⇒ 必须**说清楚为什么**，
+        // 否则读者会以为 Dashboard 坏了（六块「—」看着像故障，不像事实）。
+        const noLedgerRow = !mismatched && !ledgerRow;
         return {
           badge: mismatched ? null : id ? this.outcomeBadge({ id }) : null,
           note: mismatched
             ? "This run's ledger row has a colliding session id and belongs to another run, so its delivered reading is not shown as this run's."
-            : "",
+            : noLedgerRow
+              ? "This run has no ledger row: it never finished a comparable window, so there is nothing to replay — the readings below are 'not measured', not zero."
+              : "",
           tiles: [
             {
               k: "Delivered",
@@ -683,7 +690,11 @@
             {
               k: "Fleet",
               v: U.fmtInt(outcome.vehicles),
-              hint: `${U.fmtInt(outcome.stations)} stations`,
+              // 没有读数时不说「— 个车站」（破折号套破折号）⇒ 只说单位。
+              hint:
+                outcome.vehicles === null || outcome.vehicles === undefined
+                  ? "no fleet reading"
+                  : `${U.fmtInt(outcome.stations)} stations`,
             },
             {
               k: "Tokens",

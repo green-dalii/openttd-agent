@@ -657,6 +657,8 @@ window.I18nMessages = {
       "全都在 0：每一局可比的局都没交付 —— 这是**结论**，不是画错了。",
     "too few comparable runs to show a trend — one point is not a direction. Run more worlds to compare.":
       "可比局太少，看不出趋势 —— 一个点不是一个方向。再多跑几个世界才能比较。",
+    "too few runs to show a trend — one point is not a direction. Run more worlds to compare.":
+      "局数太少，看不出趋势 —— 一个点不是一个方向。再多跑几个世界才能比较。",
     "no metrics ledger yet — one line is appended when a run finalizes": "还没有度量账本 —— 一局结束时追加一行",
     "model": "模型",
     "seed": "种子",
@@ -891,6 +893,9 @@ window.I18nMessages = {
       "进程没有正常关闭就停了（崩溃、kill -9 或断电），",
     "This run's ledger row has a colliding session id and belongs to another run, so its delivered reading is not shown as this run's.":
       "这一局的账本行撞了 session id，其实属于另一局 ⇒ 它的交付读数不会算作这一局的。",
+    "This run has no ledger row: it never finished a comparable window, so there is nothing to replay — the readings below are 'not measured', not zero.":
+      "这一局没有账本行：它没跑完一个可比的窗口 ⇒ 没有可回放的东西 —— 下面的读数是「未测到」，不是 0。",
+    "no fleet reading": "没有车队读数",
     "Engine supplies": "工程物资",
     "Paused by {0}{1}. While the world is paused the decision loop cannot fire: no new game events, and game-day progress stalls, so no trigger can open.":
       "被{0}暂停{1}。世界暂停期间决策循环触发不了：没有新的游戏事件，游戏日也不推进 ⇒ 开不了任何触发器。",

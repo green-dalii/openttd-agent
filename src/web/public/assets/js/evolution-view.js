@@ -368,6 +368,18 @@ window.EvolutionView = (function () {
 
       /* --------------------------- ② across games -------------------------- */
       /** Newest first: the most recent game is what you came to read. */
+      /**
+       * The across-games charts need at least two runs before they show a
+       * direction.
+       *
+       * 为什么：这三张图（现金 / 运营利润 / 能力）都是**随局数变化**的读数 ⇒
+       * 只有一个点时，读者会把那个点读成「在涨 / 在跌」⇒ 那是编造的趋势
+       * （同一个规则见 `common.js::tooFewToTrend`）。
+       */
+      acrossGamesTooFewToTrend() {
+        return U.tooFewToTrend(this.metrics().length);
+      },
+
       gameRows() {
         const rows = this.metrics()
           .slice()

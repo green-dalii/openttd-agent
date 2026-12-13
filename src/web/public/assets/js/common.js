@@ -1308,6 +1308,18 @@ function verdictCard(card) {
  * reading keeps its length in absolute value and carries its sign separately,
  * so the signed view can put it on the left of the zero line.
  */
+/**
+ * 一个点不是趋势：少于两个可比的点，图上就看不出方向。
+ *
+ * 为什么要它：读者会把单个点读成「在涨 / 在跌」⇒ 那是编造的趋势。
+ * 训练图与跨局图各画各的线 ⇒ 规则只写一份（否则两处会漂移）。
+ */
+function tooFewToTrend(count) {
+  const n = Number(count);
+  if (!Number.isFinite(n)) return true; // 读不到点数 ⇒ 不装作有趋势
+  return n < 2;
+}
+
 function barDescriptor(value, max) {
 	if (value === null || value === undefined) return null;
 	const n = Number(value);
@@ -1355,6 +1367,17 @@ window.UI = {
   deltaClass, deltaChip,
   // bars (one geometry for the whole dashboard)
   barDescriptor, barWidth, barSignedWidth, barFillClass,
+  /**
+   * 一个点不是趋势（**唯一一份实现**）。
+   *
+   * 为什么要有这条：一张只有一两个点的折线，读者会把那个点读成一个**方向**
+   * （"在涨" / "在跌"）⇒ 那是**编造的趋势**（D61：可比局 < 2 时不可判定）。
+   * ⇒ 图照画（画出来总比空白好），但必须同时告诉读者「样本不足，看不出趋势」。
+   *
+   * 为什么放在这里：训练图与跨局图各画各的线，若各写一遍「点数 < 2」，
+   * 两处迟早会漂移（一个说 2、一个说 3）⇒ 规则只有一份。
+   */
+  tooFewToTrend,
   // i18n
   term, termUnit, exclusionText, bindLocale, bumpLocale,
   /**
