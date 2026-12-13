@@ -24,7 +24,7 @@ import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { runCellWithRetry } from "./lib/cell-retry.js";
 import { snapshotMemoryLedger, restoreMemoryLedger, resetMemoryLedger } from "./lib/memory-snapshot.js";
-import { snapshotPairLedger } from "./lib/ledger-snapshot.js";
+import { snapshotPairLedger, snapshotPairSessionMeta } from "./lib/ledger-snapshot.js";
 import { experimentPorts } from "./lib/experiment-ports.js";
 import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
@@ -460,10 +460,13 @@ for (const pair of plan.pairs) {
 	// 账本复现 ⇒ 每跑完一对就把度量行复制一份到 `ledger-snapshots/`。
 	// 快照是**副本**：页面的读数仍然读活的账本（目录布局是产品事实）。
 	const snapshot = snapshotPairLedger(args.dir, pair.dir);
+	// **会话 meta 也要留一份**：度量行丢了，读数还能从 meta 重建
+	// （`rebuildPairLedgerFromMetas`，行是由 meta 投影出来的）。
+	const metas = snapshotPairSessionMeta(args.dir, pair.dir);
 	console.log(
 		snapshot
-			? `### pair ${pair.index} (seed ${pair.seed}): metric ledger snapshotted to ${snapshot}`
-			: `### pair ${pair.index} (seed ${pair.seed}): no metric ledger to snapshot`,
+			? `### pair ${pair.index} (seed ${pair.seed}): metric ledger snapshotted to ${snapshot} (${metas} session meta(s))`
+			: `### pair ${pair.index} (seed ${pair.seed}): no metric ledger to snapshot (${metas} session meta(s))`,
 	);
 }
 cleanupGame(args.dir);

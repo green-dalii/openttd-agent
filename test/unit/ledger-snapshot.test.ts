@@ -19,8 +19,10 @@ import { join } from "node:path";
 import {
 	LEDGER_SNAPSHOT_DIR,
 	readLedgerRows,
+	rebuildPairLedgerFromMetas,
 	restorePairLedger,
 	snapshotPairLedger,
+	snapshotPairSessionMeta,
 	snapshotPath,
 } from "../../scripts/lib/ledger-snapshot.js";
 
@@ -83,4 +85,51 @@ describe("度量行快照（度量行会丢，所以每对留一份）", () => {
 		expect(readLedgerRows(file).length).toBe(1);
 		rmSync(root, { recursive: true, force: true });
 	});
+
+	it("会话 meta 也要留一份：度量行丢了，读数还能从 meta 重建", () => {
+		const { root, pair } = dirs();
+		// A session meta (the shape the server writes).
+		const meta = {
+			id: "run-a",
+			seed: 77,
+			mode: "agent",
+			status: "completed",
+			startedAt: 1000,
+			endedAt: 2000,
+			appVersion: "0.6.0",
+			llm: { kind: "real", model: "MiniMax-M3.1-Flash" },
+			arm: "treatment",
+			totals: { decisions: 3, toolCalls: 9, usage: { totalTokens: 1000 } },
+			outcome: { money: 1000, operatingProfitPerDay: 12.5, deliveredRun: 400, simulatedDays: 400 },
+		};
+		mkdirSync(join(pair, "sessions", "run-a"), { recursive: true });
+		writeFileSync(join(pair, "sessions", "run-a", "meta.json"), JSON.stringify(meta), "utf8");
+		expect(snapshotPairSessionMeta(root, pair)).toBe(1);
+
+		// The metric row is gone (the phenomenon) ⇒ rebuild it from the meta.
+		writeFileSync(join(pair, "evolution", "metrics.jsonl"), "", "utf8");
+		expect(rebuildPairLedgerFromMetas(root, pair)).toBe(1);
+		const rows = readLedgerRows(join(pair, "evolution", "metrics.jsonl"));
+		expect(rows).toHaveLength(1);
+		expect(rows[0]!.id).toBe("run-a");
+		// The arm survives ⇒ the pairing still knows which arm the run was.
+		expect(rows[0]!.arm).toBe("treatment");
+		expect(rows[0]!.operatingProfitPerDay).toBe(12.5);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it("重建**不覆盖**活账本里已有的行（重跑会追加）", () => {
+		const { root, pair } = dirs();
+		const meta = { id: "run-a", seed: 77, mode: "agent", status: "completed", startedAt: 1, outcome: {} };
+		mkdirSync(join(pair, "sessions", "run-a"), { recursive: true });
+		writeFileSync(join(pair, "sessions", "run-a", "meta.json"), JSON.stringify(meta), "utf8");
+		snapshotPairSessionMeta(root, pair);
+		writeRows(pair, [{ id: "run-a", seed: 77, money: 999 }]);
+		rebuildPairLedgerFromMetas(root, pair);
+		const rows = readLedgerRows(join(pair, "evolution", "metrics.jsonl"));
+		expect(rows).toHaveLength(1);
+		expect(rows[0]!.money).toBe(999);
+		rmSync(root, { recursive: true, force: true });
+	});
 });
+

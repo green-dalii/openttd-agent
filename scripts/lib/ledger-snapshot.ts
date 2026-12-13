@@ -19,8 +19,9 @@
  *   - 没有度量行就不写快照（不制造空文件冒充"这一对跑过"）。
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { toGameMetric } from "../../src/evolution/metrics.js";
 
 /** The snapshots live beside the pair directories, in their own namespace. */
 export const LEDGER_SNAPSHOT_DIR = "ledger-snapshots";
@@ -70,6 +71,79 @@ export function readLedgerRows(file: string): Record<string, unknown>[] {
 		}
 	}
 	return rows;
+}
+
+/** Where a pair's session metas are kept inside the snapshot area. */
+export function metaSnapshotDir(root: string, pairDir: string): string {
+	return join(root, LEDGER_SNAPSHOT_DIR, basename(pairDir), "meta");
+}
+
+/**
+ * Copy a pair's **session metas** into the snapshot area.
+ *
+ * Why the metas too (2026-12-13 实测)：度量行会丢，但**每一局的 meta.json 里有
+ * 这一局的全部读数**（`outcome.operatingProfitPerDay` / `deliveredRun` /
+ * `simulatedDays` …）⇒ 度量行丢了，**读数还能从 meta 重建**（见
+ * `rebuildPairLedgerFromMetas`）。⇒ 快照要同时留两样：行（省事）与 meta（能重建）。
+ */
+export function snapshotPairSessionMeta(root: string, pairDir: string): number {
+	const sessions = join(pairDir, "sessions");
+	if (!existsSync(sessions)) return 0;
+	const target = metaSnapshotDir(root, pairDir);
+	let copied = 0;
+	for (const entry of readdirSync(sessions)) {
+		const meta = join(sessions, entry, "meta.json");
+		if (!existsSync(meta)) continue;
+		mkdirSync(target, { recursive: true });
+		copyFileSync(meta, join(target, `${entry}.json`));
+		copied += 1;
+	}
+	return copied;
+}
+
+/**
+ * Rebuild the metric rows of a pair from its snapshotted session metas.
+ *
+ * Why: the metric row is **derived** from the session meta (`toGameMetric` is
+ * the one implementation of that projection) ⇒ the meta is enough to rebuild
+ * the row **exactly** ⇒ a lost ledger is a lost *file*, not lost *facts*.
+ *
+ * The rebuilt row carries the same `arm` as the meta ⇒ the pairing still sees
+ * which arm the run was (the injection counts are not in the meta, but the
+ * pairing uses the arm when the row has one).
+ *
+ * Returns the number of rows written.
+ */
+export function rebuildPairLedgerFromMetas(root: string, pairDir: string): number {
+	const dir = metaSnapshotDir(root, pairDir);
+	if (!existsSync(dir)) return 0;
+	const live = ledgerFile(pairDir);
+	const byId = new Map<string, Record<string, unknown>>();
+	for (const row of readLedgerRows(live)) {
+		const id = typeof row.id === "string" ? row.id : JSON.stringify(row);
+		byId.set(id, row);
+	}
+	let added = 0;
+	for (const entry of readdirSync(dir)) {
+		if (!entry.endsWith(".json")) continue;
+		let meta: unknown;
+		try {
+			meta = JSON.parse(readFileSync(join(dir, entry), "utf8"));
+		} catch {
+			continue;
+		}
+		if (!meta || typeof meta !== "object") continue;
+		const id = String((meta as { id?: unknown }).id ?? "");
+		if (!id || byId.has(id)) continue;
+		const row = toGameMetric(meta as never) as unknown as Record<string, unknown>;
+		byId.set(id, row);
+		added += 1;
+	}
+	if (added === 0) return 0;
+	const body = [...byId.values()].map((r) => JSON.stringify(r)).join("\n") + "\n";
+	mkdirSync(join(pairDir, "evolution"), { recursive: true });
+	writeFileSync(live, body, "utf8");
+	return added;
 }
 
 /**
