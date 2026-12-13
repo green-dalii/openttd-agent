@@ -24,7 +24,7 @@ import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { runCellWithRetry } from "./lib/cell-retry.js";
 import { snapshotMemoryLedger, restoreMemoryLedger, resetMemoryLedger } from "./lib/memory-snapshot.js";
-import { snapshotPairLedger, snapshotPairSessionMeta } from "./lib/ledger-snapshot.js";
+import { restorePairLedger, snapshotPairLedger, snapshotPairSessionMeta } from "./lib/ledger-snapshot.js";
 import { experimentPorts } from "./lib/experiment-ports.js";
 import { EXIT_RATE_LIMITED } from "../src/agent/provider-failure.js";
 import { planPairs, plannedSeeds } from "./lib/pair-plan.js";
@@ -437,6 +437,12 @@ for (const pair of plan.pairs) {
 	// 了「剂量不同」这个变量。⇒ 归零的**只有记忆台账**；度量行（metrics.jsonl）
 	// 是**记录**，必须留下（被排除的那一次尝试要能被具名看到）。
 	resetMemoryLedger(pair.dir);
+	// **先把快照里的行补回活账本**（度量行会丢 ⇒ 快照是备份）：重跑这一对时，
+	// 活账本里缺的那些行（上一遍的行）会被补回来 ⇒ 那一对的**历史**不丢。
+	// 剂量（`lessonsInjected`）只在**行**里 ⇒ 补回行才补回剂量；只有 meta 的
+	// 备份补不回剂量（那一对只能作废）。
+	const restored = restorePairLedger(args.dir, pair.dir);
+	if (restored > 0) console.log(`### pair ${pair.index}: ${restored} row(s) in the ledger (restored from the snapshot)`);
 	for (const arm of [pair.first, pair.second]) {
 		cleanupGame(pair.dir);
 		spawnSync("sleep", ["2"]);
