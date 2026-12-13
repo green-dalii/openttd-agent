@@ -232,7 +232,12 @@ describe("OpenTTDProcessManager extraArgs（Issue #106 确定性探针）", () =
 				await new Promise((res) => setTimeout(res, 25));
 			}
 			const args = await readFile(argsFile, "utf8");
-			expect(args).not.toContain("-g");
+			// **按 token 判**，不要按整串的子串判（2026-12-13 CI 抓到）：
+			// 临时目录名是 `mkdtemp` 的**随机后缀**，前缀又以 `-` 结尾 ⇒ 后缀
+			// 随机到以 `g` 开头时，路径里就出现了 `-g`（约 1/62 的概率）⇒
+			// 整串子串判会**偶发**失败，而它与被测行为（命令行里没有这个开关）
+			// 毫无关系。⇒ 判的是**参数 token**：命令行里不能有这个开关。
+			expect(args.split(/\s+/)).not.toContain("-g");
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}

@@ -302,7 +302,9 @@
     if (!el || typeof el.setAttribute !== "function") return;
     const a = a11y || {};
     el.setAttribute("role", "img");
-    if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0");
+    // `hasAttribute` 可能不存在（测试里的假宿主）⇒ 用它之前先问一句。
+    const has = typeof el.hasAttribute === "function" ? el.hasAttribute.bind(el) : () => false;
+    if (!has("tabindex")) el.setAttribute("tabindex", "0");
     // `aria-labelledby` wins over `aria-label` ⇒ when the page points at a
     // heading, that heading's (translated) text is the name.
     if (a.labelledBy) el.setAttribute("aria-labelledby", a.labelledBy);
@@ -1039,7 +1041,8 @@
     if (typeof el.setAttribute === "function") {
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", translated(text));
-      if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0");
+      const has = typeof el.hasAttribute === "function" ? el.hasAttribute.bind(el) : () => false;
+      if (!has("tabindex")) el.setAttribute("tabindex", "0");
     }
   }
 

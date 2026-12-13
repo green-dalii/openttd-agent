@@ -9,8 +9,16 @@
 
 ## [Unreleased]
 
-### Added
+### Fixed
 
+- **A test that checked the whole command line for a flag now checks the flag list.**
+  The check "the command line does not contain -g" matched anywhere in the line, and the
+  temporary directory's name is a random suffix behind a prefix that ends in a dash - so
+  a suffix that happens to start with "g" put "-g" into the *path*, and the check failed
+  about one run in sixty (the CI caught it; five local runs were green). The check now
+  looks at the argument tokens, which is what it was about.
+
+### Added
 - **Every pair keeps a copy of its ledger, because metric rows disappear.** Measured
   tonight in the experiment root: the seed 55 pair's metric ledger and session products
   were gone - only the screenshots were left - while every other pair of the same batch
