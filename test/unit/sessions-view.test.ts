@@ -74,12 +74,17 @@ interface Model {
 	/** 列表里的结果徽标（结局词表来自账本，页面不猜）。 */
 	outcomeBadge(session: SessionLike): { label: string; tone: string } | null;
 	/** 选中局的结论头（先结论，再证据；审计 A10）。 */
-	conclusionHead(): { badge: { label: string; tone: string } | null; tiles: { k: string; v: string; hint: string }[] } | null;
+	conclusionHead(): {
+		badge: { label: string; tone: string } | null;
+		tiles: { k: string; v: string; hint: string }[];
+		note: string;
+	} | null;
 	conclusionTiles(): { k: string; v: string; hint: string }[];
 	conclusionBadge(): { label: string; tone: string } | null;
 	conclusionNote(): string;
 	/** 账本行（页面在 init 里灌入）。 */
 	metrics: unknown[];
+	selected: string | null;
 	/** 账本丢行报告（Issue #58）。 */
 	collisions: unknown[];
 	/** The runs in **pair order** (each one flagged when it starts a pair). */
@@ -945,6 +950,46 @@ describe("History 的分组（B6）：键来自服务端", () => {
  * 原则不变：没有可比的局就写 "not measured"（D60），不能写 0 ——
  * "一局都没跑"和"跑了但交付 0"是两件事。
  */
+/**
+ * 回放面板：**没有账本行**的这一局，面板必须说清「为什么全是未测到」。
+ *
+ * 现象（2026-12-13 真机审计）：面板默认打开**最新的一局** ⇒ 若那一局没跑完
+ * （被停、被 provider 切断、是一局演示），面板上六块读数全是「未测到」/0 ⇒
+ * 读者会以为 Dashboard 坏了（六块破折号看着像故障，不像事实）。
+ *
+ * 规则：**说清楚为什么**，而不是让读者自己猜。
+ */
+describe("History: 回放面板在没有账本行时说明原因", () => {
+	it("没有账本行 ⇒ 说明这一局没跑完可比的窗口（读数是未测到，不是 0）", () => {
+		const { model } = load([], { meta: { id: "s1", seed: 7, totals: {}, outcome: {} } });
+		model.metrics = [];
+		model.selected = "s1";
+		const head = model.conclusionHead();
+		expect(head).not.toBeNull();
+		expect(head!.note).toContain("no ledger row");
+		// The readings stay honest: "not measured", never 0.
+		const delivered = head!.tiles.find((t) => t.k === "Delivered")!;
+		expect(delivered.v).toBe("not measured");
+	});
+
+	it("有账本行 ⇒ 不加这句说明（不要在正常局上啰嗦）", () => {
+		const { model } = load([], { meta: { id: "a", seed: 7, totals: {}, outcome: {} } });
+		model.metrics = [{ id: "a", seed: 7, startedAt: 1, deliveredRun: 120, simulatedDays: 300 }];
+		model.selected = "a";
+		const head = model.conclusionHead();
+		expect(head!.note).toBe("");
+	});
+
+	it("车队没有读数时不说「— 个车站」（破折号套破折号）", () => {
+		const { model } = load([], { meta: { id: "a", seed: 7, totals: {}, outcome: {} } });
+		model.metrics = [{ id: "a", seed: 7, startedAt: 1, deliveredRun: 120, simulatedDays: 300 }];
+		model.selected = "a";
+		const fleet = model.conclusionHead()!.tiles.find((t) => t.k === "Fleet")!;
+		expect(fleet.hint).toBe("no fleet reading");
+		expect(fleet.hint).not.toContain("—");
+	});
+});
+
 describe("History: 顶部结论 KPI（先给结论，再给证据）", () => {
 	const rows = [
 		{ id: "a", startedAt: 1, excluded: null, deliveredRun: 120, simulatedDays: 300, decisions: 10, totalTokens: 10000, costTotal: 1.5, costKnown: true, outcomeClass: "delivered" },
