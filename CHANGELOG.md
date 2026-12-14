@@ -9,8 +9,18 @@
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
+- **The batch log now says which scope it reports, and reports both scopes.** After a
+  batch, the log's verdict counted only the pairs of that batch, while the dashboard
+  read every pair in the experiment root - so the reader had two different numbers for
+  the same question (a batch of two said "CV 182%, 1319 pairs needed"; the dashboard
+  said "CV 85%, 290 pairs needed"). Both numbers were recomputable from disk, but they
+  were two different ranges and nothing said which was which. The log now prints the
+  batch scope and the whole-experiment scope, each labelled, and the whole-experiment
+  line is the same one the dashboard shows.
+
+### Fixed
 - **A test that checked the whole command line for a flag now checks the flag list.**
   The check "the command line does not contain -g" matched anywhere in the line, and the
   temporary directory's name is a random suffix behind a prefix that ends in a dash - so

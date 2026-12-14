@@ -17,6 +17,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync } from "node:f
 import { join } from "node:path";
 import { cleanupGame } from "./lib/game-cleanup.js";
 import { evolutionView, evolutionViewForDirs } from "../src/evolution/web-view.js";
+import { ledgerDirs } from "../src/evolution/pair-layout.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
 import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
@@ -613,6 +614,7 @@ console.log(
 // differences (D136).
 console.log("");
 console.log("=== paired comparison (same seed, one pair per map) ===");
+console.log(`scope: this batch only (${plan.pairs.length} pair(s))`);
 console.log(formatPairedArmReport(view.paired));
 console.log(formatPairedArmReport(view.pairedPerDecision));
 if (view.paired.exclusions.length > 0) {
@@ -622,5 +624,21 @@ if (view.paired.exclusions.length > 0) {
 				.slice(0, 8)
 				.map((e) => `${e.seed !== null ? `seed ${e.seed}` : "?"}: ${e.reason}`)
 				.join("; "),
+	);
+}
+
+// **整个实验的账本**（Dashboard 读的那一份，2026-12-13）：批次日志里的数字如果
+// 只算**这一批**，读者手上的两个数（日志 vs 页面）就不一样 ⇒ 数字必须能从盘上
+// 的账本重算（D187）⇒ **两个口径都写出来**，而且各自标明范围。
+// 这不是"多报一个数"：这是**同一个问题的两个范围**，读者必须知道自己看的是哪个。
+const whole = evolutionViewForDirs(ledgerDirs(args.dir), args.vary);
+console.log("");
+console.log(`=== paired comparison (whole experiment under ${args.dir}) ===`);
+console.log("scope: every pair in the experiment root (the same ledger the dashboard reads)");
+console.log(formatPairedArmReport(whole.paired));
+const need = whole.paired.nextStep;
+if (need && need.count !== null && need.count > 0) {
+	console.log(
+		`next: collect ${need.count} more ${need.unit ?? "pair(s)"} (the pre-registered rule decides, not this log)`,
 	);
 }
