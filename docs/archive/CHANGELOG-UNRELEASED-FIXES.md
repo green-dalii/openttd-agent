@@ -1,8 +1,10 @@
 # CHANGELOG — 归档：早期版本的修复记录
 
 > **冻结归档：不再维护，不是当前权威。** 这些条目是 2026-12 之前各次发布的
-> 「改了什么」，已从 `CHANGELOG.md` 移出以保持它只留**未发布**的变化
-> （`AGENTS.md` §9.1b 的减法义务：主文档只留当前权威内容，历史进 `docs/archive/`）。
+> 「改了什么」，以及 2026-12-13 为让 `CHANGELOG.md` 回到行数预算内而移出的
+> **更早的累积未发布条目**（见文末那一节）；都已从 `CHANGELOG.md` 移出，
+> 以保持它只留**当前**的变化（`AGENTS.md` §9.1b 的减法义务：主文档只留当前权威内容，
+> 历史进 `docs/archive/`）。
 > **现状判断请读 `CHANGELOG.md` 与 `SPEC.md`**，不要读这里。
 >
 > **指针**：`CHANGELOG.md`（未发布的变化）· `docs/archive/CHANGELOG-0.1-0.6.md`
@@ -270,3 +272,183 @@ disagreed (route table vs company stats), a partial game-script failure was sile
 
 - **Charts flickered and grew** (per-frame `devicePixelRatio` multiplication; width→height feedback loop) - fixed and guarded by a time-series smoke check at dpr=2. `--serve` also kept a stale `llm.json`, so Start after saving a provider still said "not configured", and **`test:live` was red on main** (it picked `events.jsonl` as the newest session) and left OpenTTD running when it failed, which disabled 13 preflight tests.
 
+
+### 归档：更早的累积未发布条目（2026-12-13 移出，为主文档让出行数预算）
+
+> 冻结归档：不再维护。这些是 2026-12 中旬之前累积的**未发布**条目，
+> 因为 `CHANGELOG.md` 的行数预算（`AGENTS.md` §9.1b）装不下，已移到这里。
+> **指针**：`CHANGELOG.md`（未发布的变化）· `SPEC.md`（仍然为真的事实）。
+
+- **Freight deliveries are measured now, and a freight line can be built.** The game script reports
+what *this company* delivered, per cargo, with the engine's own cargo monitor (one axis, accumulated
+on our side because the monitor hands out the delta and resets, every gap reported - a total with a
+gap is a **lower bound**), and the model can now order a **freight line**:
+`build_freight_route(cargo, from_industry, to_industry)` - the model picks the cargo and the two
+industries; the scaffold finds the station sites by the engine's own rules, lays the road, builds the
+depot, buys and refits the truck and starts it. Real machine (seed 4242): coal mine 28 -> power
+station 53, **5 tonnes delivered**. A station that does not accept a cargo still receives it from the
+industry (that is its *rating*), but a vehicle **cannot unload** where the cargo is not accepted, so the
+unloading site must accept it. A refused command now reaches the model.
+
+- **The model can now ask the game a question and get the answer.** The observation surface is a **periodic sample**: it says what the world looks like right now,
+  never what *its own vehicle* is doing, how much it carries or what it earned. Two read-only tools close that gap: `inspect_vehicle` (name, location, type, engine,
+  age, speed, load, profit this year) and `inspect_town` (name, population, houses, location, growth rate). The channel is the admin port's gameScript **with an
+  answer**: the client injects an id, the GS replies `{kind:"answer", id, ok, data}`, and the two are matched by id; when there is no answer the tool says it could not
+  ask.
+
+- **A decision now has a result on the world's side.** "The executor says it built the line" is not a result; "the first
+vehicle reached the station" is. The join is the **vehicle id**: the executor's route statistics report the line's
+`vehiclesIds`, the pushed events report the vehicle, and the two together make "the route decision 3 ordered had its
+first vehicle arrive on 1950-03-01" a fact that can be booked - it lands in the route ledger and, from there, in the
+cross-run memory. An event about a vehicle we do not know is **not attributed** (attribution must not be guessed).
+
+- **The model can finally see what the game pushes at it.** The engine pushes events to the GameScript (a vehicle was lost, the first vehicle reached a station, an
+  industry opened) - and our Bridge GS **drained them and threw them away**: only the admin-port event was handled, so a model could never see "my bus arrived" unless
+  it happened to look at exactly the right moment. The GS now maps the engine's event types onto a **closed vocabulary** (the seven kinds are listed in SPEC §10.78),
+  the world state keeps them in order (bounded to 50), and the projection carries them - so `observe()` and every decision context show what happened. Real machine
+  (real model, seed 4242): the first vehicle reaching each station arrived twice. Two Squirrel traps came with it (MEMORY D95): a **class member must be declared**
+  before it is assigned, and **reading a missing key throws**.
+
+- **A comparison only compares one question.** Runs that answered a **different** question - a different scaffold, a
+different observation surface, a different slice of the world - are no longer mixed into one table. The server groups
+the metric rows by the manifest's own fields (scaffold + observation shape + observation policy), the page offers the
+groups, and the numbers below belong to **one** group; the other groups are counted, not dropped.
+
+- **The model can finally see its financing, and it knows why its balance moves.** The company facts already carried the
+loan, but not how much more could be borrowed - and the **interest rate is not exposed by the engine at all**, so that one
+stays "not measured" rather than a guess. The Bridge GS now reads the company's loan ceiling (it has to enter company mode to
+do it) and reports it, so the projection carries `financing { loanCeiling, loanInterval }` (real machine: 300000 / 10000).
+
+- **The model can finally see every town, and the dashboard knows which slice it saw.** The Bridge GS reported the ten
+biggest towns only, so every other town reached the model as a bare number (`#14 -> #2`) - it could not even name the
+place it was routing to. The GS now reports **every** town with its name (real machine: all 26 towns, with names, in
+`observe()`). And because "all 26 towns" and "the ten biggest" are **different questions** even when the facts have the
+same shape, the GS now **states its own policy** (`towns=all;industries=top12`) and that statement lands in the manifest
+
+- so Compare can say "these runs did not answer the same question" instead of quietly comparing them.
+
+- **The observation surface now has a fingerprint of its own.** Two runs could share a scaffold and still have seen
+different worlds - and nothing said so. The payload fingerprint cannot answer it across runs (it contains the world, so
+it differs on every seed - it would cry wolf), so there is now a third fingerprint: the **structure** of the world facts
+the model sees (which facts, which types; values and array lengths ignored). It depends on the code only ⇒ it can be
+computed **before** a run, both backends record it, and the preview promises it.
+
+- **A comparison can start from the comparison.** The Compare page could only look at runs that already existed: picking the models, the worlds and the caps and then *starting that plan* was impossible. The plan is now computed **server-side** (the page estimates nothing): how many runs it would start, which caps apply, whether the spend is measurable, which model each cell uses - with the same field names the manifest uses, so plan and finished run compare field by field. Launching runs the cells **one after another** (one process, one game port); a failed cell is recorded and the rest still run. The refusals happen before anything starts: a cost cap on a model without a price table, an unknown model, or a plan that collides with a running game.
+
+- **The configuration page is now called what it does.** The page that used to live at `/providers` answers "how is this run configured?", so it is now at `/configure`; the old URL redirects (and the older `/llm` alias still resolves).
+
+- **The score now says what it actually counts.** The delivery counter the harness reads is OpenTTD's *per-cargo-type* array
+summed up - and OpenTTD keeps passengers in that same array, so the number has always counted **cargo and passengers**, not
+tonnes of freight. The scorecard, the benchmark report, the History page and the model-facing system prompt all said "cargo",
+which was untrue. The wording now comes from one place on the server (`DELIVERED_MEASURE`), and the page copies it.
+
+- **The dashboard speaks two languages now.** A switch in the header flips the whole interface between English and Chinese, and the choice is remembered. The English text stays where it always was (the translation table is keyed by it, the gettext way), so there is no second copy to keep in sync, and a guard test fails the build when a translation no longer matches its source. Raw evidence stays raw (the JSON in the agent steps is not translated) and so does the server's own vocabulary.
+
+- **A run can now explain itself.** The run's detail shows the **full manifest**: the same world (seed + game version), the same scaffold (scaffold / payload-shape hashes), and whether the run was capped (token / cost limit). When the provider answered with a different model than the one requested - a substituting gateway - that is flagged instead of hidden. Hashes are shown short, copied in full.
+
+- **The runs can be grouped** by model, seed or backend. The keys come from the ledger, because "which model" has two sources - requested and served - and a guessing page would disagree.
+
+- **The navigation follows the four questions now**: Run / Compare / History / Configure. The "Evolution" page was renamed **Memory** and moved into History, because it manages what the agent *remembers*, not "evolution"; `/evolution` redirects to `/sessions#memory`.
+
+
+- **Errors carry a code instead of a sentence.** A failed model-list refresh, a rejected key, a missing credential, an unknown model: each now arrives as `{code, message, hint}`, and **each code has exactly one canonical hint**. The refresh endpoint's status says whose fault it is: 400 when the request cannot be honored (no key), 502 when the provider upstream failed. Pages render by code and never reverse-engineer intent from the wording; a guard keeps it that way.
+
+- **A Compare page.** It answers "how do these models compare on the same worlds": one row per model across the four axes (result, efficiency, reliability, growth), the excluded runs counted **by reason**, and - once two models are picked - the paired verdict with its interval or the reason it cannot be decided. Every run in the list drills through to that run in History.
+  The numbers are the server's: the four axes come from the scorecard, the paired verdict from the paired comparison, the exclusion reasons from the existing enum. The page computes nothing and judges nothing; a missing reading reads "not measured", and an unpriced model's cost reads "not measured" rather than $0.
+
+- **The Run page now reads as three bands, and one decision is one row.** The page answers "is it
+  playing" (health, score, the current goal), then "what just happened" - a **causal timeline**
+  where a row is a decision and expanding it shows the four pieces of evidence together: the tools it called, the GS job they ordered (with its phases), and what changed until the next decision. The pieces are joined **by the job id**, not by guessing from timestamps. The newest 20 rows are shown, older ones load on demand, and the diagnostics moved into a collapsed band.
+
+- **The Run page starts with three steps instead of a screen of dashes.** With nothing measured it showed eight "-" and a red "world frozen" tile, which reads as "this is broken" rather than "nothing has started". It now answers the only question an empty page can answer - choose the model, set the limits, start - and keeps the world sections out of the layout until they have something to say.
+
+- **The timeline is a server fact.** `GET /api/sessions/:id/timeline` returns the rows and the page only draws them; a reading the server did not have reads "not measured", never zero. The GS phases are archived with the session, so a finished run can still be explained.
+
+- **The dashboard can start a run, and says what the next run will use.** The run knobs (seed, game days, scenario, memory arm, thinking level, tool budget, token and cost caps, backend) are settable from the Configure page, and `POST /api/run/start` carries them with the run; the rules are the ones the command line already used - the page cannot introduce a second set. A next-run preview (`POST /api/run/preview`) resolves the knobs server-side and shows the values the next run would use; its field names are the manifest's own, so "the preview equals the manifest" is a contract a test can check field by field. An illegal knob is refused with a reason and a hint, before any game process starts.
+
+- **Benchmark mode (D5)**: a matrix planner that gives every cell its own data dir and refuses to run before the comparison is pre-registered, a four-axis scorecard, paired bootstrap comparison, and JSON + Markdown reports (`scripts/bench.ts`).
+
+- **Run manifest**: every run records the served model, backend, thinking level, tool budget, scaffold fingerprint, real payload fingerprint, first-payload shape, game version and spend caps - in `meta.json` **and** the metrics row (SPEC §10.114–§10.115).
+
+- **Named outcomes**: every run ends with a reason (`delivered`, `delivered_nothing`, `no_construction`, `refused`, `paused_by_agent`, `world_frozen`, `wall_clock_cap`, `token_cap`, `cost_cap`, `action_budget_spent`, `provider_failed`, `unknown`), so a zero is never a bare number.
+
+- **Spend caps**: `LLM_TOKEN_LIMIT` / `LLM_COST_LIMIT` (and CLI flags) stop a run at a decision boundary; a cost cap on an unpriced model refuses to start.
+
+- **Second decision backend**: `AGENT_HARNESS=1` drives the same scaffold through pi-agent-core's `AgentHarness` (replayable transcript, retry/fault visibility). Both backends were verified to send byte-identical system prompts and the same tool set.
+
+- **Scaffold knobs**: `--thinking` and `--tool-budget` (recorded as *resolved* values).
+
+- **Score visibility**: the decision context carries the project's own score, deltas keep `null` instead of folding to 0, and past runs' scores are injected (the control arm `--no-memory` disables the injection too).
+
+- **Dashboard**: manifest comparison rows (backend / scaffold / payload), a "Wire" health KPI, industry & cargo panel, towns panel, minimap, chart zoom/pan, run control from the page, per-session archive with savegame location.
+
+- **`capabilities()`**: the agent can ask which actions exist before trying them.
+
+- **The promotion gate's default threshold now follows its measure.** The gate reads either operating
+  profit per game day (the company's reading) or per decision (the quality reading) - and the two
+  readings differ by one to two orders of magnitude (a real run: +20.66 per game day, +2,755 per
+  decision). One default threshold could not serve both: comparing a per-decision reading against the
+  per-day threshold would open the gate for everything. Each measure now has its own threshold
+  (**16.67 per game day**, **2,222 per decision**), and the per-decision one is stated together with
+  the regime it belongs to (400 game days of horizon, an action budget of 3, a 30-day decision
+  cadence) - change the regime and it needs its own calibration. Reachability was measured on three
+  clean real runs in that regime: +20.66, +36.90 and +36.91 per game day and +2,755, +4,944 and
+  +4,921 per decision. Three strategy cards each accumulated three verified games (mean +31.49 per
+  game day, +4,207 per decision), so the promotion gate opened on the new scaffold. The sample is
+  three games: the threshold is a conversion, not a quantile, and the variance is still not measured.
+
+- **The tool catalogue is smaller, and says the same things.** Every request re-sends the schema and
+  description of all 17 tools (about 2,710 tokens of the roughly 3,200-token fixed cost per request). The
+  fact "commands are applied in order, each construction job runs to completion before the next one starts"
+  had been written out in six tool descriptions while the system prompt already said that actions are
+  asynchronous. It now lives in the system prompt once, and each description keeps only its own contract:
+  10,840 -> 9,641 characters (about 2,410 tokens, -11%), with no fact dropped. A test now pins the budget,
+  because every "let me add one clarifying sentence" quietly raises the price of every request. Honest
+  accounting: this is about 2% of a run's tokens - the bill is dominated by the conversation history that
+  is re-sent, not by the catalogue.
+
+- **The dashboard can now show what one decision was worth, next to what one line or one vehicle was worth.**
+  The per-game-day reading mixes "how much did the agent do" with "how well did it do it" - the same pair of
+  runs scored +19.12 per game day but -3.22 per decision. The History page's capability chart now switches
+  between the three denominators, and the Compare page's normalised table does the same (one denominator at a
+  time: they answer different questions). The numbers come from the server, so the page never recomputes a
+  reading.
+- **A chart now says what it is showing.** Switching the capability chart's denominator changed the numbers but
+  left the legend saying "Delivered / line" - the chart's reuse test ignores the series name on purpose (on
+  the Live page that name changes every frame), and the key that was meant to take its place never reached
+  the chart's options. The key is wired through now, so switching what a chart is about rebuilds it and the
+  legend and axis format follow.
+- **`--decision-budget N` (and `LLM_DECISION_BUDGET`): how many times the framework may ask the model in one
+  run** (default 12). How often the model was asked used to depend on how long the game happened to run, so
+  two arms of the same experiment could ask once and seventeen times - and the per-day reading then mixed the
+  two. The budget is a knob like the tool budget, it is recorded in the manifest (runs with different budgets
+  are not comparable), and it travels to both arms of an experiment.
+- **`--context-budget-tokens` now works as a flag.** It had no case of its own in the argument parser, so
+  typing it answered "unknown option" and `--tool-budget` quietly ate the argument after it. The experiment
+  runner passes that flag to both arms, so an A/B over it would have failed at the first run instead of
+  measuring anything.
+- **The model no longer reads the world twice, and the transcript stops keeping it.** Every decision put the
+  world in front of the model twice - once as the decision context's projection (9.3k characters measured) and
+  once as the `observe()` result in the transcript (8.9k) - and the transcript kept every one of those dumps
+  for the whole game, so each request re-sent the world as it had been a dozen decisions ago: 87-108k tokens
+  per request, 650-830k per game. The transcript now keeps what the agent **did** (its own words, its tool
+  calls, what it did since the previous decision) and lets the current prompt carry what the world **is**; an
+  earlier observation becomes one line, and an earlier decision prompt loses the world-carrying fields. The
+  current decision is untouched, and every tool call keeps its result, so the message shape stays valid. The
+  decision facts are also written as compact JSON now - the indented form was 59% larger for the same
+  information. Measured on a 12-decision transcript, including the system prompt and the tool schemas that
+  every request pays for: the peak request goes from 56,925 to 7,914 tokens and the game from 388,740 to
+  87,972.
+- **The experiment runner can run a measurement, and it now says which delivery figure it used.** `--measure-only` makes a
+round that asks "how big would the effect have to be?" explicit instead of shrinking the declared effect to slip past the
+power gate (the gate still reports how many runs that effect would need, and the output says in as many words that no effect
+is claimed). `--arm-order trt-first` alternates which arm runs first: the control arm always ran first, so the second run of a
+pair enjoyed the warm start while the first one paid the provider's rate limit - a positive result could have been an order
+effect. **But** with one data dir per pair the treatment arm's memory comes from the *previous* run in that dir, so it has
+to run second: alternating voids the intervention instead of cancelling the bias (the first memory A/B lost two of its five
+pairs to exactly this). Alternating only makes sense when every pair has its own base run. The arm summary now also names the **delivery figure** it used: the run total (comparable across runs) or the admin's
+quarterly counter (not comparable - the comparison falls back to it when the sample is too small for the run total).
+
+- **The per-decision tool budget was cutting off the agent's actions.** The budget allowed 12 tool calls per decision, chosen to cap a measured
+runaway - but a controlled experiment (2 arms x 2 seeds, same model, same horizon) showed it cut the model's **actions**, not its idling: the
+blocked calls were `build_freight_route`, `build_bus_route` and `set_route_vehicles`. With 24 calls the blocked calls fell from 11 and 6 to 3 and 1,

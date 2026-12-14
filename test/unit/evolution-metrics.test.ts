@@ -1131,3 +1131,49 @@ describe("测量窗口没打开 ⇒ 不可比", () => {
 		expect(metricExclusion({ ...base, scenarioReason: "ready" } as never)).toBeNull();
 	});
 });
+
+describe("旧行没有 memory 字段时，比较不能崩（2026-12-13 真机）", () => {
+	// 现象：`compareArms` 里 `injectedSomething` 直接读 `m.memory.lessonsInjected`
+	// ⇒ **一行**没有 `memory` 的旧行（字段是 2026-09-17 才加的；类型里它是
+	// **可选**的）就让整个 `/api/evolution` 抛 `TypeError` ⇒ Compare 页与
+	// History 页的臂统计整块坏掉。类型说「旧行保持 null」，代码就得当真。
+	//
+	// 判据：缺 `memory` 的行**按 0 注入**算（那是诚实的默认值，也是 control 臂），
+	// 而不是让整个比较崩掉。
+	const row = (over: Record<string, unknown>) =>
+		({
+			id: "x",
+			seed: 7,
+			mode: "agent",
+			status: "completed",
+			startedAt: 0,
+			durationMs: 1,
+			appVersion: "0",
+			llmKind: "real",
+			llmModel: "m",
+			constructionDone: true,
+			money: 1000,
+			vehicles: 1,
+			stations: 2,
+			decisions: 3,
+			toolCalls: 1,
+			toolFailures: 0,
+			totalTokens: 10,
+			costTotal: 0,
+			...over,
+		}) as never;
+
+	it("没有 memory 字段的行不会让 compareArms 崩", () => {
+		const c = compareArms([
+			row({ id: "a" }),
+			row({ id: "b" }),
+			row({ id: "c" }),
+		]);
+		expect(c.withoutLessons.count).toBe(3);
+	});
+
+	it("没有 memory 字段的行按「没注入」算（不是被当成有注入）", () => {
+		const c = compareArms([row({ id: "a" }), row({ id: "b" }), row({ id: "c" })]);
+		expect(c.treatmentWithoutInjection).toBe(0);
+	});
+});

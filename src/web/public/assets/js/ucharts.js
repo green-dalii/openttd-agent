@@ -302,18 +302,19 @@
     if (!el || typeof el.setAttribute !== "function") return;
     const a = a11y || {};
     el.setAttribute("role", "img");
-    // `hasAttribute` 可能不存在（测试里的假宿主）⇒ 用它之前先问一句。
+    // `hasAttribute` / `removeAttribute` 可能不存在（测试里的假宿主）⇒ 用它们之前先问一句。
     const has = typeof el.hasAttribute === "function" ? el.hasAttribute.bind(el) : () => false;
+    const drop = typeof el.removeAttribute === "function" ? el.removeAttribute.bind(el) : () => {};
     if (!has("tabindex")) el.setAttribute("tabindex", "0");
     // `aria-labelledby` wins over `aria-label` ⇒ when the page points at a
     // heading, that heading's (translated) text is the name.
     if (a.labelledBy) el.setAttribute("aria-labelledby", a.labelledBy);
-    else el.removeAttribute("aria-labelledby");
+    else drop("aria-labelledby");
     if (a.describedBy) el.setAttribute("aria-describedby", a.describedBy);
-    else el.removeAttribute("aria-describedby");
+    else drop("aria-describedby");
     const label = a.label || chartSummaryText(built) || (built && built.emptyText ? translated(built.emptyText) : "");
     if (label) el.setAttribute("aria-label", label);
-    else el.removeAttribute("aria-label");
+    else drop("aria-label");
     // 记住这次的数据：切语言时用它重算名字（属性不会自己被翻）。
     el.__chartBuilt = built;
   }

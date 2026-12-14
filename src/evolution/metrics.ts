@@ -967,8 +967,12 @@ export function compareArms(rawMetrics: GameMetric[], by: CompareBy = "memory"):
 	// silently moved it into the control arm - /tmp/n2ab reported "5 vs 5" while
 	// actually comparing 4 with-lessons against 6 without.
 	const hasArm = (m: (typeof real)[number]) => m.arm === "treatment" || m.arm === "control";
+	// **旧行可能根本没有 `memory` 字段**（它是 2026-09-17 才加的，类型里是可选的）
+	// ⇒ 缺它就是「没注入」（0），那是诚实的默认值（也是 control 臂的意思）。
+	// 直接读 `m.memory.lessonsInjected` 会让**一行**旧行把整个比较弄崩
+	// （2026-12-13 真机：Compare 页与 History 页的臂统计整块 500）。
 	const injectedSomething = (m: (typeof real)[number]) =>
-		m.memory.lessonsInjected > 0 || (m.memory.routeFactsInjected ?? 0) > 0;
+		(m.memory?.lessonsInjected ?? 0) > 0 || (m.memory?.routeFactsInjected ?? 0) > 0;
 	// When the independent variable is the FREEZE, the two arms are divided by
 	// whether the pause was actually acknowledged - not by `arm`, which describes
 	// the memory variable. A run that asked to freeze but never got a single

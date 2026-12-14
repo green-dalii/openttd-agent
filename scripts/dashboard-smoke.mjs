@@ -112,7 +112,9 @@ function seedLedger(dataDir) {
         durationMs: 1500000,
         appVersion: "0.6.0",
         llmKind: "real",
-        llmModel: "smoke-fixture",
+        // **一个真实的、长的模型名**（2026-12-13）：守卫必须有内容才有效 ——
+        // 短名（"smoke-fixture"）永远触发不了「模型名被裁掉」那类缺陷。
+        llmModel: "MiniMax-M3.1-Flash",
         constructionDone: true,
         money: 94150 + seed * 100,
         income: 12000,
@@ -129,7 +131,12 @@ function seedLedger(dataDir) {
         vehicles: 7,
         stations: 3,
         simulatedDays: 400,
-        deliveredRun: 4000 + seed * 10,
+        // **读数要散开**（2026-12-13）：合成账本原来每局的交付量几乎一样 ⇒
+        // 成长轴的 CV ≈ 0 ⇒ 判决卡只说「还差 1 局」⇒ 页面上**没有长句子**
+        // ⇒ 「文字被挤成一行一个词」那道守卫**没有内容可看**（守卫生效）。
+        // 散开的读数既让成长轴算出「这个设计判不了」（服务端的长句子），
+        // 也让表格里出现长数字 ⇒ 窄屏那一关才有东西可挤。
+        deliveredRun: [400, 12000, 60000, 900, 25000, 40000][rows.length] ?? 4000,
         costTotal: 1.23,
         costKnown: true,
         pair: arm === "treatment" ? `seed-${seed}` : null,
@@ -626,6 +633,33 @@ for (const path of PAGE_URLS) {
         const r = b.getBoundingClientRect();
         return { w: Math.round(r.width), h: Math.round(r.height) };
       }),
+      // **一句长话被挤成一行一个词**（2026-12-13 真机审计）：表格被强制成容器宽
+      // ⇒ 列宽按内容分 ⇒ 最后一列里的判决句只剩**最长的那个词**那么宽 ⇒
+      // 读者看到的是一列单字。⇒ 量「行数 vs 词数」：平均每行不到一个词就是被挤了。
+      squeezed: (() => {
+        const out = [];
+        // **散文**元素（服务端给的成句的话）——表格里一堆小格子不算。
+        for (const el of document.querySelectorAll('.vcard-why, .vcard-next, .cmp-ax, .hint, .note')) {
+          const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          const words = text.split(' ').filter(Boolean);
+          if (words.length < 6) continue;
+          // **行数要按文本节点数**（元素里可能有块级子节点 ⇒ 整元素的 rects
+          // 数的是块，不是行 ⇒ 会把正常的表格算成"被挤"）。
+          let lines = 0;
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent.trim()) continue;
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            lines += Math.max(1, r.getClientRects().length);
+          }
+          // **平均每行不到两个词** = 被挤了（正常是每行 5~10 个词）。
+          if (words.length < lines * 2) {
+            out.push({ words: words.length, lines, cls: String(el.className || '').slice(0, 30), sample: text.slice(0, 50) });
+          }
+        }
+        return out.slice(0, 4);
+      })(),
     }))()`,
     returnByValue: true,
   });
@@ -642,6 +676,12 @@ for (const path of PAGE_URLS) {
   const bars = v.bars || [];
   if (bars.length > 0 && bars.every((b) => b.w === 0)) {
     pageProblems.push(`${path}: 所有条形都是 0 宽（条形没有接上数据）`);
+  }
+  if (Array.isArray(v.squeezed) && v.squeezed.length) {
+    pageProblems.push(
+      `${path}: 有文字被挤成一行一个词（读者读不到）：` +
+        v.squeezed.map((s) => `${s.words} 词 / ${s.lines} 行 (.${s.cls}) —— "${s.sample}"`).join(" | "),
+    );
   }
   if ((v.wsCount ?? 0) > 1) {
     pageProblems.push(`${path}: 开了 ${v.wsCount} 条 WebSocket（至多 1 条）—— 事件会到达两次，页面会反复重建`);
@@ -990,6 +1030,36 @@ if (planView.looksLikeError) pageProblems.push("计划区的空态看起来像�
 if (pageProblems.length) {
   console.error("FAIL（页面导航）:");
   for (const p of pageProblems) console.error("  -", p);
+}
+
+/* ======================================================================
+ * 四轴的模型名**不许被裁掉**（2026-12-13 真机审计）
+ * ----------------------------------------------------------------------
+ * Compare 页的职责是「比较两个模型」⇒ 每根条必须说清它是**哪个**模型。
+ * 原来的样式是 `white-space: nowrap` + ellipsis ⇒ 真模型名
+ * （"MiniMax-M3.1-Flash"）显示成 "MiniMax-M3.1-…" ⇒ 两个模型可能显示成
+ * **同一个**标签 ⇒ 图上那句话等于没说。
+ *
+ * 守卫要有内容才有效 ⇒ 合成账本里放的是**真模型名**（上面 seedLedger）。
+ * ====================================================================== */
+const modelLabels = await send("Runtime.evaluate", {
+  expression: `(() => {
+    const els = [...document.querySelectorAll('.cmp-bar-model')];
+    const clipped = els.filter(el => {
+      if (el.scrollWidth > el.clientWidth + 1) return true;
+      const cs = getComputedStyle(el);
+      return cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap';
+    }).map(el => (el.textContent || '').trim());
+    return { count: els.length, clipped: clipped.slice(0, 4) };
+  })()`,
+  returnByValue: true,
+});
+const labelView = modelLabels.result?.value || {};
+console.log("MODEL LABELS:", JSON.stringify(labelView));
+if (!labelView.count) {
+  pageProblems.push("Compare 页的四轴没有模型名标签（守卫没有内容可看：要么页面变了，要么合成账本没生效）");
+} else if (labelView.clipped.length) {
+  pageProblems.push(`Compare 页四轴的模型名被裁掉了（读者分不清哪根条是哪个模型）：${labelView.clipped.join(" | ")}`);
 }
 
 const bad = logs.filter((l) => l.level === "error" || l.level === "warning" || l.level === "exception");

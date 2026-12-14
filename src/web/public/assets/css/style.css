@@ -703,6 +703,11 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
    实测 = 实心、没测到 = 虚线空心、失败 = 实心红、被排除 = 斜纹。
    ------------------------------------------------------------------ */
 .vcard { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 14px; }
+/* 表格里的判决卡要有**能读的字宽**（2026-12-13 真机审计）：`table { width: 100% }`
+   ⇒ 列宽按内容分 ⇒ 最后一列里那句长判决被挤成**一行一个词**
+   （"the / interval / includes / 0 => ..."）⇒ 等于没写。⇒ 给它一个下限，
+   表格因此比容器宽 ⇒ **在自己的盒子里横着滚**（`.tbl-wrap`），而不是把字挤没。 */
+.cmp-table td .vcard { min-width: 240px; }
 .vcard-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .vcard-word { font-size: 1rem; font-weight: 600; }
 .vcard-word.ok { color: #7bc96f; }
@@ -1023,7 +1028,12 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 .cmp-chart figcaption .dim { font-weight: 400; font-size: 11px; text-align: right; }
 .cmp-bars { display: flex; flex-direction: column; gap: 8px; }
 .cmp-bar-row { display: grid; grid-template-columns: minmax(80px, 34%) 1fr auto; gap: 8px; align-items: center; }
-.cmp-bar-model { font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The model name identifies the bar — **it must not be clipped**.
+   2026-12-13: it used to be `white-space: nowrap` + ellipsis, so a real model
+   id ("MiniMax-M3.1-Flash") rendered as "MiniMax-M3.1-…" ⇒ on a page whose
+   whole job is comparing **two** models, two bars could carry the *same*
+   visible label ⇒ the chart said nothing. Now it wraps (the row grows). */
+.cmp-bar-model { font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
 .cmp-bar-track {
   position: relative;
   height: 12px;
