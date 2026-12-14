@@ -66,7 +66,30 @@ const FMT_CLOCK = new Intl.DateTimeFormat(LOCALE, {
   second: "2-digit",
   hour12: false,
 });
-const FMT_AGO = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
+/**
+ * The relative-time formatters, **one per interface language**.
+ *
+ * Why not the number locale: the numbers on this dashboard are deliberately
+ * fixed to one locale (so two runs' numbers read the same), but "3 minutes
+ * ago" is **prose** - in the Chinese interface an English "3 minutes ago"
+ * is a leak. ⇒ The relative time follows the **interface's** language, the
+ * numbers do not.
+ */
+const FMT_AGO = new Map();
+function agoFormatter() {
+  let loc = "en";
+  try {
+    if (window.I18n && typeof window.I18n.locale === "function") loc = String(window.I18n.locale() || "en");
+  } catch {
+    /* the runtime is optional */
+  }
+  let f = FMT_AGO.get(loc);
+  if (!f) {
+    f = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
+    FMT_AGO.set(loc, f);
+  }
+  return f;
+}
 /** Percent formatters are keyed by decimal digits; normally 0-2 variants. */
 const FMT_PCT = new Map();
 function pctFormatter(digits) {
@@ -216,10 +239,10 @@ function fmtAgo(ts) {
   if (v === null || v <= 0) return "—";
   const secs = Math.max(0, Math.round((Date.now() - v) / 1000));
   // Under a minute reads as "now"; RTF has no unit coarser than seconds.
-  if (secs < 45) return FMT_AGO.format(0, "second");
-  if (secs < 3600) return FMT_AGO.format(-Math.round(secs / 60), "minute");
-  if (secs < 86400) return FMT_AGO.format(-Math.round(secs / 3600), "hour");
-  return FMT_AGO.format(-Math.round(secs / 86400), "day");
+  if (secs < 45) return agoFormatter().format(0, "second");
+  if (secs < 3600) return agoFormatter().format(-Math.round(secs / 60), "minute");
+  if (secs < 86400) return agoFormatter().format(-Math.round(secs / 3600), "hour");
+  return agoFormatter().format(-Math.round(secs / 86400), "day");
 }
 
 function fmtClock(ts) {

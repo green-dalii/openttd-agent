@@ -1120,14 +1120,16 @@
               : r.pausedBy === "dashboard"
                 ? "the dashboard"
                 : "unknown cause";
-          const ago = r.pausedAt ? ` · ${U.fmtAgo(r.pausedAt)} ago` : "";
+          // fmtAgo 自带单位与 "ago"（"2 minutes ago"）⇒ 再拼一次就成了 "2 minutes ago ago"
+          // （live.js 里已经踩过这个坑，见那里的注释）。
+          const ago = r.pausedAt ? ` · ${U.fmtAgo(r.pausedAt)}` : "";
           return `Paused by ${by}${ago}. While the world is paused the decision loop cannot fire: no new game events, and game-day progress stalls, so no trigger can open.`;
         }
 
         // ② **世界事实**：agent 自己按了暂停（快照记录，不依赖 run.state）
         if (c.pausedByAgent === true) {
           const at = Number(c.agentPausedAt);
-          const ago = Number.isFinite(at) && at > 0 ? ` · ${U.fmtAgo(at)} ago` : "";
+          const ago = Number.isFinite(at) && at > 0 ? ` · ${U.fmtAgo(at)}` : "";
           return (
             `Blocked — the agent paused the world itself (set_pause${ago}). ` +
             "A frozen world produces no game-day progress, so no decision can be triggered: " +
@@ -1190,7 +1192,7 @@
         // （`agentIdleMin === null` = 没有任何活动记录 ⇒ 不是"刚有活动"，落到 ⑥）。
         if (agentIdleMin !== null && agentIdleMin <= 10) {
           return (
-            `The game date has not advanced, but the agent was active ${U.fmtAgo(lastAgent)} ago — ` +
+            `The game date has not advanced, but the agent was active ${U.fmtAgo(lastAgent)} — ` +
             "it is still inside a turn (model call or tool), not stalled. No action needed yet."
           );
         }

@@ -54,6 +54,15 @@
   translates whole sentences - so the label stayed English inside a Chinese line. The
   label and the reading are separate elements now.
 
+### Fixed
+
+- **The relative time follows the interface's language, and it says "ago" once.**
+  "3 minutes ago" was formatted with a fixed English locale, so the Chinese
+  interface showed an English phrase - and three places appended a second
+  "ago" to it ("3 minutes ago ago"). The relative time now uses the
+  interface's language (the numbers stay in their fixed locale on purpose),
+  and the duplicated word is gone.
+
 ### Changed
 
 - **The batch log now says which scope it reports, and reports both scopes.** After a
