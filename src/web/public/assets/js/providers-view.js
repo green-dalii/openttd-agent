@@ -208,7 +208,7 @@
           ["Model", model || "—"],
           ["API", this.custom ? this.form.api : (m && m.api) || "—"],
           ["Base URL", this.custom ? this.form.baseUrl.trim() || "—" : (p && p.baseUrl) || "(provider default)"],
-          ["Context", m ? `${U.fmtTok(m.contextWindow)} in / ${U.fmtTok(m.maxTokens)} out` : "—"],
+          ["Context", m ? U.term("provider.context.window", "{0} in / {1} out").replace("{0}", U.fmtTok(m.contextWindow)).replace("{1}", U.fmtTok(m.maxTokens)) : "—"],
           ["Auth", authText],
         ];
       },

@@ -166,7 +166,7 @@
         const rows = [
           ["Model", `${p.providerId || "—"} / ${p.model || "—"}`],
           ["API", p.api || "—"],
-          ["Context", U.fmtTok(p.contextWindow) + " in / " + U.fmtTok(p.maxTokens) + " out"],
+          ["Context", U.term("provider.context.window", "{0} in / {1} out").replace("{0}", U.fmtTok(p.contextWindow)).replace("{1}", U.fmtTok(p.maxTokens))],
           ["Price", p.costKnown ? "known" : priceUnknownText(p.costUnknownReason)],
           ["Seed", p.seed === null || p.seed === undefined ? "—" : String(p.seed)],
           ["Game days", p.gameDays === null || p.gameDays === undefined ? "no horizon" : String(p.gameDays)],

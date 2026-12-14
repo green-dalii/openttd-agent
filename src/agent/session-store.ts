@@ -696,6 +696,17 @@ export function buildStageSummary(
 		note:
 			`${gameDate}: ${t.decisions} decisions, ${t.toolCalls} tool calls ` +
 			`(${t.toolFailures} failed, ${t.budgetBlocks ?? 0} refused), ${t.events} events, ${tokens} tokens`,
+		// The same counts, **structured** (2026-12-13): the sentence above has
+		// numbers in it, so the Chinese interface cannot translate it - the page
+		// builds its own sentence from these fields (the numbers stay ours).
+		summary: {
+			decisions: t.decisions,
+			toolCalls: t.toolCalls,
+			toolFailures: t.toolFailures,
+			budgetBlocks: t.budgetBlocks ?? 0,
+			events: t.events,
+			tokens: t.usage.totalTokens,
+		},
 		totals: { events: t.events, decisions: t.decisions, toolCalls: t.toolCalls, usage: { ...t.usage } },
 	};
 }

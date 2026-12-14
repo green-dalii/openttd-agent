@@ -41,6 +41,19 @@
   refreshed a list. They are terms now, and a check fails the build when a toast or a
   note is written as a literal English sentence again.
 
+### Fixed
+
+- **The staged summaries and the run list are Chinese too.** The session's staged
+  summary is a sentence with numbers in it ("3 decisions, 48 tool calls (3 failed, 1
+  refused), 7362 events"), so the Chinese interface could not translate it - it showed
+  English. The server now sends the counts next to the sentence, and the page builds
+  its own sentence from them (the numbers stay the server's). Old sessions keep the
+  old sentence: a missing record stays missing.
+- **The labels that sit next to a number are translated.** "Cache read 966.3k" and
+  "model MiniMax-M3.1-Flash" were one text node each, and the language layer only
+  translates whole sentences - so the label stayed English inside a Chinese line. The
+  label and the reading are separate elements now.
+
 ### Changed
 
 - **The batch log now says which scope it reports, and reports both scopes.** After a

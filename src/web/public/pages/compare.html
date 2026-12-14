@@ -212,12 +212,14 @@
         <template x-for="c in collisionRows()" :key="'coll-' + c.id">
           <p>
             <span x-text="c.dropped"></span>
-            <span x-text="c.dropped === 1 ? 'run' : 'runs'"></span>
-            <span>shared a session id</span>
+            <span x-text="c.dropped === 1
+                    ? term('compare.collision.count.one', 'run')
+                    : term('compare.collision.count.many', 'runs')"></span>
+            <span x-text="term('compare.collision.shared', 'shared a session id')"></span>
             <code x-text="c.id"></code>
             <span x-text="c.dropped === 1
-                    ? 'was dropped from the ledger — it is not in any number below.'
-                    : 'were dropped from the ledger — they are not in any number below.'"></span>
+                    ? term('compare.collision.dropped.one', 'was dropped from the ledger — it is not in any number below.')
+                    : term('compare.collision.dropped.many', 'were dropped from the ledger — they are not in any number below.')"></span>
           </p>
         </template>
       </div>

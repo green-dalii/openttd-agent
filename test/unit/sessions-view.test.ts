@@ -95,6 +95,8 @@ interface Model {
 	pairHeader(pair: { index: number; seed: number } | null): string;
 	ledgerCollisions(): { id: string; dropped: number }[];
 	collisionNote(): string;
+	/** One staged summary's line, in the interface's language. */
+	checkpointText(c: { gameDate?: string; turn?: number; note?: string; summary?: Record<string, number> }): string;
 }
 
 /** Load the component module with a recording UI stub. */
@@ -1144,5 +1146,40 @@ describe("History: the run list carries the outcome class from the ledger", () =
 		const { model } = load([{ id: "a", status: "completed", mode: "agent" }]);
 		model.metrics = [];
 		expect(model.outcomeBadge({ id: "a", status: "completed", mode: "agent" })).toBeNull();
+	});
+});
+
+describe("阶段性总结那句话（2026-12-13 真机）", () => {
+	// 服务端给的那句话**带数字** ⇒ 中文界面翻不了 ⇒ 服务端同时给了**分开的
+	// 计数**（`summary`）⇒ 页面按模板拼自己的句子（数字还是服务端的）。
+	// 旧记录没有 `summary` ⇒ 回落服务端那句（缺记录就还是缺记录，不是 0）。
+	it("有 summary 时，页面用计数拼句子（而不是抄服务端那句英文）", () => {
+		const model = load().model;
+		const text = model.checkpointText({
+			gameDate: "1951-02-21",
+			turn: 3,
+			note: "1951-02-21: 3 decisions, 48 tool calls (3 failed, 1 refused), 7362 events, 1,167,678 token",
+			summary: {
+				decisions: 3,
+				toolCalls: 48,
+				toolFailures: 3,
+				budgetBlocks: 1,
+				events: 7362,
+				tokens: 1_167_678,
+			},
+		});
+		expect(text).toContain("1951-02-21");
+		expect(text).toContain("48");
+		expect(text).toContain("7362");
+		// 页面拼的句子**不是**服务端那句整串（句子由模板决定，数字由服务端给）。
+		expect(text).not.toBe(
+			"1951-02-21: 3 decisions, 48 tool calls (3 failed, 1 refused), 7362 events, 1,167,678 token",
+		);
+	});
+
+	it("没有 summary（旧记录）时，回落服务端那句，不编一个 0 出来", () => {
+		const model = load().model;
+		const note = "1951-02-21: 3 decisions, 48 tool calls (3 failed, 1 refused), 7362 events, 1,167,678 token";
+		expect(model.checkpointText({ gameDate: "1951-02-21", turn: 3, note })).toBe(note);
 	});
 });

@@ -731,6 +731,25 @@ export interface SessionCheckpoint {
 	turn: number;
 	note: string;
 	totals: { events: number; decisions: number; toolCalls: number; usage: SessionTotals["usage"] };
+	/**
+	 * The counts behind `note`, **structured** (2026-12-13).
+	 *
+	 * Why: `note` is an English sentence with numbers in it, and the Chinese
+	 * interface cannot translate a sentence whose numbers change every minute -
+	 * so the page showed English. The counts are now separate fields, and the
+	 * page builds the sentence from a template (the numbers stay the server's).
+	 *
+	 * Old checkpoints do not have it - a missing record stays missing, and the
+	 * page falls back to `note`.
+	 */
+	summary?: {
+		decisions: number;
+		toolCalls: number;
+		toolFailures: number;
+		budgetBlocks: number;
+		events: number;
+		tokens: number;
+	};
 }
 
 /** GS 上报的一条线路经济读数（原始事实）。 */

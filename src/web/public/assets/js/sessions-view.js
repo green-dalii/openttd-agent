@@ -586,15 +586,45 @@
           .map((c) => ({ id: String(c.id || ""), dropped: Number(c.dropped) }));
       },
 
+      /**
+       * 一条阶段性总结（2026-12-13）。
+       *
+       * 服务端给的那句话**带数字** ⇒ 中文界面翻不了（每分钟都不一样）⇒
+       * 服务端同时给了**分开的计数**（`summary`）⇒ 页面按模板拼自己的句子
+       * （数字还是服务端的）。旧记录没有 `summary` ⇒ 回落服务端那句（缺记录
+       * 就还是缺记录，不是 0）。
+       */
+      checkpointText(c) {
+        const sum = c && c.summary;
+        if (!sum) return (c && c.note) || "";
+        return U.term(
+          "checkpoint.summary",
+          "{0}: {1} decisions, {2} tool calls ({3} failed, {4} refused), {5} events, {6} tokens",
+        )
+          .replace("{0}", String(c.gameDate ?? ""))
+          .replace("{1}", U.fmtInt(sum.decisions))
+          .replace("{2}", U.fmtInt(sum.toolCalls))
+          .replace("{3}", U.fmtInt(sum.toolFailures))
+          .replace("{4}", U.fmtInt(sum.budgetBlocks))
+          .replace("{5}", U.fmtInt(sum.events))
+          .replace("{6}", U.fmtTok(sum.tokens));
+      },
+
       /** 一句话说明被丢掉的行（空串 = 没有丢行）。 */
       collisionNote() {
         const list = this.ledgerCollisions();
         if (!list.length) return "";
         const dropped = list.reduce((a, c) => a + c.dropped, 0);
-        return (
-          `${dropped} ledger row${dropped === 1 ? "" : "s"} dropped as duplicate session ids ` +
-          `(${list.map((c) => c.id).join(", ")}) — they are not part of any number above.`
-        );
+        // **带数字的句子也要翻**（2026-12-13 真机：中文界面里这句话是英文）。
+        const ids = list.map((c) => c.id).join(", ");
+        return U.term(
+          dropped === 1 ? "sessions.collision.note.one" : "sessions.collision.note.many",
+          dropped === 1
+            ? "{0} ledger row dropped as duplicate session ids ({1}) — it is not part of any number above."
+            : "{0} ledger rows dropped as duplicate session ids ({1}) — they are not part of any number above.",
+        )
+          .replace("{0}", String(dropped))
+          .replace("{1}", ids);
       },
 
       /**

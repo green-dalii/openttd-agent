@@ -146,6 +146,26 @@ describe("i18n 消息表", () => {
 		).toEqual([]);
 	});
 
+	it("按 id 翻的词条，值必须是中文（英文的值 ⇒ 中文界面照样漏英文）", () => {
+		// 2026-12-13 真机：`sessions.collision.note.one` 的**值**写成了英文 ⇒
+		// 查表命中了，页面还是英文 ⇒ 「查到了词条」不等于「翻过了」。
+		// 例外：不含空格的**单词或符号**（"token"、"、"）—— 那是单位/标点，不是句子。
+		const offenders: string[] = [];
+		const src = read(join(ASSETS, "terms.js"));
+		for (const m of src.matchAll(/"([^"\\]+)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+			const id = m[1];
+			const value = m[2];
+			if (!id || value === undefined) continue;
+			if (!value.includes(" ")) continue; // 一个词或一个符号
+			if (/[一-龥]/.test(value)) continue; // 有中文
+			offenders.push(`${id} => ${value.slice(0, 50)}`);
+		}
+		expect(
+			offenders,
+			`这些词条的值是英文（中文界面会漏英文）：${offenders.join(" | ")}`,
+		).toEqual([]);
+	});
+
 	it("译文不是空串，也不等于原文（否则等于没翻）", () => {
 		const zh = catalog().zh ?? {};
 		for (const [k, v] of Object.entries(zh)) {

@@ -100,6 +100,19 @@ window.I18nTerms = {
 	"sessions.toast.pickToCompare": "选一局来比较。",
 	"sessions.toast.copyFailedValue": "复制失败 —— 选中那个值再手动复制。",
 	"sessions.toast.copyFailedPath": "复制失败 —— 选中那个路径再手动复制。",
+	/* ---- 丢行提示（英文散文 ⇒ 也要翻） ---- */
+	"compare.collision.count.one": "局",
+	"compare.collision.count.many": "局",
+	"compare.collision.shared": "共用了同一个 session id",
+	"compare.collision.dropped.one": "被从账本里丢掉了 —— 它不计入下面的任何数字。",
+	"compare.collision.dropped.many": "被从账本里丢掉了 —— 它们不计入下面的任何数字。",
+	"sessions.collision.note.one": "{0} 行度量行因为 session id 重复被丢掉（{1}）—— 它不计入上面的任何数字。",
+	"sessions.collision.note.many": "{0} 行度量行因为 session id 重复被丢掉（{1}）—— 它们不计入上面的任何数字。",
+	/* 上下文窗口：「入 / 出」也是中文（2026-12-13 真机：中文界面里是 "in / out"） */
+	"provider.context.window": "{0} 入 / {1} 出",
+	/* 阶段性总结（服务端的句子带数字 ⇒ 页面按模板拼） */
+	"checkpoint.summary": "{0}：{1} 次决策、{2} 次工具调用（失败 {3}、被拒 {4}）、{5} 个事件、{6} token",
+	"checkpoint.turn": "{0} · 第 {1} 轮",
 
 	/* ---- 问题码（只写动作，不写事实；事实属于 message） ---- */
 	"problem.invalid_knob": "在配置页改掉标出来的那个旋钮，然后重开",
@@ -286,7 +299,7 @@ window.I18nTerms = {
 	"planCell.status.rate_limited": "配额用完，未跑成",
 	"compare.queue.rateLimited": "{0} 格因配额用完没有跑成 —— 缺样本，不是坏样本。",
 	"compare.queue.noSample": "没有样本（配额用完）",
-	"nextStep.seeds": "seed {0}",
+	"nextStep.seeds": "种子 {0}",
 	"nextStep.seedsJoin": "、",
 
 	/* ---- 判决背后的具名理由 ---- */

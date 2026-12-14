@@ -538,7 +538,9 @@ label.check input { accent-color: var(--accent); }
 .pick-facts { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 5px; }
 .pick-facts .fact { font-size: 10.5px; line-height: 1.5; padding: 1px 6px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--muted); background: var(--panel-2);
-  font-variant-numeric: tabular-nums; white-space: nowrap; }
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  /* 标签与读数是两个元素（各自要能翻）⇒ 用 gap 隔开，别靠空格。 */
+  display: inline-flex; align-items: baseline; gap: 4px; }
 .pick-facts .fact.ok { color: var(--ink-dim); border-color: var(--line-strong); }
 .pick-facts .fact.warn { color: #e2b04a; border-color: #6a5320; }
 .pick-facts .fact.bad { color: #ff8a7a; border-color: #6e3229; }
@@ -643,6 +645,8 @@ dialog.modal p { color: var(--ink-dim); font-size: 13px; margin: 0 0 var(--sp-4)
 /* ------------------------------ legend ------------------------------ */
 .legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-2); font-size: 11.5px; }
 .legend .lg { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-dim); }
+/* 标签与读数是两个元素（各自要能翻）⇒ 用 gap 隔开。 */
+.legend .lg-k, .legend .lg-v { display: inline-block; }
 .legend .lg i { width: 9px; height: 9px; border-radius: 2px; }
 
 /* ------------------------------ a11y / motion ------------------------------ */

@@ -160,13 +160,20 @@
                    列表是**索引**：交付量 / 窗口 / 是否有效样本 / 存档位置必须在这里就
                    看得见，否则判断"哪一局值得点开"得点开每一局（见 sessions-view.js runFacts）。 -->
               <div class="pick-facts">
+                <!-- 标签与读数**分开放**（2026-12-13 真机）：挤在一个文本节点里
+                     ⇒ i18n 翻不了标签（它只认整段文本）⇒ 中文界面上是
+                     「model MiniMax-M3.1-Flash」⇒ 标签自己走词条。 -->
                 <template x-for="f in runFacts(s)" :key="f.k">
-                  <span class="fact" :class="f.tone" :title="f.title || f.k + ': ' + f.v"
-                        x-text="f.k + ' ' + f.v"></span>
+                  <span class="fact" :class="f.tone" :title="f.title || $ui.term(f.k, f.k) + ': ' + f.v">
+                    <span x-text="$ui.term(f.k, f.k)"></span>
+                    <span x-text="f.v"></span>
+                  </span>
                 </template>
                 <template x-for="c in manifestChips(s)" :key="'mc-' + c.k">
-                  <span class="fact" :class="c.tone" :title="c.title || c.k + ': ' + c.v"
-                        x-text="c.k + ' ' + c.v"></span>
+                  <span class="fact" :class="c.tone" :title="c.title || $ui.term(c.k, c.k) + ': ' + c.v">
+                    <span x-text="$ui.term(c.k, c.k)"></span>
+                    <span x-text="c.v"></span>
+                  </span>
                 </template>
               </div>
             </li>
@@ -286,7 +293,10 @@
                 <div class="legend">
                   <template x-for="t in tokenSlices()" :key="t.label">
                     <span class="lg"><i :style="`background:${t.color}`"></i>
-                      <span x-text="`${t.label} ${$fmt.tok(t.value)}`"></span></span>
+                      <!-- 标签与读数**分开**（2026-12-13 真机）：挤在一个文本节点里
+                           ⇒ i18n 只认整段文本 ⇒ 「Cache read 966.3k」翻不了。 -->
+                      <span class="lg-k" x-text="t.label"></span>
+                      <span class="lg-v" x-text="$fmt.tok(t.value)"></span></span>
                   </template>
                 </div>
               </details>
@@ -299,8 +309,8 @@
                 <ol class="timeline">
                   <template x-for="c in checkpoints()" :key="`${c.gameDate}-${c.turn}`">
                     <li>
-                      <span class="t-meta" x-text="`${c.gameDate} · turn ${c.turn}`"></span>
-                      <span x-text="c.note"></span>
+                      <span class="t-meta" x-text="$ui.term('checkpoint.turn', '{0} · turn {1}').replace('{0}', c.gameDate).replace('{1}', c.turn)"></span>
+                      <span x-text="checkpointText(c)"></span>
                     </li>
                   </template>
                 </ol>
