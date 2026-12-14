@@ -210,7 +210,7 @@
 
         startCompare() {
           const others = this.sessions.filter((s) => s.id !== this.selected);
-          if (!others.length) { U.toast("Only one run archived so far.", "warn"); return; }
+          if (!others.length) { U.toast(U.term("sessions.toast.archivedOne", "Only one run archived so far."), "warn"); return; }
           this.compareOpen = true;
           this.$nextTick(() => {
             if (!this.$refs.comparePick) return;
@@ -223,7 +223,7 @@
               value: () => this.compareWith,
               onChange: (id) => this.compareWith = id,
             });
-            U.toast("Pick the run to compare against.", "info", 2500);
+            U.toast(U.term("sessions.toast.pickToCompare", "Pick the run to compare against."), "info", 2500);
           });
         },
 
@@ -284,7 +284,7 @@
             this.copied = which;
             setTimeout(() => { if (this.copied === which) this.copied = ""; }, 1500);
           } catch {
-            U.toast("Could not copy — select the value and copy manually.", "warn", 3000);
+            U.toast(U.term("sessions.toast.copyFailedValue", "Could not copy — select the value and copy manually."), "warn", 3000);
           }
         },
 
@@ -296,7 +296,7 @@
             this.copied = "savegame";
             setTimeout(() => { if (this.copied === "savegame") this.copied = ""; }, 1500);
           } catch {
-            U.toast("Could not copy — select the path and copy manually.", "warn", 3000);
+            U.toast(U.term("sessions.toast.copyFailedPath", "Could not copy — select the path and copy manually."), "warn", 3000);
           }
         },
 

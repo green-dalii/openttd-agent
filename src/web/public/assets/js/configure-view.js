@@ -365,14 +365,14 @@
                 : String(out.error || `HTTP ${r.status}`),
               kind: "err",
             };
-            U.toast("Could not start the run", "err");
+            U.toast(U.term("run.toast.startFailed", "Could not start the run"), "err");
             return;
           }
-          this.runMsg = { text: "Run started with these settings.", kind: "ok" };
-          U.toast("Run started", "ok");
+          this.runMsg = { text: U.term("run.msg.started", "Run started with these settings."), kind: "ok" };
+          U.toast(U.term("run.toast.started", "Run started"), "ok");
         } catch (e) {
-          this.runMsg = { text: `Start failed: ${e}`, kind: "err" };
-          U.toast("Start failed: " + e, "err");
+          this.runMsg = { text: U.term("run.toast.startFailedDetail", "Start failed: {0}").replace("{0}", String(e)), kind: "err" };
+          U.toast(U.term("run.toast.startFailedDetail", "Start failed: {0}").replace("{0}", String(e)), "err");
         } finally {
           this.runBusy = false;
         }

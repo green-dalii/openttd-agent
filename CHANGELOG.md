@@ -28,6 +28,19 @@
   card has a readable minimum width now, and the table scrolls inside its own box -
   the rule the narrow-screen pass established for wide content.
 
+### Fixed
+
+- **The Chinese interface no longer mixes English into a sentence.** The model list's
+  freshness line is a template with the count in it, and the template was translated -
+  but the noun inside it was not, so the Chinese interface said "10 models - of which
+  7 are newer than this build's snapshot". The noun is a term of its own now.
+- **Every toast and every note on the dashboard is translated.** The Configure page's
+  feedback ("could not save the key", "model list refreshed", "save failed") and the
+  History page's ("only one run archived so far") were written as English sentences in
+  the script, so a Chinese user saw English the moment they saved something or
+  refreshed a list. They are terms now, and a check fails the build when a toast or a
+  note is written as a literal English sentence again.
+
 ### Changed
 
 - **The batch log now says which scope it reports, and reports both scopes.** After a

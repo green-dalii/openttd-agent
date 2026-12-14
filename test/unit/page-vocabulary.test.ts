@@ -34,6 +34,10 @@ const PAGE_MODULES = [
 	// The provider page's sentences (the model list's freshness, the key
 	// button) — they carry numbers, so they are templates by id.
 	"providers-view.js",
+	// The provider page's **controller** (toasts + notes) and the Configure
+	// page's **view** (the start-run feedback) — same rule (2026-12-13).
+	"providers.js",
+	"configure-view.js",
 ];
 
 /** Read the two vocabulary tables (the Chinese side of the front end). */

@@ -1783,7 +1783,7 @@
           const data = await r.json();
           const rows = Array.isArray(data.industries) ? data.industries : null;
           if (!rows) {
-            this.industryExpandNote = "the game answered without an industry list";
+            this.industryExpandNote = U.term("live.note.noIndustries", "the game answered without an industry list");
             return;
           }
           this.fullIndustries = rows;

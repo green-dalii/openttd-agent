@@ -151,7 +151,7 @@
             }
             // Explicit env vars beat both files; say so rather than silently differing.
             if (s.status && s.status.appliedFrom === "env") {
-              U.toast("LLM_* environment variables are overriding the saved file.", "warn", 6000);
+              U.toast(U.term("provider.envOverrides", "LLM_* environment variables are overriding the saved file."), "warn", 6000);
             }
           } catch {
             /* keep defaults */
@@ -170,8 +170,11 @@
           const id = this.custom ? "" : this.providerId;
           if (!id) {
             this.modelsNote = this.custom
-              ? "Custom endpoints have no provider id - the list is read from the endpoint below."
-              : "Pick a provider first.";
+              ? U.term(
+                  "provider.models.note.custom",
+                  "Custom endpoints have no provider id - the list is read from the endpoint below.",
+                )
+              : U.term("provider.models.note.pickFirst", "Pick a provider first.");
             return;
           }
           this.modelsRefreshing = true;
@@ -205,18 +208,33 @@
             // The reasons come structured (code + message + hint).
             this.refreshProblemsList = Array.isArray(data && data.problems) ? data.problems : [];
             if (this.refreshProblemsList.length) {
-              this.modelsNote = "The provider did not answer with a model list.";
-              U.toast("Could not refresh the model list", "warn", 6000);
+              this.modelsNote = U.term("provider.models.note.noList", "The provider did not answer with a model list.");
+              U.toast(U.term("provider.toast.refreshFailed", "Could not refresh the model list"), "warn", 6000);
             } else {
               const live = this.models.filter((m) => m && m.source === "live").length;
+              // **同一句措辞只写一份**（2026-12-13）：刷新后的提示语与列表上方
+              // 那句新鲜度是**同一件事** ⇒ 用同一份模板（带占位符）⇒ 数字自己填。
+              const n = this.models.length;
+              const noun = U.term(
+                n === 1 ? "provider.models.count.one" : "provider.models.count.many",
+                n === 1 ? "model" : "models",
+              );
               this.modelsNote = live
-                ? `${this.models.length} models (${live} newer than this build's snapshot)`
-                : `${this.models.length} models - this build's snapshot is current`;
-              U.toast("Model list refreshed", "ok");
+                ? U.term(
+                    "provider.models.freshness.live",
+                    "{0} {1} · {2} newer than this build's snapshot",
+                  )
+                    .replace("{0}", String(n))
+                    .replace("{1}", noun)
+                    .replace("{2}", String(live))
+                : U.term("provider.models.freshness.snapshot", "{0} {1} from this build's snapshot (pi-ai)")
+                    .replace("{0}", String(n))
+                    .replace("{1}", noun);
+              U.toast(U.term("provider.toast.refreshed", "Model list refreshed"), "ok");
             }
           } catch (e) {
-            this.modelsNote = `Refresh failed: ${e}`;
-            U.toast("Could not refresh the model list", "err");
+            this.modelsNote = U.term("provider.models.note.failed", "Refresh failed: {0}").replace("{0}", String(e));
+            U.toast(U.term("provider.toast.refreshFailed", "Could not refresh the model list"), "err");
           }
           this.modelsRefreshing = false;
           if (this.modelCbx) this.modelCbx.refresh();
@@ -235,7 +253,7 @@
             const data = await r.json();
             this.models = Array.isArray(data.models) ? data.models : [];
           } catch (e) {
-            U.toast(`Could not load models for ${id}: ${e}`, "err");
+            U.toast(U.term("provider.toast.loadFailed", "Could not load models for {0}: {1}").replace("{0}", String(id)).replace("{1}", String(e)), "err");
             this.models = [];
           }
           this.modelsLoading = false;
@@ -278,7 +296,7 @@
                 ? problems.map((p) => `${p.message}${p.hint ? " — " + p.hint : ""}`).join("; ")
                 : String((out && out.error) || r.status);
               this.setMsg("Could not save the key: " + text, "err");
-              U.toast("Could not save the key", "err");
+              U.toast(U.term("provider.toast.keySaveFailed", "Could not save the key"), "err");
               return;
             }
             // The secret must not stay in the page once it is stored.
@@ -287,12 +305,12 @@
             // "ready now" count is derived from it).
             await this.loadCatalog();
             this.setMsg("Key saved. Now pick the model below.", "ok");
-            U.toast("API key saved", "ok");
+            U.toast(U.term("provider.toast.keySaved", "API key saved"), "ok");
             // The model list is fetched with the key ⇒ ask for it right away.
             await this.refreshModels();
           } catch (e) {
             this.setMsg("Could not save the key: " + e, "err");
-            U.toast("Could not save the key: " + e, "err");
+            U.toast(U.term("provider.toast.keySaveFailedDetail", "Could not save the key: {0}").replace("{0}", String(e)), "err");
           } finally {
             this.savingKey = false;
           }
@@ -316,7 +334,7 @@
                 ? problems.map((p) => `${p.message}${p.hint ? " — " + p.hint : ""}`).join("; ")
                 : String((out && out.error) || r.status);
               this.setMsg("Save failed: " + text, "err");
-              U.toast("Save failed", "err");
+              U.toast(U.term("provider.toast.saveFailed", "Save failed"), "err");
               return;
             }
             // Never keep the secret in the page after a successful save.
@@ -324,10 +342,10 @@
             this.form.key = "";
             await this.loadCatalog();
             this.setMsg("Saved — applies on the next agent run.", "ok");
-            U.toast("Configuration saved. It applies on the next agent run.", "ok");
+            U.toast(U.term("provider.toast.saved", "Configuration saved. It applies on the next agent run."), "ok");
           } catch (e) {
             this.setMsg("Save failed: " + e, "err");
-            U.toast("Save failed: " + e, "err");
+            U.toast(U.term("provider.toast.saveFailedDetail", "Save failed: {0}").replace("{0}", String(e)), "err");
           } finally {
             this.saving = false;
           }
@@ -348,7 +366,7 @@
             if (!r.ok) { this.setMsg(`Clear failed: HTTP ${r.status}`, "err"); return; }
             await this.loadCatalog();
             this.setMsg("Stored key cleared.", "ok");
-            U.toast("Stored key cleared.", "ok");
+            U.toast(U.term("provider.toast.keyCleared", "Stored key cleared."), "ok");
           } catch (e) {
             this.setMsg("Clear failed: " + e, "err");
           }

@@ -69,6 +69,37 @@ window.I18nTerms = {
 	"provider.key.saving": "保存中…",
 	"provider.models.freshness.live": "{0} {1} · 其中 {2} 个比这个构建的快照新",
 	"provider.models.freshness.snapshot": "{0} {1}（来自这个构建的快照，pi-ai）",
+	/* 数量词本身也要翻（2026-12-13 真机）：模板翻了、名词没翻 ⇒ 中文界面里
+	   出现「10 models · 其中 7 个…」（中英混排）⇒ 名词走自己的词条。 */
+	"provider.models.count.one": "个模型",
+	"provider.models.count.many": "个模型",
+	/* ---- 配置页的反馈（toast / 提示语）也要翻 ---- */
+	"provider.envOverrides": "环境变量 LLM_* 覆盖了保存的文件。",
+	"provider.models.note.custom": "自定义端点没有 provider id —— 模型列表从下面的端点读。",
+	"provider.models.note.pickFirst": "先选一个 provider。",
+	"provider.models.note.noList": "provider 没有返回模型列表。",
+	"provider.models.note.failed": "刷新失败：{0}",
+	"provider.toast.refreshFailed": "刷新模型列表失败",
+	"provider.toast.refreshed": "模型列表已刷新",
+	"provider.toast.loadFailed": "无法为 {0} 载入模型：{1}",
+	"provider.toast.keySaveFailed": "保存密钥失败",
+	"provider.toast.keySaved": "密钥已保存",
+	"provider.toast.keySaveFailedDetail": "保存密钥失败：{0}",
+	"provider.toast.saveFailed": "保存失败",
+	"provider.toast.saved": "配置已保存。下一局 agent 运行时生效。",
+	"provider.toast.saveFailedDetail": "保存失败：{0}",
+	"provider.toast.keyCleared": "已存的密钥已清除。",
+	/* ---- 其它页的反馈（toast / 提示语）也要翻 ---- */
+	"run.toast.startFailed": "无法开始这一局",
+	"run.toast.started": "这一局已开始",
+	"run.toast.startFailedDetail": "开始失败：{0}",
+	"run.msg.started": "这一局已按这些设置开始。",
+	"live.note.noIndustries": "游戏回答里没有工业列表",
+	"live.toast.requestFailed": "请求失败：{0}",
+	"sessions.toast.archivedOne": "目前只归档了一局。",
+	"sessions.toast.pickToCompare": "选一局来比较。",
+	"sessions.toast.copyFailedValue": "复制失败 —— 选中那个值再手动复制。",
+	"sessions.toast.copyFailedPath": "复制失败 —— 选中那个路径再手动复制。",
 
 	/* ---- 问题码（只写动作，不写事实；事实属于 message） ---- */
 	"problem.invalid_knob": "在配置页改掉标出来的那个旋钮，然后重开",

@@ -389,15 +389,21 @@
         // The count and the noun are **two placeholders**: English needs the
         // singular for one model ("1 model"), and a template that hard-codes
         // "models" would say "1 models".
+        // **名词也要翻**（2026-12-13 真机）：模板翻了而名词没翻 ⇒ 中文界面里
+        // 出现「10 models · 其中 7 个比这个构建的快照新」（中英混排）。
+        const noun = U.term(
+          n === 1 ? "provider.models.count.one" : "provider.models.count.many",
+          n === 1 ? "model" : "models",
+        );
         if (live) {
           return U.term("provider.models.freshness.live", "{0} {1} · {2} newer than this build's snapshot")
             .replace("{0}", String(n))
-            .replace("{1}", n === 1 ? "model" : "models")
+            .replace("{1}", noun)
             .replace("{2}", String(live));
         }
         return U.term("provider.models.freshness.snapshot", "{0} {1} from this build's snapshot (pi-ai)")
           .replace("{0}", String(n))
-          .replace("{1}", n === 1 ? "model" : "models");
+          .replace("{1}", noun);
       },
 
       /** Message setter (single place, so kind/class cannot drift). */

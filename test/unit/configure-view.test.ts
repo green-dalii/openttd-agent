@@ -108,6 +108,10 @@ function load(opts: {
 		fmtTok: (v: unknown) => `${v}t`,
 		esc: (v: unknown) => String(v),
 		toast: (msg: string, kind?: string) => toasts.push({ msg: String(msg), ...(kind ? { kind } : {}) }),
+		// The page's own vocabulary, looked up by id (common.js `term`).
+		// The stub returns the **fallback** - the real page returns the word for
+		// the current language.
+		term: (_id: string, fallback: string) => fallback,
 	};
 	sandbox.window = sandbox;
 	sandbox.globalThis = sandbox;

@@ -171,7 +171,7 @@
             this.run = reply;
             return true;
           } catch (e) {
-            U.toast("Request failed: " + e, "err");
+            U.toast(U.term("live.toast.requestFailed", "Request failed: {0}").replace("{0}", String(e)), "err");
             return false;
           }
         },

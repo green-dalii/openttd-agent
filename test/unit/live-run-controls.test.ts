@@ -124,6 +124,8 @@ function load(
 			$: () => null,
 			esc: (v: unknown) => String(v),
 			toast: (msg: string, kind?: string) => toasts.push({ msg: String(msg), ...(kind ? { kind } : {}) }),
+			// The page's own vocabulary, looked up by id (common.js `term`).
+			term: (_id: string, fallback: string) => fallback,
 			renderNav: () => "",
 			renderChrome: () => {},
 			segmented: () => {},

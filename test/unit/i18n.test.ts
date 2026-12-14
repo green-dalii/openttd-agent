@@ -122,6 +122,30 @@ describe("i18n 消息表", () => {
 		).toEqual([]);
 	});
 
+	it("每条 toast 与提示语都是词条（直接写英文句子 ⇒ 中文界面漏英文）", () => {
+		// 2026-12-13 真机：配置页的模型列表标题在中文界面里显示
+		// 「10 models · 其中 7 个比这个构建的快照新」—— 模板翻了，**名词**没翻。
+		// 而**所有** toast 与提示语都是直接写的英文句子 ⇒ 用户一保存/一刷新，
+		// 中文界面就冒出英文。⇒ 这些句子必须走词条（U.term）。
+		const offenders: string[] = [];
+		for (const f of readdirSync(ASSETS).filter((x) => x.endsWith(".js"))) {
+			const src = read(join(ASSETS, f));
+			// `U.toast("...")` 与 `xxxNote = "..."`（提示语）里的**字面量**。
+			for (const m of src.matchAll(/U\.toast\(\s*"([^"]{4,})"/g)) {
+				const t = m[1];
+				if (t && /[A-Za-z]{3}/.test(t)) offenders.push(`${f}: toast("${t.slice(0, 50)}")`);
+			}
+			for (const m of src.matchAll(/\b[A-Za-z_]*[Nn]ote\w*\s*=\s*"([^"]{4,})"/g)) {
+				const t = m[1];
+				if (t && /[A-Za-z]{3}/.test(t)) offenders.push(`${f}: note("${t.slice(0, 50)}")`);
+			}
+		}
+		expect(
+			offenders,
+			`这些 toast / 提示语直接写了英文（中文界面会漏英文）：${offenders.join(" | ")}`,
+		).toEqual([]);
+	});
+
 	it("译文不是空串，也不等于原文（否则等于没翻）", () => {
 		const zh = catalog().zh ?? {};
 		for (const [k, v] of Object.entries(zh)) {
