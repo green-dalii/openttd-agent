@@ -30,6 +30,11 @@ import type { GameMetric } from "../types.js";
 
 /** Injectable subset for tests and callers that do not have the store handy. */
 export interface SessionMetaLike {
+	/**
+	 * The dose this run received (2026-12-13): the meta is the fact ⇒ the row
+	 * is its projection ⇒ a row rebuilt from a meta keeps the dose.
+	 */
+	memoryInjected?: { lessonsInjected?: number; strategiesInjected?: number; routeFactsInjected?: number };
 	gameVersion?: string | null;
 	id: string;
 	mode: string;
@@ -440,11 +445,26 @@ export function toGameMetric(
 		// G6：未知为 null（"没测到"≠"很小"）
 		peakRequestTokens: u.peakRequestTokens === undefined ? null : num(u.peakRequestTokens),
 		peakRequestTurn: typeof u.peakRequestTurn === "number" ? u.peakRequestTurn : null,
+		// The **dose** and the **arm** come from the meta when it has them
+		// (2026-12-13): the meta is the fact, the row is its projection ⇒ a
+		// row rebuilt from a meta must carry the same arm and the same dose,
+		// or the rebuilt row is a *different* row (a dose of 0 turns the
+		// treatment arm into a control arm ⇒ the pair is void).
 		memory: {
-			lessonsInjected: num(memory && memory.lessonsInjected),
-			strategiesInjected: num(memory && memory.strategiesInjected),
-			routeFactsInjected: num(memory && memory.routeFactsInjected),
+			lessonsInjected: num(
+				(memory && memory.lessonsInjected) ??
+					(meta as SessionMetaLike).memoryInjected?.lessonsInjected,
+			),
+			strategiesInjected: num(
+				(memory && memory.strategiesInjected) ??
+					(meta as SessionMetaLike).memoryInjected?.strategiesInjected,
+			),
+			routeFactsInjected: num(
+				(memory && memory.routeFactsInjected) ??
+					(meta as SessionMetaLike).memoryInjected?.routeFactsInjected,
+			),
 		},
+		...(meta.arm ? { arm: meta.arm } : {}),
 		// Same projection as the session record: the metric row must not be a
 		// narrower copy of the manifest (D6b's payloadHash was lost here).
 		manifest: projectManifest(meta.manifest),

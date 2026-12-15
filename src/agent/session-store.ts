@@ -455,7 +455,11 @@ export class SessionStore {
 			}
 			merged.outcome = { ...(this.meta.outcome ?? {}), ...defined };
 		}
-		const meta = this.update({ endedAt: Date.now(), ...merged });
+		// The dose goes into the **meta** too (2026-12-13): the meta is the fact
+		// and the metric row is its projection ⇒ a row rebuilt from a meta must
+		// carry the same dose (otherwise the rebuilt row says "no memory" ⇒ the
+		// pairing voids the pair).
+		const meta = this.update({ endedAt: Date.now(), ...merged, memoryInjected: this.memoryInjected });
 		// Record the cross-game metric here rather than in the runner: every
 		// completion path (normal, emergency, reconcile) goes through finalize or
 		// the reconciler, so this is the one place that cannot be forgotten.

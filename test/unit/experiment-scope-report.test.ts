@@ -31,3 +31,14 @@ describe("批次日志与页面的口径", () => {
 		expect(runner).toContain("scope: every pair in the experiment root");
 	});
 });
+
+describe("批次开始前，账本先修好", () => {
+	it("整个实验的每一对都从快照补回缺的行（度量行会丢 ⇒ 盘上会少掉一对）", () => {
+		// 2026-12-13 真机：seed 33 那一对的两行在仓库之外没了 ⇒ 盘上从**六对**
+		// 掉到**四对** ⇒ 判决（均值、CI、所需对数）全变了 ⇒ 而页面上看不出
+		// 少了什么。⇒ 快照是那份行的备份 ⇒ 批次开始前把缺的行补回去。
+		expect(runner).toContain("pairDirs(args.dir)");
+		expect(runner).toContain("restorePairLedger(args.dir, dir)");
+		expect(runner).toContain("restored from the snapshot");
+	});
+});

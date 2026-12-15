@@ -79,6 +79,21 @@
   wording made them look like a contradiction. The first says "in total", the second
   is the action.
 
+### Fixed
+
+- **A batch repairs the experiment's ledger before it starts.** The metric rows of a
+  pair keep disappearing outside the repository - tonight seed 33's two rows were
+  gone, which took the ledger from six pairs to four and changed the verdict (mean,
+  interval, pairs needed) without saying so on the screen. The runner now restores
+  the missing rows from the snapshots at the start of a batch and says what it
+  repaired. Restoring never appends a second row with an id the ledger already has:
+  two rows with one id make the reader's tie-break decide which run the pairing sees.
+- **A row rebuilt from a session meta is the same row.** The dose (how much memory
+  the run received) lived only in the metric row, so a row rebuilt from the meta said
+  "no memory" - which turns the treatment arm into a control arm and quietly voids
+  the pair. The session meta now carries the dose, and the projection reads it from
+  there.
+
 ### Changed
 
 - **The batch log now says which scope it reports, and reports both scopes.** After a

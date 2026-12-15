@@ -283,6 +283,15 @@ export interface SessionMeta {
 	 */
 	arm?: "treatment" | "control";
 	/**
+	 * The dose this run actually received (2026-12-13).
+	 *
+	 * Why here: the metric row is the **projection** of this meta ⇒ a row
+	 * rebuilt from a meta must carry the same dose, or the rebuilt row is a
+	 * *different* row (a dose of 0 turns the treatment arm into a control arm
+	 * ⇒ the pairing voids the pair and the measurement silently shrinks).
+	 */
+	memoryInjected?: MemoryInjected;
+	/**
 	 * Run manifest (D3b/S9): what the model actually was and under which
 	 * scaffold. Field set + normalization live in `manifest.ts` (one source).
 	 */

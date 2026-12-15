@@ -17,7 +17,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync } from "node:f
 import { join } from "node:path";
 import { cleanupGame } from "./lib/game-cleanup.js";
 import { evolutionView, evolutionViewForDirs } from "../src/evolution/web-view.js";
-import { ledgerDirs } from "../src/evolution/pair-layout.js";
+import { ledgerDirs, pairDirs } from "../src/evolution/pair-layout.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
 import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
@@ -421,6 +421,22 @@ console.log(
 	`plan: ${plan.pairs.length} pair(s), seed(s) ${plannedSeeds(plan).join(",") || "(none)"}, ` +
 		`one data dir per pair (the memory dose never crosses pairs)`,
 );
+
+// **先修好整个实验的账本**（2026-12-13 真机）：度量行会**在仓库之外**没了
+// （今晚 seed 33 那一对的两行就没了 ⇒ 盘上从六对掉到四对 ⇒ 判决跟着变）。
+// 快照是那份行的备份 ⇒ 批次开始前把**缺的行**补回去（只补缺的，活账本
+// 已有的行不动 ⇒ 同一个 id 永远只有一行 ⇒ 读者挑哪一行是确定的）。
+{
+	let repaired = 0;
+	for (const dir of pairDirs(args.dir)) {
+		const n = restorePairLedger(args.dir, dir);
+		if (n > 0) {
+			repaired += n;
+			console.log(`### repaired ${dir.split("/").pop()}: ${n} row(s) restored from the snapshot`);
+		}
+	}
+	if (repaired > 0) console.log(`### repaired ${repaired} row(s) in total (the ledger had lost them)`);
+}
 for (const pair of plan.pairs) {
 	// Each pair's dir needs the provider's own files (the key must stay out of
 	// the repository, and the provider's model list lives in the setup dir).

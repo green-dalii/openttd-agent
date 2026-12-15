@@ -151,8 +151,14 @@ export function rebuildPairLedgerFromMetas(root: string, pairDir: string): numbe
  *
  * Why "without losing": the ledger is a **record**; restoring must not drop
  * rows that the live ledger has and the snapshot does not (a rerun appends).
- * ⇒ rows are merged by their `id` (the ledger's own identity), the snapshot's
- *   version wins for the same id.
+ * ⇒ rows are merged by their `id` (the ledger's own identity). The **live**
+ *   row wins for the same id (it carries the dose and the arm; a snapshot
+ *   taken from a rebuilt meta may not) ⇒ the merge never **appends** a second
+ *   row with an id the ledger already has (two rows with one id ⇒ the reader's
+ *   tie-break decides which one the pairing sees ⇒ the measurement changes
+ *   silently).
+ *
+ * Returns the number of rows **restored** (0 = the ledger was complete).
  */
 export function restorePairLedger(root: string, pairDir: string): number {
 	const snapshot = snapshotPath(root, pairDir);
@@ -163,12 +169,16 @@ export function restorePairLedger(root: string, pairDir: string): number {
 		const id = typeof row.id === "string" ? row.id : JSON.stringify(row);
 		byId.set(id, row);
 	}
+	let restored = 0;
 	for (const row of readLedgerRows(snapshot)) {
 		const id = typeof row.id === "string" ? row.id : JSON.stringify(row);
-		if (!byId.has(id)) byId.set(id, row);
+		if (byId.has(id)) continue;
+		byId.set(id, row);
+		restored += 1;
 	}
+	if (restored === 0) return 0;
 	const body = [...byId.values()].map((r) => JSON.stringify(r)).join("\n") + "\n";
 	mkdirSync(join(pairDir, "evolution"), { recursive: true });
 	writeFileSync(live, body, "utf8");
-	return byId.size;
+	return restored;
 }

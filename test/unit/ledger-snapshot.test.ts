@@ -70,9 +70,13 @@ describe("度量行快照（度量行会丢，所以每对留一份）", () => {
 		// (a rerun appends).
 		writeRows(pair, [{ id: "b", seed: 77 }]);
 		const count = restorePairLedger(root, pair);
-		expect(count).toBe(2);
+		// 补回的是**缺的那一行**（活账本已有的那行不算）。
+		expect(count).toBe(1);
 		const ids = readLedgerRows(join(pair, "evolution", "metrics.jsonl")).map((r) => r.id);
 		expect(ids.sort()).toEqual(["a", "b"]);
+		// **同一个 id 只能有一行**（2026-12-13 真机）：两行同名 ⇒ 读者按
+		// "同 id 取最新"挑哪一行是不确定的 ⇒ 配对可能悄悄换掉一对。
+		expect(new Set(ids).size).toBe(ids.length);
 		rmSync(root, { recursive: true, force: true });
 	});
 
@@ -115,6 +119,37 @@ describe("度量行快照（度量行会丢，所以每对留一份）", () => {
 		// The arm survives ⇒ the pairing still knows which arm the run was.
 		expect(rows[0]!.arm).toBe("treatment");
 		expect(rows[0]!.operatingProfitPerDay).toBe(12.5);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	it("从 meta 重建的行带着**剂量**（剂量不在行里 ⇒ 重建出来的行会说「没注入」⇒ 那一对作废）", () => {
+		const { root, pair } = dirs();
+		const meta = {
+			id: "run-a",
+			seed: 77,
+			mode: "agent",
+			status: "completed",
+			startedAt: 1,
+			endedAt: 2,
+			appVersion: "0.6.0",
+			llm: { kind: "real", model: "MiniMax-M3.1-Flash" },
+			arm: "treatment",
+			// 剂量进 meta（2026-12-13）：meta 是事实，行是它的投影 ⇒ 重建的行
+			// 必须带同一个剂量，否则它**不是同一行**（剂量 0 ⇒ treatment 臂被
+			// 当成 control 臂 ⇒ 配对作废 ⇒ 样本悄悄变小）。
+			memoryInjected: { lessonsInjected: 8, strategiesInjected: 0, routeFactsInjected: 15 },
+			totals: { decisions: 3, toolCalls: 9, usage: { totalTokens: 1000 } },
+			outcome: { money: 1000, operatingProfitPerDay: 12.5, deliveredRun: 400, simulatedDays: 400 },
+		};
+		mkdirSync(join(pair, "sessions", "run-a"), { recursive: true });
+		writeFileSync(join(pair, "sessions", "run-a", "meta.json"), JSON.stringify(meta), "utf8");
+		snapshotPairSessionMeta(root, pair);
+		writeFileSync(join(pair, "evolution", "metrics.jsonl"), "", "utf8");
+		expect(rebuildPairLedgerFromMetas(root, pair)).toBe(1);
+		const rows = readLedgerRows(join(pair, "evolution", "metrics.jsonl"));
+		expect(rows[0]!.arm).toBe("treatment");
+		expect((rows[0]!.memory as { lessonsInjected: number }).lessonsInjected).toBe(8);
+		expect((rows[0]!.memory as { routeFactsInjected: number }).routeFactsInjected).toBe(15);
 		rmSync(root, { recursive: true, force: true });
 	});
 
