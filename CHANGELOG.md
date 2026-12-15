@@ -96,6 +96,16 @@
 
 ### Changed
 
+- **The road map now says what the remaining sample costs, and what to do about
+  it.** "290 pairs needed" left out the price: at the measured 22 minutes and
+  1.28M tokens per run, the rest of the experiment is 580 runs, about 212 machine
+  hours and 740M tokens - and at a paired CV of 85% that buys another "not
+  determinable", not an answer. The recommendation is to write down a more
+  sensitive design (N2) before collecting anything else, so the choice of what
+  to measure is made before the data, not after it.
+
+### Changed
+
 - **The batch log now says which scope it reports, and reports both scopes.** After a
   batch, the log's verdict counted only the pairs of that batch, while the dashboard
   read every pair in the experiment root - so the reader had two different numbers for
