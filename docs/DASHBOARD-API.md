@@ -342,9 +342,10 @@ income £1.2k · loan £100k`；`date` → `1950-03-01`；`company_info` → `#0
   "metrics":    [ /* 每局一条 GameMetric，含 memory:{lessonsInjected,strategiesInjected} */ ],
   "lessons":    [ /* Lesson[]，按"更可信者胜"收敛后的库 */ ],
   "strategies": [ /* StrategyCard[]，候选池（含未通过门槛/未确认的） */ ],
-  "normalizedSeries": [ /* 能力趋势的点：{ at, deliveredPerLine, operatingProfitPerLine,
+  "normalizedSeries": [ /* 能力趋势的点：{ id, seed, at, deliveredPerLine, operatingProfitPerLine,
                               deliveredPerVehicle, operatingProfitPerVehicle }，
-                            按 at 从旧到新；**没测到是 null**（不是 0）——断点由页面画 */ ]
+                            按 at 从旧到新；**没测到是 null**（不是 0）——断点由页面画。
+                            `seed` 是这一局用的地图（页面用它给横轴命名，见 DASHBOARD-UI.md §8.2） */ ]
 }
 ```
 

@@ -195,6 +195,10 @@ What the verdict will and will not say:
   noisiest summary and can even disagree in sign with the median.
 - Each run writes its own savegame to `<dataDir>/save/`, so a claim can be inspected by
   loading the actual game.
+- The log prints **two scopes**: this batch's pairs and every pair in the experiment
+  root (the same numbers the dashboard shows). Before a batch it repairs the ledger
+  from the copies it keeps under `ledger-snapshots/` — metric rows disappear outside
+  this repository, and a silently smaller sample changes the verdict.
 
 > Power matters more than p-values here: on the measured outcome distribution this
 > project's earlier 5-vs-5 comparisons had roughly 8–20 % power. The README therefore
