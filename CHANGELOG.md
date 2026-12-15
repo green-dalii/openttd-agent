@@ -11,6 +11,18 @@
 
 ### Fixed
 
+- **The memory question is now priced on every registered axis, not only the
+  dearest one.** The paired verdict used to be computed only on operating
+  profit per game day (paired CV 85% ⇒ 290 pairs) and per decision (120% ⇒
+  575 pairs). On the same six pairs, delivered cargo per run has a paired CV
+  of 28% ⇒ 31 pairs. The server now returns one verdict per registered axis
+  (`pairedByAxis`, each marked as the pre-registered main axis or a companion),
+  the page draws one card per axis, and the batch log prints one line per axis
+  for the whole experiment. A companion axis does not become the question by
+  being cheaper - the main axis stays marked - but the reader can finally see
+  what the question actually costs.
+
+
 - **One ledger row from before the memory field existed no longer breaks the whole
   page.** The arm comparison read `row.memory.lessonsInjected` directly, so a row
   without that field (the field only appeared in September; the type says it is

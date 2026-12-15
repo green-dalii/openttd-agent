@@ -32,6 +32,13 @@ describe("批次日志与页面的口径", () => {
 	});
 });
 
+describe("批次日志：整个实验口径下，每根轴都报一行", () => {
+	it("whole-experiment 段打印 pairedByAxis（否则日志只看得到最贵的主轴就误判买不起）", () => {
+		expect(runner).toContain("whole.pairedByAxis");
+		expect(runner).toContain("formatPairedArmAxisReport");
+	});
+});
+
 describe("批次开始前，账本先修好", () => {
 	it("整个实验的每一对都从快照补回缺的行（度量行会丢 ⇒ 盘上会少掉一对）", () => {
 		// 2026-12-13 真机：seed 33 那一对的两行在仓库之外没了 ⇒ 盘上从**六对**

@@ -488,6 +488,9 @@
         <template x-for="p in pairedCards()" :key="p.key">
           <div class="panel arm-card">
             <div class="arm-label" x-text="p.metric"></div>
+            <!-- 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论，
+                 所以每张卡都要说清自己是主轴还是伴随轴。 -->
+            <div class="kpi-hint" x-show="p.primaryWord" x-text="p.primaryWord"></div>
             <div class="kpis">
               <div class="kpi"><div class="kpi-k">Pairs</div><div class="kpi-v" x-text="p.pairs"></div></div>
               <div class="kpi"><div class="kpi-k">Mean difference</div><div class="kpi-v" x-text="p.meanDiff"></div></div>

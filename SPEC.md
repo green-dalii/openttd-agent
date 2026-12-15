@@ -1056,10 +1056,8 @@ horizon，记忆随局累积；判决打印学习曲线）。m3-verdict 同步�
 - **配对统计是产品代码**（`src/evolution/paired-arms.ts`）：逐对差、bootstrap 95% CI、
   **配对 CV**（逐对差的标准差 ÷ control 臂均值读数；基线非正 ⇒ CV 与所需 n 为 **null**）、
   检出预登记效应所需的**对数**；三条硬规则：干预没到达 ⇒ 那一对**具名作废**（不是差值 0）、
-  没测到 ≠ 0、CI 含 0 ⇒ **不可判定 + 所需 n**。服务端一次算两个口径（每游戏日 / 每决策），
-  页面与实验 runner 共用。
-- **配对报告已接到 History 页的 Memory 面板**（2026-12-03）：`/api/evolution` 返回 `paired` 与
-  `pairedPerDecision` ⇒ 页面**每个分母一张卡**（逐对差、95% CI、配对 CV、所需 n）+ **服务端
+  没测到 ≠ 0、CI 含 0 ⇒ **不可判定 + 所需 n**。服务端对**每根已注册轴**各算一份（`pairedArmAxes` / `pairedByAxis`，含运营利润/日、运营利润/决策、交付量/局、交付量/决策），并标明**预注册主轴**（`operatingProfitPerDay`）；页面与实验 runner 共用同一份数。
+- **配对报告已接到 History 页的 Memory 面板**（2026-12-03；2026-12-15 扩到每根轴）：`/api/evolution` 返回 `paired`、`pairedPerDecision` 与 `pairedByAxis`（每根轴一份判决 + 主轴标记）⇒ 页面**每根轴一张卡**（逐对差、95% CI、配对 CV、所需 n）+ **服务端
   判决**（`detected` / `not determinable`，原样）+ **具名排除**。**措辞归服务端**（B5）：读数
   目录（`PAIRED_ARM_READINGS`）与排除原因各带 **id** ⇒ 前端**按 id 翻**（`terms.js` 的
   `pairedMetric.*` / `paired.exclusion.*`），服务端措辞回落 ⇒ 前端不抄第二份。页面**一个数都

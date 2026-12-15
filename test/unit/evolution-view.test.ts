@@ -30,6 +30,10 @@ interface EvModel {
 	pairedCards(): {
 		key: string;
 		metric: string;
+		/** Is this the pre-registered main axis? (the server decides). */
+		primary: boolean;
+		/** The word that says so, in the interface's language. */
+		primaryWord: string;
 		pairs: string;
 		meanDiff: string;
 		ciText: string;
@@ -238,6 +242,108 @@ const PAIRED = {
 	message: "paired mean difference 7.000 operating profit (per game day), 95% CI [1.20, 12.80]",
 };
 
+
+describe("evolution-view: 每一根轴一张判决卡（2026-12-15）", () => {
+	// 为什么：记忆问题「买不买得起」取决于**哪根轴**（盘上：运营利润/日 的配对
+	// CV 85% ⇒ 需 290 对；交付量/局 的配对 CV 28% ⇒ 需 31 对）⇒ 页面必须把
+	// 服务端给的**每一根轴**都写出来，读者自己看得出哪根轴便宜。
+	const axis = (id: string, over: Record<string, unknown> = {}) => ({
+		metric: { id, label: id, unit: "u" },
+		primary: id === "operatingProfitPerDay",
+		pairs: PAIRED.pairs,
+		meanDiff: 7,
+		diffCi95: [1.2, 12.8],
+		pairedCv: 0.28,
+		requiredN: 13,
+		declaredEffect: 0.2,
+		verdict: "detected",
+		nextStep: null,
+		verdictCard: {
+			id: "paired.detected",
+			text: "the interval excludes 0 => the difference is detected under this design",
+			state: "measured",
+			measure: { id, label: id, unit: "u" },
+			value: 7,
+			ci: [1.2, 12.8],
+			requiredN: 13,
+			requiredUnit: "pairs",
+			declaredEffect: 0.2,
+			reasons: [],
+		},
+		...over,
+	});
+
+	it("四根轴各一张卡（服务端给几根就画几根）", () => {
+		const m = withData({
+			metrics: [],
+			pairedByAxis: [
+				axis("operatingProfitPerDay"),
+				axis("operatingProfitPerDecision"),
+				axis("deliveredRun"),
+				axis("deliveredPerDecision"),
+			],
+		});
+		const cards = m.pairedCards();
+		expect(cards).toHaveLength(4);
+	});
+
+	it("**主轴被标出来**，伴随轴不是（换了轴不等于换了结论）", () => {
+		const m = withData({
+			metrics: [],
+			pairedByAxis: [axis("operatingProfitPerDay"), axis("deliveredRun")],
+		});
+		const cards = m.pairedCards();
+		const main = cards.find((c) => c.key === "operatingProfitPerDay")!;
+		const companion = cards.find((c) => c.key === "deliveredRun")!;
+		expect(main.primary).toBe(true);
+		expect(companion.primary).toBe(false);
+		expect(main.primaryWord).not.toBe("");
+	});
+
+	it("每根轴的数都是服务端的（页面不重算）", () => {
+		const m = withData({
+			metrics: [],
+			pairedByAxis: [
+				axis("operatingProfitPerDay", {
+					pairedCv: 0.85,
+					requiredN: 290,
+					// 判决卡是**同一份判决的另一种形状** ⇒ 它的 requiredN 必须同值
+					// （页面读的是卡 ⇒ 两个字段不一致时以卡为准）。
+					verdictCard: { ...axis("operatingProfitPerDay").verdictCard, requiredN: 290 },
+				}),
+				axis("deliveredRun", {
+					pairedCv: 0.28,
+					requiredN: 31,
+					meanDiff: -110.17,
+					verdictCard: {
+						...axis("deliveredRun").verdictCard,
+						requiredN: 31,
+						value: -110.17,
+					},
+				}),
+			],
+		});
+		const cards = m.pairedCards();
+		const main = cards.find((c) => c.key === "operatingProfitPerDay")!;
+		const delivered = cards.find((c) => c.key === "deliveredRun")!;
+		expect(main.cv).toBe("85%");
+		expect(main.needText).toContain("290");
+		expect(delivered.cv).toBe("28%");
+		expect(delivered.needText).toContain("31");
+		expect(delivered.meanDiff).toBe("-110.17");
+	});
+
+	it("标题行说的是**哪根轴**的价钱（否则读者会把最贵的那根当成全部）", () => {
+		const m = withData({ metrics: [], paired: PAIRED });
+		expect(m.pairedNeedText()).toContain("operating profit");
+		expect(m.pairedNeedText()).toContain("13");
+	});
+
+	it("老服务端只有 paired / pairedPerDecision ⇒ 照样有卡（不白屏）", () => {
+		const m = withData({ metrics: [], paired: PAIRED, pairedPerDecision: { ...PAIRED, metric: PAIRED.metricPerDecision } });
+		expect(m.pairedCards().length).toBeGreaterThanOrEqual(1);
+	});
+});
 
 describe("evolution-view: 配对对照（同一 seed 的一对）", () => {
 

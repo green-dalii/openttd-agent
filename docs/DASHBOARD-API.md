@@ -345,7 +345,13 @@ income £1.2k · loan £100k`；`date` → `1950-03-01`；`company_info` → `#0
   "normalizedSeries": [ /* 能力趋势的点：{ id, seed, at, deliveredPerLine, operatingProfitPerLine,
                               deliveredPerVehicle, operatingProfitPerVehicle }，
                             按 at 从旧到新；**没测到是 null**（不是 0）——断点由页面画。
-                            `seed` 是这一局用的地图（页面用它给横轴命名，见 DASHBOARD-UI.md §8.2） */ ]
+                            `seed` 是这一局用的地图（页面用它给横轴命名，见 DASHBOARD-UI.md §8.2） */ ],
+                            // 配对对照（同一 seed 一对）：paired = 预注册主轴（运营利润/游戏日），
+                            // pairedByAxis = **每根已注册轴**一份判决 {metric, primary, pairs,
+                            // meanDiff, diffCi95, pairedCv, requiredN, declaredEffect, verdict,
+                            // nextStep, verdictCard}。问题「买不买得起」取决于轴 ⇒ 服务端全算，
+                            // 页面只写（2026-12-15）。老服务端无此字段 ⇒ 页面退回两个字段。
+  "paired": PairedArmReport, "pairedPerDecision": PairedArmReport, "pairedByAxis": PairedArmAxisReport[]
 }
 ```
 

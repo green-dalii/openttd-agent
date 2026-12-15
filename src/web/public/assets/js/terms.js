@@ -162,6 +162,9 @@ window.I18nTerms = {
 	/* 配对读数（`PAIRED_ARM_READINGS` 的措辞）—— 同一 seed 的一对用的那个读数。
 	   服务端拥有措辞（一份），前端按 **id** 翻（见 i18n.test.ts 的守卫）。
 	   命名空间与 `metric.<id>` 分开：这是**另一份**服务端目录（配对臂读数）。 */
+	/* 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论。 */
+	"pairedAxis.primary": "预注册主轴",
+	"pairedAxis.companion": "伴随轴",
 	"pairedMetric.operatingProfitPerDay.label": "运营利润",
 	"pairedMetric.operatingProfitPerDay.unit": "每游戏日",
 	"pairedMetric.operatingProfitPerDecision.label": "运营利润",

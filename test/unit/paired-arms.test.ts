@@ -14,8 +14,11 @@ import { describe, expect, it } from "vitest";
 import type { GameMetric } from "../../src/types.js";
 import {
 	bootstrapPairedDiffCi,
+	formatPairedArmAxisReport,
+	pairedArmAxes,
 	pairedArmComparison,
 	DEFAULT_DECLARED_EFFECT,
+	PAIRED_ARM_READINGS,
 	type PairedArmMetric,
 } from "../../src/evolution/paired-arms.js";
 
@@ -79,6 +82,85 @@ const treatment = (seed: number, perDay: number, over: Partial<GameMetric> = {})
 		memory: { lessonsInjected: 3, strategiesInjected: 0, routeFactsInjected: 0 },
 		...over,
 	});
+
+describe("配对对照：每根轴各给一个判决（2026-12-15）", () => {
+	// 为什么要有这个：记忆问题问的是「记忆有没有用」，而**答案买不买得起取决于
+	// 哪根轴**（盘上实测：运营利润/日 的配对 CV 85% ⇒ 需 290 对；交付量/局 的
+	// 配对 CV 28% ⇒ 需 31 对 ⇒ 代价差 10 倍）⇒ 页面只暴露最贵的那根轴，
+	// 读者就永远看不到「这个问题其实买得起，只是要换个读数」。
+	//
+	// ⇒ 服务端**每根已注册的轴**都算一遍；页面只写出来（不重算）。
+	const rows = () => [
+		control(11, 10, { deliveredRun: 100 }),
+		treatment(11, 18, { deliveredRun: 130 }),
+		control(22, 20, { deliveredRun: 200 }),
+		treatment(22, 31, { deliveredRun: 120 }),
+		control(33, 5, { deliveredRun: 50 }),
+		treatment(33, 40, { deliveredRun: 400 }),
+	];
+
+	it("每根已注册的轴都有一份判决", () => {
+		const axes = pairedArmAxes(rows());
+		expect(axes.map((a) => a.metric.id)).toEqual(
+			Object.keys(PAIRED_ARM_READINGS).sort((a, b) =>
+				Object.keys(PAIRED_ARM_READINGS).indexOf(a) - Object.keys(PAIRED_ARM_READINGS).indexOf(b),
+			),
+		);
+	});
+
+	it("**预注册的主轴**被标出来，伴随轴不是（诚实性：换了轴不等于换了结论）", () => {
+		const axes = pairedArmAxes(rows());
+		const primary = axes.filter((a) => a.primary);
+		expect(primary).toHaveLength(1);
+		expect(primary[0]!.metric.id).toBe("operatingProfitPerDay");
+	});
+
+	it("每根轴的数字与单独调用的那一次一致（一个实现，不两份口径）", () => {
+		const axes = pairedArmAxes(rows());
+		for (const axis of axes) {
+			const one = pairedArmComparison(rows(), { metric: axis.metric.id });
+			expect(axis.meanDiff).toBe(one.meanDiff);
+			expect(axis.diffCi95).toEqual(one.diffCi95);
+			expect(axis.pairedCv).toBe(one.pairedCv);
+			expect(axis.requiredN).toBe(one.requiredN);
+			expect(axis.verdict).toBe(one.verdict);
+			expect(axis.pairs.length).toBe(one.pairs.length);
+		}
+	});
+
+	it("**交付量轴的方差可以比主轴小**：读数少但方差小 ⇒ 所需对数少（盘上的事实）", () => {
+		const axes = pairedArmAxes(rows());
+		const main = axes.find((a) => a.primary)!;
+		const delivered = axes.find((a) => a.metric.id === "deliveredRun")!;
+		expect(delivered.pairedCv).not.toBeNull();
+		// 两根轴读的是不同的量 ⇒ 谁更便宜**由数说了算**，页面不判断。
+		expect(typeof delivered.requiredN).toBe("number");
+		expect(main.requiredN).not.toBeNull();
+	});
+
+	it("轴的日志行标明主轴，并带上所需对数（runner 与页面说同一件事）", () => {
+		const axes = pairedArmAxes(rows());
+		const main = axes.find((a) => a.primary)!;
+		const delivered = axes.find((a) => a.metric.id === "deliveredRun")!;
+		expect(formatPairedArmAxisReport(main)).toContain("pre-registered main axis");
+		expect(formatPairedArmAxisReport(main)).toContain("required n");
+		expect(formatPairedArmAxisReport(delivered)).not.toContain("pre-registered main axis");
+		expect(formatPairedArmAxisReport(delivered)).toContain("delivered");
+	});
+
+	it("还差多少对由服务端的规则给（不可判定的轴才有下一步；已判定的轴没有）", () => {
+		const axes = pairedArmAxes(rows());
+		for (const axis of axes) {
+			if (axis.verdict === "not determinable") {
+				expect(axis.nextStep).toBeTruthy();
+				expect(axis.nextStep!.id).toBe("collect_pairs");
+			} else {
+				// 已经判定了 ⇒ 没有要收的样本 ⇒ 不给"下一步"。
+				expect(axis.nextStep).toBeNull();
+			}
+		}
+	});
+});
 
 describe("配对对照：两臂的口径必须一样（2026-12-15）", () => {
 	// 配对的前提是「同一个问题，问两次」。manifest 记着脚手架（提示词 + 工具）、

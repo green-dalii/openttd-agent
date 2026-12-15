@@ -19,7 +19,9 @@ import { buildCompareView } from "./compare-view.js";
 import { historyGroups, type GroupBy } from "./history-groups.js";
 import { evaluatePromotion, type StrategyCard } from "./strategies.js";
 import {
+	pairedArmAxes,
 	pairedArmComparison,
+	type PairedArmAxisReport,
 	type PairedArmReport,
 } from "./paired-arms.js";
 import { readLessons, readMetrics, readMetricsWithCollisions, readStrategies, setStrategyEnabled } from "./store.js";
@@ -88,6 +90,18 @@ export interface EvolutionView {
 	paired: PairedArmReport;
 	/** The same comparison on the per-decision reading (the quality axis). */
 	pairedPerDecision: PairedArmReport;
+	/**
+	 * The paired comparison on **every registered reading** - one verdict per
+	 * axis, each with its own interval, paired CV and required n.
+	 *
+	 * Why (2026-12-15): the memory question is priced by its **axis**. On the
+	 * same six pairs the main reading (`operatingProfitPerDay`) has a paired
+	 * CV of 85% ⇒ 290 pairs, while `deliveredRun` has 28% ⇒ 31 pairs. A reader
+	 * who only ever sees the first axis cannot know that the question is
+	 * affordable on another one - so the server computes every axis and marks
+	 * which one the question was **pre-registered** on.
+	 */
+	pairedByAxis: PairedArmAxisReport[];
 }
 
 /**
@@ -191,6 +205,8 @@ function buildEvolutionView(
 	const pairedPerDecision = pairedArmComparison(metrics, {
 		metric: "operatingProfitPerDecision",
 	});
+	// 每根已注册的轴各一个判决（服务端算，页面只写出来）。
+	const pairedByAxis = pairedArmAxes(metrics);
 	// 归一化序列（最旧 → 最新）：页面的"每条线能运多少"趋势直接用这份数据。
 	const normalizedSeries: NormalizedSeriesPoint[] = metrics
 		.slice()
@@ -211,7 +227,16 @@ function buildEvolutionView(
 				decisions: n.decisions,
 			};
 		});
-	return { metrics: withClass, lessons: withKind, strategies, arms: compareArms(metrics, by), normalizedSeries, paired, pairedPerDecision };
+	return {
+		metrics: withClass,
+		lessons: withKind,
+		strategies,
+		arms: compareArms(metrics, by),
+		normalizedSeries,
+		paired,
+		pairedPerDecision,
+		pairedByAxis,
+	};
 }
 
 export { setStrategyEnabled };
@@ -257,6 +282,8 @@ export function evolutionHooks(dataDir: string): {
 	paired: () => unknown;
 	/** The same comparison on the per-decision reading (the quality axis). */
 	pairedPerDecision: () => unknown;
+	/** The paired comparison on every registered reading (one verdict per axis). */
+	pairedByAxis: () => unknown;
 	compare: (opts: { models?: string[]; seed?: number; backend?: string; group?: string }) => unknown;
 	groups: (by: GroupBy) => unknown;
 } {
@@ -302,6 +329,7 @@ export function evolutionHooks(dataDir: string): {
 		// is actually asked with. Server-side rule; the page only displays it.
 		paired: () => view().paired,
 		pairedPerDecision: () => view().pairedPerDecision,
+		pairedByAxis: () => view().pairedByAxis,
 		normalizedSeries: () => view().normalizedSeries,
 		setStrategyEnabled: (id: string, enabled: boolean) => {
 			// The card may live in any of the dirs (each pair has its own

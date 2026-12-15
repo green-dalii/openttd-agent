@@ -229,6 +229,23 @@ window.EvolutionView = (function () {
       },
 
       /**
+       * The paired comparison on **every registered reading** - one verdict per
+       * axis, each with its own interval, paired CV and required n.
+       *
+       * Why (2026-12-15): the memory question is priced by its **axis** - on
+       * the same six pairs the main reading needs 290 pairs and the delivered
+       * reading needs 31. The page must show all of them, or the reader can
+       * only see the most expensive one.
+       *
+       * Everything here is the server's (the numbers, the verdicts, which
+       * axis is the pre-registered one). The page writes them out.
+       */
+      pairedByAxis() {
+        const v = this.data && this.data.pairedByAxis;
+        return Array.isArray(v) && v.length ? v : null;
+      },
+
+      /**
        * One card per reading (the server computes both denominators).
        *
        * The reading's **wording belongs to the server's registry**
@@ -241,7 +258,13 @@ window.EvolutionView = (function () {
         // **服务端词汇（读数的措辞、排除原因）按 id 翻的那一层**也跟着重算。
         void this.localeTick;
         const out = [];
-        for (const p of [this.paired(), this.pairedPerDecision()]) {
+        // 新服务端给**每一根轴**的判决 ⇒ 一根轴一张卡；老服务端只给两个字段
+        // ⇒ 退回原来的两张（页面不许自己补轴）。
+        const axes = this.pairedByAxis();
+        const sources = axes
+          ? axes
+          : [this.paired(), this.pairedPerDecision()].filter((p) => Boolean(p));
+        for (const p of sources) {
           if (!p) continue;
           const reading = p.metric || {};
           const known = Array.isArray(p.pairs) && p.pairs.length > 0;
@@ -278,6 +301,14 @@ window.EvolutionView = (function () {
             unit,
             verdict: p.verdict === "detected" ? "detected" : "not determinable",
             known,
+            // 哪根轴是**预注册的主轴**（服务端说了算）——换了轴不等于换了结论，
+            // 所以这张卡必须自己说清自己是主轴还是伴随轴。
+            primary: Boolean(p.primary),
+            primaryWord: axes
+              ? p.primary
+                ? U.term("pairedAxis.primary", "pre-registered main axis")
+                : U.term("pairedAxis.companion", "companion axis")
+              : "",
           });
         }
         return out;
@@ -301,13 +332,35 @@ window.EvolutionView = (function () {
         return p.verdict === "detected" ? "detected" : "not determinable";
       },
 
-      /** How many pairs the server says it needs for the declared effect. */
+      /**
+       * How many pairs the server says it needs for the declared effect.
+       *
+       * Which axis: the **main** one - the headline must not be read as the
+       * price of the cheapest axis (or of the dearest one) ⇒ it names the axis
+       * it talks about. The per-axis cards carry the other axes' prices.
+       */
       pairedNeedText() {
         void this.localeTick;
         const p = this.paired();
         if (!p) return "";
-        if (typeof p.requiredN !== "number" || !isFinite(p.requiredN)) return "";
-        return `${U.fmtInt(p.requiredN)} pair(s) needed for +${Math.round((p.declaredEffect || 0.2) * 100)}%`;
+        // 复用卡片的同一句模板（verdict.need 按 id 翻）：手工拼英文句子会让
+        // 中文界面的标题行混进英文（2026-12-15 真机探针发现）。
+        const card = p.verdictCard && typeof U.verdictCard === "function" ? U.verdictCard(p.verdictCard) : p.verdictCard;
+        let need = card && typeof U.verdictNeedText === "function" ? U.verdictNeedText(card) : "";
+        if (!need) {
+          if (typeof p.requiredN !== "number" || !isFinite(p.requiredN)) return "";
+          const unit = U.term("verdictUnit.pairs", "pair(s)");
+          const tpl = U.term("verdict.need", "{0} {1} needed for +{2}%");
+          need = tpl
+            .replace("{0}", U.fmtInt(p.requiredN))
+            .replace("{1}", unit)
+            .replace("{2}", String(Math.round((p.declaredEffect || 0.2) * 100)));
+        }
+        if (!need) return "";
+        const reading = p.metric || {};
+        const readingId = typeof reading.id === "string" ? reading.id : "";
+        const label = readingId ? U.term(`pairedMetric.${readingId}.label`, String(reading.label ?? "")) : "";
+        return label ? `${label}: ${need}` : need;
       },
 
       /**

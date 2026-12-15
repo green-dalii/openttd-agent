@@ -75,6 +75,94 @@ export const PAIRED_ARM_READINGS: Record<PairedArmMetric, PairedArmReading> = {
 	},
 };
 
+/**
+ * The **pre-registered main** reading of the memory question.
+ *
+ * Why one axis is marked: the question ("did the history help?") was
+ * pre-registered on `operatingProfitPerDay` (SPEC §10.126). The other
+ * registered readings are **companions** - they answer the same question with
+ * another denominator, and a companion that turns out to be *cheaper* (a
+ * lower paired CV ⇒ fewer pairs needed) does not become the main axis by
+ * being more useful. Marking it keeps the page honest: the reader sees which
+ * axis the question was asked on and which ones came along.
+ */
+export const PAIRED_ARM_PRIMARY_METRIC: PairedArmMetric = "operatingProfitPerDay";
+
+/** One axis of the paired comparison: the same statistic on another reading. */
+export interface PairedArmAxisReport {
+	/** The reading (the server's wording; the page localizes it by id). */
+	metric: PairedArmReading;
+	/** Is this the **pre-registered main** reading of the question? */
+	primary: boolean;
+	/** The pairs that were measured on this axis. */
+	pairs: PairedArmPair[];
+	/** Mean of the per-pair differences (null when there is no usable pair). */
+	meanDiff: number | null;
+	/** Percentile bootstrap 95% CI of the mean difference (null below three pairs). */
+	diffCi95: [number, number] | null;
+	/** The paired CV of this axis (null when the baseline is not positive). */
+	pairedCv: number | null;
+	/** Pairs needed to detect the declared effect at this axis's CV. */
+	requiredN: number | null;
+	/** The pre-registered relative effect the power arithmetic is based on. */
+	declaredEffect: number;
+	/** "detected" only when the CI excludes 0; otherwise "not determinable". */
+	verdict: "detected" | "not determinable";
+	/** What to do next on this axis (the server's own rule). */
+	nextStep: NextStep | null;
+	/**
+	 * The same verdict as a **card** (the server's own shape).
+	 *
+	 * Why: the page renders every verdict in one shape (D165–D167) ⇒ the axis
+	 * cards must come from the same card builder, not from a second wording
+	 * the page assembles.
+	 */
+	verdictCard: VerdictCard;
+}
+
+/**
+ * The paired comparison on **every registered reading** - one report per axis.
+ *
+ * Why (2026-12-15): the question the memory experiment asks ("does the
+ * history help?") is priced by its **axis**, not by its wording. Measured on
+ * the ledger: on `operatingProfitPerDay` the paired CV is 85% ⇒ a
+ * pre-registered +20% needs 290 pairs (580 runs, about 212 machine hours);
+ * on `deliveredRun` the paired CV is 28% ⇒ 31 pairs. Same six pairs, same
+ * data, ten times the price - and a reader who only ever saw the first axis
+ * would conclude that the question cannot be bought at all.
+ *
+ * So the server computes **every** axis and the page writes them out. The page
+ * still decides nothing: which axis is *cheaper* is a fact here, and the
+ * reader draws their own conclusion from it.
+ *
+ * Why the main axis is marked: see `PAIRED_ARM_PRIMARY_METRIC` - a companion
+ * axis is not the question, and must not be presented as if it were.
+ */
+export function pairedArmAxes(
+	metrics: GameMetric[],
+	opts?: { metric?: PairedArmMetric; declaredEffect?: number },
+): PairedArmAxisReport[] {
+	const metric = opts?.metric ?? PAIRED_ARM_PRIMARY_METRIC;
+	const declaredEffect = opts?.declaredEffect ?? DEFAULT_DECLARED_EFFECT;
+	const ids = Object.keys(PAIRED_ARM_READINGS) as PairedArmMetric[];
+	return ids.map((id) => {
+		const report = pairedArmComparison(metrics, { metric: id, declaredEffect });
+		return {
+			metric: report.metric,
+			primary: id === metric,
+			pairs: report.pairs,
+			meanDiff: report.meanDiff,
+			diffCi95: report.diffCi95,
+			pairedCv: report.pairedCv,
+			requiredN: report.requiredN,
+			declaredEffect: report.declaredEffect,
+			verdict: report.verdict,
+			nextStep: report.nextStep,
+			verdictCard: report.verdictCard,
+		};
+	});
+}
+
 /** One usable pair: the two runs of one seed, one per arm. */
 export interface PairedArmPair {
 	seed: number;
@@ -375,6 +463,32 @@ export function bootstrapPairedDiffCi(diffs: number[], iters = 2000): [number, n
  * runner's log and the page drift apart (the rule this repository keeps
  * hitting).
  */
+/**
+ * One axis of the paired comparison as a single log line.
+ *
+ * Why: the batch log must price the memory question on **every** registered
+ * axis, not only on the pre-registered main one - on the current ledger the
+ * main axis needs 290 pairs while `deliveredRun` needs 31, and a log that
+ * only prints the first makes the question look unaffordable when it is not.
+ * The main axis is marked so a companion is never mistaken for the question.
+ */
+export function formatPairedArmAxisReport(axis: PairedArmAxisReport): string {
+	const what = `${axis.metric.label} (${axis.metric.unit})`;
+	const ci = axis.diffCi95
+		? `95% CI [${axis.diffCi95[0].toFixed(2)}, ${axis.diffCi95[1].toFixed(2)}]`
+		: "95% CI — (fewer than 3 pairs)";
+	const cv = axis.pairedCv === null ? "unknown" : `${(axis.pairedCv * 100).toFixed(0)}%`;
+	const need =
+		axis.requiredN === null
+			? "unknown"
+			: `${axis.requiredN} pair(s) for +${(axis.declaredEffect * 100).toFixed(0)}%`;
+	const tag = axis.primary ? " [pre-registered main axis]" : "";
+	return (
+		`axis ${what}${tag}: mean difference ${axis.meanDiff === null ? "—" : axis.meanDiff.toFixed(2)}, ` +
+		`${ci}, n=${axis.pairs.length} pair(s), paired CV ${cv}, required n ${need} => ${axis.verdict}`
+	);
+}
+
 export function formatPairedArmReport(report: PairedArmReport): string {
 	const what = `${report.metric.label} (${report.metric.unit})`;
 	if (report.pairs.length === 0) {

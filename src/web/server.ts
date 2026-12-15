@@ -115,6 +115,14 @@ export interface EvolutionHooks {
 	paired?: () => unknown;
 	/** The same comparison on the per-decision reading (the quality axis). */
 	pairedPerDecision?: () => unknown;
+	/**
+	 * The paired comparison on **every registered reading** (one verdict per
+	 * axis: its own interval, paired CV and required n).
+	 *
+	 * 为什么：记忆问题「买不买得起」取决于**哪根轴** ⇒ 只暴露最贵的那根轴，
+	 * 读者就看不到这个问题其实买得起（2026-12-15）。
+	 */
+	pairedByAxis?: () => unknown;
 	/** Flip the human confirmation flag on one strategy card (SPEC §5.3 guardrail). */
 	setStrategyEnabled?: (id: string, enabled: boolean) => boolean;
 	/**
@@ -911,6 +919,10 @@ export class WebServer {
 					pairedPerDecision: this.evolutionHooks.pairedPerDecision
 						? this.evolutionHooks.pairedPerDecision()
 						: null,
+					// 每根轴一个判决（服务端算；页面只写出来，不重算）。
+					pairedByAxis: this.evolutionHooks.pairedByAxis
+						? this.evolutionHooks.pairedByAxis()
+						: [],
 				});
 			}
 

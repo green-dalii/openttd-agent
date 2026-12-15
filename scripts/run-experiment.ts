@@ -20,7 +20,7 @@ import { evolutionView, evolutionViewForDirs } from "../src/evolution/web-view.j
 import { ledgerDirs, pairDirs } from "../src/evolution/pair-layout.js";
 import { degradationStats, deliveredOutcome, formatMetricStat, horizonIsComparable, MIN_COMPARABLE_HORIZON_DAYS , powerVerdict, learningCurve } from "../src/evolution/metrics.js";
 import { reflectionStats } from "../src/evolution/reflection-stats.js";
-import { formatPairedArmReport } from "../src/evolution/paired-arms.js";
+import { formatPairedArmAxisReport, formatPairedArmReport } from "../src/evolution/paired-arms.js";
 import { runTimeoutSeconds } from "./lib/run-timeout.js";
 import { wallClockSecondsFor } from "../src/agent/wall-clock.js";
 import { runCellWithRetry } from "./lib/cell-retry.js";
@@ -652,6 +652,10 @@ console.log("");
 console.log(`=== paired comparison (whole experiment under ${args.dir}) ===`);
 console.log("scope: every pair in the experiment root (the same ledger the dashboard reads)");
 console.log(formatPairedArmReport(whole.paired));
+// 每根轴一行（2026-12-15）：问题「买不买得起」取决于轴 ⇒ 只打主轴会误读。
+for (const axis of whole.pairedByAxis) {
+	console.log(formatPairedArmAxisReport(axis));
+}
 const need = whole.paired.nextStep;
 if (need && need.count !== null && need.count > 0) {
 	console.log(

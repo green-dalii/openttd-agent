@@ -1029,6 +1029,54 @@ function appendMetrics(dir: string, rows: Record<string, unknown>[]): void {
 	}
 }
 
+describe("/api/evolution: 配对判决的每一根轴", () => {
+	// 为什么要有这个：记忆问题「买不买得起」取决于**哪根轴**（盘上实测：运营
+	// 利润/日 的配对 CV 85% ⇒ 需 290 对；交付量/局 的配对 CV 28% ⇒ 需 31 对）
+	// ⇒ 服务端必须把**每根轴**的判决都算出来，页面才写得出「哪根轴便宜」。
+	it("每根已注册的轴都有一份判决，主轴被标出来", () => {
+		const dir = mkdtempSync(join(tmpdir(), "evo-axes-"));
+		try {
+			appendMetrics(dir, [
+				{
+					id: "c1",
+					arm: "control",
+					seed: 11,
+					operatingProfitPerDay: 10,
+					operatingProfitPerDecision: 100,
+					deliveredRun: 100,
+					deliveredPerDecision: 10,
+					memory: { lessonsInjected: 0, strategiesInjected: 0 },
+				},
+				{
+					id: "t1",
+					arm: "treatment",
+					seed: 11,
+					operatingProfitPerDay: 18,
+					operatingProfitPerDecision: 120,
+					deliveredRun: 130,
+					deliveredPerDecision: 13,
+					memory: { lessonsInjected: 3, strategiesInjected: 0 },
+				},
+			]);
+			const view = evolutionView(dir);
+			const axes = view.pairedByAxis;
+			expect(axes.length).toBeGreaterThanOrEqual(4);
+			expect(axes.filter((a) => a.primary)).toHaveLength(1);
+			expect(axes.find((a) => a.primary)!.metric.id).toBe("operatingProfitPerDay");
+			// 每根轴都带着服务端自己的数：CV、所需对数、下一步。
+			for (const axis of axes) {
+				expect(axis).toHaveProperty("pairedCv");
+				expect(axis).toHaveProperty("requiredN");
+				expect(axis).toHaveProperty("verdict");
+			}
+			// 交付量轴也有判决（它是已注册的读数，不是页面自己挑的）。
+			expect(axes.find((a) => a.metric.id === "deliveredRun")).toBeTruthy();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("/api/evolution: 逐局归一化序列", () => {
 	it("每一局带着它自己的每线 / 每车读数（最旧 → 最新）", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "evo-series-"));
