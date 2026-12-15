@@ -100,11 +100,18 @@ function seedLedger(dataDir) {
   const dir = join(dataDir, "evolution");
   mkdirSync(dir, { recursive: true });
   const rows = [];
-  for (const seed of [11, 33, 55]) {
-    for (const arm of ["control", "treatment"]) {
+  // **两个模型**（2026-12-15）：Compare 页的职责是「比较两个模型」⇒ 只写一个
+  // 模型的话，四轴上只有一根条、计划区只能说"再选一个"⇒ 页面**最核心的那条
+  // 路径**在冒烟检查里从没被走過。⇒ 合成账本给两个模型（**fixture，不是事实**）。
+  for (const model of ["MiniMax-M3.1-Flash", "gpt-4o-mini"]) {
+    for (const seed of [11, 33, 55]) {
+      for (const arm of ["control", "treatment"]) {
       const started = 1765500000000 + seed * 1000 + (arm === "treatment" ? 500 : 0);
       rows.push({
-        id: `20261212-120000-seed${seed}-${arm === "control" ? "aaaa" : "bbbb"}`,
+        // The id is the ledger's identity: **unique per model** (two models'
+        // runs are different sessions) ⇒ a shared id would make the reader drop
+        // one model's rows as duplicates.
+        id: `20261212-120000-${model}-seed${seed}-${arm === "control" ? "aaaa" : "bbbb"}`,
         seed,
         mode: "agent",
         status: "completed",
@@ -114,7 +121,7 @@ function seedLedger(dataDir) {
         llmKind: "real",
         // **一个真实的、长的模型名**（2026-12-13）：守卫必须有内容才有效 ——
         // 短名（"smoke-fixture"）永远触发不了「模型名被裁掉」那类缺陷。
-        llmModel: "MiniMax-M3.1-Flash",
+        llmModel: model,
         constructionDone: true,
         money: 94150 + seed * 100,
         income: 12000,
@@ -143,6 +150,7 @@ function seedLedger(dataDir) {
         arm: arm === "treatment" ? "treatment" : "control",
       });
     }
+  }
   }
   writeFileSync(join(dir, "metrics.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
 }
@@ -1050,7 +1058,11 @@ const modelLabels = await send("Runtime.evaluate", {
       const cs = getComputedStyle(el);
       return cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap';
     }).map(el => (el.textContent || '').trim());
-    return { count: els.length, clipped: clipped.slice(0, 4) };
+    return {
+      count: els.length,
+      models: new Set(els.map((el) => (el.textContent || '').trim())).size,
+      clipped: clipped.slice(0, 4),
+    };
   })()`,
   returnByValue: true,
 });
@@ -1058,6 +1070,10 @@ const labelView = modelLabels.result?.value || {};
 console.log("MODEL LABELS:", JSON.stringify(labelView));
 if (!labelView.count) {
   pageProblems.push("Compare 页的四轴没有模型名标签（守卫没有内容可看：要么页面变了，要么合成账本没生效）");
+} else if (labelView.models < 2) {
+  // Compare 页的职责是「比较两个模型」⇒ 合成账本里必须有**两个**模型，
+  // 否则这一页最核心的路径（四轴上两根条、计划区能选两个）从没被走過。
+  pageProblems.push(`Compare 页的四轴只画了 ${labelView.models} 个模型（这一页要比较两个模型）`);
 } else if (labelView.clipped.length) {
   pageProblems.push(`Compare 页四轴的模型名被裁掉了（读者分不清哪根条是哪个模型）：${labelView.clipped.join(" | ")}`);
 }

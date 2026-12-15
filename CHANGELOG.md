@@ -106,6 +106,15 @@
   run from before the manifest existed is not a mismatch: a missing record stays
   missing.
 
+### Fixed
+
+- **The smoke check now compares two models.** The Compare page's job is comparing
+  two models, but the synthetic ledger the smoke check writes had only one - so the
+  four axes never drew two bars and the plan panel could only say "pick one more".
+  The fixture has two models now (with unique ids, so the reader does not drop one
+  model's rows as duplicates), and the check fails when the page draws fewer than
+  two.
+
 ### Changed
 
 - **The road map now says what the remaining sample costs, and what to do about
