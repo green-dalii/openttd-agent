@@ -72,6 +72,13 @@
   appears twice gets an ordinal ("111.2") so no two points share a label. One
   implementation for every chart that plots runs.
 
+### Fixed
+
+- **The two numbers about "how many pairs" now say which is which.** The memory panel
+  showed "1,130 pairs needed" next to "collect 1,126 more" - both true, but the
+  wording made them look like a contradiction. The first says "in total", the second
+  is the action.
+
 ### Changed
 
 - **The batch log now says which scope it reports, and reports both scopes.** After a

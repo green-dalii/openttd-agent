@@ -498,7 +498,7 @@ window.I18nMessages = {
     "detected": "检出",
     "No paired comparison yet.": "还没有配对对照。",
     "{0} pair(s) for +{1}%": "{0} 对可检出 +{1}% 的效应",
-    "{0} pair(s) needed for +{1}%": "还需要 {0} 对才能检出 +{1}% 的效应",
+    "{0} pair(s) needed for +{1}%": "一共需要 {0} 对才能检出 +{1}% 的效应",
     "Mean cash": "平均现金",
     "Mean tokens": "平均 token",
     "Built": "已建成",
