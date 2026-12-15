@@ -99,6 +99,21 @@ function uiStub() {
 	return {
 		...barHelpers(),
 		fmtInt: (v: unknown) => String(v ?? 0),
+		// The x-axis labels of a chart that plots runs (common.js::runLabels):
+		// the seed, with an ordinal when one map appears twice.
+		runLabels: (rows: unknown[]) => {
+			const counts = new Map<number, number>();
+			return (Array.isArray(rows) ? rows : []).map((r) => {
+				const row = (r || {}) as { seed?: number; id?: string };
+				const seed = row.seed !== undefined && row.seed !== null && Number.isFinite(Number(row.seed))
+					? Number(row.seed)
+					: null;
+				if (seed === null) return String(row.id ?? "").slice(-8);
+				const n = (counts.get(seed) || 0) + 1;
+				counts.set(seed, n);
+				return n === 1 ? String(seed) : `${seed}·${n}`;
+			});
+		},
 		// Server-owned vocabulary is localized **by id** (B5): the front end
 		// looks up `metric.<id>.label` / `metric.<id>.unit` and falls back to
 		// the server's own wording.
@@ -792,7 +807,10 @@ describe("evolution-view: 阶段 D 的新读数（运营利润/日、线路数�
 		const series = m.operatingSeries();
 		expect(series).toHaveLength(1);
 		expect(series[0]!.data).toEqual([-1.26, 16.36, null]);
-		expect(m.operatingLabels()).toEqual(["a", "b", "c"]);
+		// x 轴的标签是**种子**（读者想的是"哪张地图"），同一张地图出现多次时
+		// 加序号（7 / 7·2 / 7·3）⇒ 两个点不会同名（2026-12-13 真机审计：
+		// 原来用的是 session id 的尾巴"d99-94f7"，读者在列表里根本找不到它）。
+		expect(m.operatingLabels()).toEqual(["7", "7·2", "7·3"]);
 	});
 
 	it("策略卡给出逐局运营利润读数（闸打开的证据）", () => {

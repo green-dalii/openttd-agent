@@ -83,6 +83,8 @@ interface UiModule {
 	 * direction (the one implementation of that rule).
 	 */
 	tooFewToTrend(count: any): boolean;
+	/** The x-axis labels for a chart that plots runs (the seed, not the id's tail). */
+	runLabels(rows: any[]): string[];
 	// i18n
 	/** Translate a server-owned term by id; falls back to the server's wording. */
 	term(id: string, fallback: string): string;

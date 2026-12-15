@@ -134,6 +134,9 @@
       const excluded = m.excluded === undefined ? "not marked" : U.exclusionText(m.excluded);
       return {
         key: String(m.id ?? i),
+        // The seed is what the chart's x axis names the run by (see
+        // `common.js::runLabels`) - the id's tail says nothing to a reader.
+        seed: typeof m.seed === "number" && Number.isFinite(m.seed) ? m.seed : null,
         order: i + 1,
         scenario: typeof m.scenario === "string" && m.scenario ? m.scenario : "freeform",
         deliveredRun,
@@ -174,7 +177,7 @@
    */
   function trainingChartData(series) {
     const runs = series && Array.isArray(series.runs) ? series.runs : [];
-    const labels = runs.map((r) => String((r && r.key) || "").slice(-8));
+    const labels = U.runLabels(runs);
     const comparable = [];
     const excluded = [];
     for (const r of runs) {

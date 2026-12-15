@@ -110,6 +110,21 @@ function load(
 	const fetched: string[] = [];
 	const U = {
 		fmtInt: (v: unknown) => (v === null || v === undefined ? "—" : String(v)),
+		// The x-axis labels of a chart that plots runs (common.js::runLabels):
+		// the seed, with an ordinal when one map appears twice.
+		runLabels: (rows: unknown[]) => {
+			const counts = new Map<number, number>();
+			return (Array.isArray(rows) ? rows : []).map((r) => {
+				const row = (r || {}) as { seed?: number | null; id?: string; key?: string };
+				const seed = row.seed !== undefined && row.seed !== null && Number.isFinite(Number(row.seed))
+					? Number(row.seed)
+					: null;
+				if (seed === null) return String(row.id ?? row.key ?? "").slice(-8);
+				const n = (counts.get(seed) || 0) + 1;
+				counts.set(seed, n);
+				return n === 1 ? String(seed) : `${seed}·${n}`;
+			});
+		},
 		fmtMoney: (v: unknown) => `£${v}`,
 		fmtTok: (v: unknown) => `${v}t`,
 		fmtCost: (v: unknown) => `$${v}`,

@@ -1337,6 +1337,35 @@ function verdictCard(card) {
  * 为什么要它：读者会把单个点读成「在涨 / 在跌」⇒ 那是编造的趋势。
  * 训练图与跨局图各画各的线 ⇒ 规则只写一份（否则两处会漂移）。
  */
+/**
+ * The x-axis labels for a chart that plots **runs** (2026-12-13 audit).
+ *
+ * Why not the session id's tail: "d99-94f7" says nothing, so a reader cannot
+ * find that run in the list - the chart's points are not addressable. The
+ * **seed** is what the reader thinks in ("seed 111"), so that is the label.
+ *
+ * When one seed appears more than once (a control and a treatment run on the
+ * same map), the second and later get an ordinal ("111·2") so no two points
+ * share a label. A row without a seed keeps the id's tail - a missing record
+ * stays missing, it does not become a zero.
+ *
+ * One implementation for every chart that plots runs (the training chart and
+ * the across-games charts): two copies of "how do I name a run" would drift.
+ */
+function runLabels(rows) {
+  const counts = new Map();
+  return (Array.isArray(rows) ? rows : []).map((r) => {
+    const seed =
+      r && r.seed !== undefined && r.seed !== null && Number.isFinite(Number(r.seed))
+        ? Number(r.seed)
+        : null;
+    if (seed === null) return String((r && (r.id !== undefined ? r.id : r.key)) || "").slice(-8);
+    const n = (counts.get(seed) || 0) + 1;
+    counts.set(seed, n);
+    return n === 1 ? String(seed) : `${seed}·${n}`;
+  });
+}
+
 function tooFewToTrend(count) {
   const n = Number(count);
   if (!Number.isFinite(n)) return true; // 读不到点数 ⇒ 不装作有趋势
@@ -1401,6 +1430,7 @@ window.UI = {
    * 两处迟早会漂移（一个说 2、一个说 3）⇒ 规则只有一份。
    */
   tooFewToTrend,
+  runLabels,
   // i18n
   term, termUnit, exclusionText, bindLocale, bumpLocale,
   /**

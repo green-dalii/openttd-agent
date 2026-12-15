@@ -63,6 +63,15 @@
   interface's language (the numbers stay in their fixed locale on purpose),
   and the duplicated word is gone.
 
+### Fixed
+
+- **The charts that plot runs name the run by its map.** The training chart and the
+  across-games charts labelled every point with the tail of the session id
+  ("d99-94f7"), which a reader cannot match to anything in the run list - the points
+  were not addressable. They are labelled with the seed now ("111"), and a map that
+  appears twice gets an ordinal ("111.2") so no two points share a label. One
+  implementation for every chart that plots runs.
+
 ### Changed
 
 - **The batch log now says which scope it reports, and reports both scopes.** After a

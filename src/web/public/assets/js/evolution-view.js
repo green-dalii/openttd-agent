@@ -479,10 +479,11 @@ window.EvolutionView = (function () {
         ];
       },
       operatingLabels() {
-        return this.metrics()
-          .slice()
-          .sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0))
-          .map((m) => String(m.id || "").slice(-8));
+        return U.runLabels(
+          this.metrics()
+            .slice()
+            .sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)),
+        );
       },
 
       /**
@@ -565,7 +566,7 @@ window.EvolutionView = (function () {
 
       capabilityLabels() {
         const list = Array.isArray(this.data && this.data.normalizedSeries) ? this.data.normalizedSeries : [];
-        return list.map((p) => String((p && p.id) || "").slice(-8));
+        return U.runLabels(list);
       },
 
       /** Money per finished game, oldest first — the trend line. */
@@ -574,10 +575,11 @@ window.EvolutionView = (function () {
         return [{ name: "Cash at end", data: rows.map((m) => Number(m.money) || 0) }];
       },
       moneyLabels() {
-        return this.metrics()
-          .slice()
-          .sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0))
-          .map((m) => String(m.id || "").slice(-8));
+        return U.runLabels(
+          this.metrics()
+            .slice()
+            .sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)),
+        );
       },
 
       /* --------------------------- ③ lesson library ------------------------ */

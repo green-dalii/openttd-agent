@@ -41,6 +41,11 @@ export interface AnnotatedStrategy extends StrategyCard {
  */
 export interface NormalizedSeriesPoint {
 	id: string;
+	/**
+	 * The map (the seed) this point is from - the chart's x axis names the run
+	 * by it (the id's tail says nothing to a reader).
+	 */
+	seed: number | null;
 	/** 这一局建了几条线（分母本身）。 */
 	lines: number | null;
 	/** 这一局有几辆车（另一个分母）。 */
@@ -194,6 +199,7 @@ function buildEvolutionView(
 			const n = normalizeRun(m);
 			return {
 				id: String(m.id ?? ""),
+				seed: typeof m.seed === "number" && Number.isFinite(m.seed) ? m.seed : null,
 				lines: n.lines,
 				vehicles: typeof m.vehicles === "number" && Number.isFinite(m.vehicles) ? m.vehicles : null,
 				deliveredPerLine: n.deliveredPerLine,
