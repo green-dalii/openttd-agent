@@ -180,6 +180,7 @@ window.I18nTerms = {
 	"paired.exclusion.intervention_not_arrived": "干预没到达（treatment 臂没有收到任何记忆）",
 	"paired.exclusion.reading_not_measured": "读数没测到",
 	"paired.exclusion.seed_already_paired": "这个 seed 已经有一对了（同一张地图不是两个样本）",
+	"paired.exclusion.regime_mismatch": "两臂的设置不一样（脚手架 / 观测面 / 节拍 / 预算）",
 	"metric.ability.deliveredPerLine.label": "货物 + 旅客交付量",
 	"metric.ability.deliveredPerLine.unit": "每条线路",
 	"metric.ability.operatingProfitPerLine.label": "运营利润（运货收入 − 运行成本）",

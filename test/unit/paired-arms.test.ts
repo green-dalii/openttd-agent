@@ -80,6 +80,59 @@ const treatment = (seed: number, perDay: number, over: Partial<GameMetric> = {})
 		...over,
 	});
 
+describe("配对对照：两臂的口径必须一样（2026-12-15）", () => {
+	// 配对的前提是「同一个问题，问两次」。manifest 记着脚手架（提示词 + 工具）、
+	// 第一个请求的形状、观测面的形状、决策节拍、动作预算 ⇒ 这些在两臂之间
+	// 不一样 ⇒ 差值里混着口径的变化 ⇒ 那一对**作废并具名**（D181 同一族）。
+	const manifest = (over: Record<string, unknown>) =>
+		({
+			scaffoldHash: "2f2c19f667b76d87",
+			payloadShapeHash: "shape-1",
+			observationShapeHash: "obs-1",
+			cadenceDays: 30,
+			decisionBudget: 3,
+			...over,
+		}) as never;
+	// manifest 说了「30 日节拍」⇒ 这一局就必须真的冻住（否则 D152 的规则先把
+	// 它排除，轮不到口径检查）。
+	const freeze = { confirmed: 3, watchdogTrips: 0 } as never;
+
+	it("脚手架不一样 ⇒ 那一对作废并具名", () => {
+		const report = pairedArmComparison([
+			control(11, 10, { manifest: manifest({}), freeze }),
+			treatment(11, 18, { manifest: manifest({ scaffoldHash: "different" }), freeze }),
+		]);
+		expect(report.pairs).toHaveLength(0);
+		const excl = report.exclusions.find((e) => e.reasonId === "regime_mismatch");
+		expect(excl).toBeTruthy();
+		expect(excl!.reason).toContain("scaffold");
+	});
+
+	it("决策节拍不一样 ⇒ 那一对也作废（两臂的窗口必须一样）", () => {
+		const report = pairedArmComparison([
+			control(11, 10, { manifest: manifest({}), freeze }),
+			treatment(11, 18, { manifest: manifest({ cadenceDays: 15 }), freeze }),
+		]);
+		expect(report.pairs).toHaveLength(0);
+		expect(report.exclusions.some((e) => e.reasonId === "regime_mismatch")).toBe(true);
+	});
+
+	it("口径一样 ⇒ 那一对照常计入", () => {
+		const report = pairedArmComparison([
+			control(11, 10, { manifest: manifest({}), freeze }),
+			treatment(11, 18, { manifest: manifest({}), freeze }),
+		]);
+		expect(report.pairs).toHaveLength(1);
+		expect(report.exclusions.some((e) => e.reasonId === "regime_mismatch")).toBe(false);
+	});
+
+	it("旧行没有 manifest ⇒ **不是**口径不一致（缺记录就还是缺记录）", () => {
+		const report = pairedArmComparison([control(11, 10), treatment(11, 18)]);
+		expect(report.pairs).toHaveLength(1);
+		expect(report.exclusions.some((e) => e.reasonId === "regime_mismatch")).toBe(false);
+	});
+});
+
 describe("配对对照：逐对差与区间", () => {
 	it("按 seed 配对，逐对差 = treatment − control", () => {
 		const report = pairedArmComparison([

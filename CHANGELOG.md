@@ -94,6 +94,18 @@
   the pair. The session meta now carries the dose, and the projection reads it from
   there.
 
+### Fixed
+
+- **A pair whose two arms ran under different settings is now void, by name.** The
+  pairing asks "the same question, twice", but nothing checked that the two arms
+  really had the same scaffold (prompt and tools), the same shape of the first
+  request, the same observation, the same decision cadence and the same action
+  budget. If they differ, the difference in the readings mixes the intervention
+  with the change of the setting - the pair answers two questions at once. Such a
+  pair is now excluded and named ("the two arms ran under different settings"). A
+  run from before the manifest existed is not a mismatch: a missing record stays
+  missing.
+
 ### Changed
 
 - **The road map now says what the remaining sample costs, and what to do about

@@ -118,6 +118,15 @@ export type PairedArmExclusionId =
 	/** The reading itself was not measured for one of the two runs. */
 	| "reading_not_measured"
 	/**
+	 * The two arms ran under **different settings** (the scaffold, the
+	 * observation shape, the cadence, the budget).
+	 *
+	 * Why: the pairing's premise is "the same question, twice" ⇒ if the
+	 * settings differ, the difference in the readings mixes the intervention
+	 * with the change of the setting ⇒ the pair measures two questions.
+	 */
+	| "regime_mismatch"
+	/**
 	 * The seed already has a pair: this map was measured twice, and counting it
 	 * twice would understate the spread (the same map is not two samples).
 	 */
@@ -133,6 +142,7 @@ export const PAIRED_ARM_EXCLUSION_IDS: readonly PairedArmExclusionId[] = [
 	"pair_void_treatment",
 	"intervention_not_arrived",
 	"reading_not_measured",
+	"regime_mismatch",
 	"seed_already_paired",
 ];
 
@@ -270,6 +280,42 @@ function runExclusionId(m: GameMetric): MetricExclusionId | null {
 	const reason = metricExclusion(m);
 	if (reason === null || reason.id === "not_measured") return null;
 	return reason.id;
+}
+
+/**
+ * Which setting differs between the two arms of a pair (null = the same).
+ *
+ * Why (2026-12-15): the pairing's premise is "the same question, twice". The
+ * manifest records the scaffold (prompt + tools), the shape of the first
+ * payload, the shape of the observation, the decision cadence and the action
+ * budget - the knobs that decide **what the model was asked** and **how much
+ * room it had**. If those differ between the arms, the difference in the
+ * readings mixes the intervention with the change of the setting ⇒ the pair
+ * answers two questions at once (D181's family: both arms must have the same
+ * window).
+ *
+ * A **missing** field stays missing: an old row without a manifest is not a
+ * mismatch (there is nothing to compare) - it is simply not comparable
+ * evidence, and the row's other exclusions still apply.
+ */
+function regimeDifference(a: GameMetric, b: GameMetric): string | null {
+	const ma = (a.manifest ?? {}) as Record<string, unknown>;
+	const mb = (b.manifest ?? {}) as Record<string, unknown>;
+	const fields: Array<[string, string]> = [
+		["scaffoldHash", "scaffold"],
+		["payloadShapeHash", "payload shape"],
+		["observationShapeHash", "observation shape"],
+		["cadenceDays", "decision cadence"],
+		["decisionBudget", "action budget"],
+		["failureBackoffMs", "provider backoff"],
+	];
+	for (const [key, label] of fields) {
+		const va = ma[key];
+		const vb = mb[key];
+		if (va === undefined || va === null || vb === undefined || vb === null) continue;
+		if (va !== vb) return `${label} (${String(va)} vs ${String(vb)})`;
+	}
+	return null;
 }
 
 /** The memory the run actually received (the dose). */
@@ -460,6 +506,22 @@ export function pairedArmComparison(
 				});
 				// The treatment is out; the control stays available for the next
 				// treatment (the **retry** of this cell).
+				ti += 1;
+				continue;
+			}
+			// **两臂的口径必须一样**（2026-12-15）：配对的前提是「同一个问题，
+			// 问两次」⇒ 提示词/工具、观测面形状、决策节拍、动作预算在两臂之间
+			// 不一样 ⇒ 差值里混着口径的变化 ⇒ 那一对**作废并具名**。
+			const regimeDiff = regimeDifference(c, t);
+			if (regimeDiff) {
+				exclusions.push({
+					seed,
+					runId: t.id,
+					reasonId: "regime_mismatch",
+					reason: `the two arms ran under different settings (${regimeDiff})`,
+					detail: regimeDiff,
+					detailId: null,
+				});
 				ti += 1;
 				continue;
 			}
