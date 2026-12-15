@@ -40,7 +40,7 @@ window.I18nMessages = {
     "Seed, game days, token cap and cost cap are optional — an empty field keeps the server's own setting.":
       "seed、游戏日数、token 上限、花费上限都是可选的 —— 留空就沿用服务端自己的设置。",
     "Start agent plays with that model. Observe only records what the built-in AI does, with no model calls at all.":
-      "Start agent 用那个模型自己打；Observe only 只记录内置 AI 做了什么，不产生任何模型调用。",
+      "「启动 agent」用那个模型自己打；「只观察」只记录内置 AI 做了什么，不产生任何模型调用。",
 
     /* ---- History 页：观测面指纹 ---- */
     "Observation surface": "观测面结构",
@@ -282,7 +282,7 @@ window.I18nMessages = {
     "\"not determinable\" means the interval cannot decide - too few pairs, or it contains 0. It is not a statement that the two models are equal. \"no quality\" marks a metric that carries no better or worse (more stations is not automatically better).":
       "「不可判定」是指区间给不出结论 —— 配对太少，或者区间含 0。它**不是**在说两个模型一样。「无好坏」标的是那种本身不带好坏方向的指标（车站多并不自动算更好）。",
     "Pick two models above to compare them on the same worlds (same seed, same repeat).":
-      "在上面选两个模型，在同一批世界上比较（同一 seed、同一 repeat）。",
+      "在上面选两个模型，在同一批世界上比较（同一 seed、同一遍）。",
     "openttd-agent · configure": "openttd-agent · 配置",
     "Catalog": "目录",
     "Ready now": "现在可用",
