@@ -11,6 +11,17 @@
 
 ### Fixed
 
+- **The N2 memory experiment stopped at its first pre-registered checkpoint,
+  and the answer is "not determinable".** Collection ran seeds 1001-1017 (10
+  usable pairs, 7 voided by name: a frozen world, a network outage, a quota
+  exhaustion). At 16 cumulative pairs the delivered-per-run axis read mean
+  +58.13, 95% CI [-340.75, +368.63], paired CV 42%, requiring 73 pairs - above
+  the pre-registered 60-pair cap, so collection stopped exactly as designed.
+  The interval includes 0 and its upper bound sits 8 units above the +20%
+  threshold, so neither "detected" nor "ruled out" may be claimed. One pair
+  (seed 1009, difference -2381) is a genuine extreme, verified row by row.
+
+
 - **The memory question is now priced on every registered axis, not only the
   dearest one.** The paired verdict used to be computed only on operating
   profit per game day (paired CV 85% ⇒ 290 pairs) and per decision (120% ⇒
