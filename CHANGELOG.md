@@ -11,6 +11,16 @@
 
 ### Fixed
 
+- **The fork probe measured its variance: paired CV 26% on three usable pairs,
+  against 42% for pairs started from scratch.** A shared 120-day prefix is
+  saved, copied byte-for-byte into both arms, and continued with memory as the
+  only difference (fixed dose snapshot, dose 38). Diffs: +290, +196, -425. The
+  fourth pair was voided by name (its treatment arm reached day 277 of 280 -
+  the wall-clock safety cap trimmed it). n=3 makes the CV a point estimate
+  only; whether a full fork collection is worth its ~28 pairs is the owner's
+  call, with re-estimation checkpoints if approved.
+
+
 - **The N2 memory experiment stopped at its first pre-registered checkpoint,
   and the answer is "not determinable".** Collection ran seeds 1001-1017 (10
   usable pairs, 7 voided by name: a frozen world, a network outage, a quota
