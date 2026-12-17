@@ -44,6 +44,8 @@ interface CliArgs {
 	freeze?: boolean;
 	year?: number;
 	seed?: number;
+	/** Fork path: start from this savegame (`-g <file>`) instead of a fresh map. */
+	savegame?: string;
 	timeoutMs: number;
 	aiName?: string;
 	webPort?: number;
@@ -87,6 +89,7 @@ export function parseArgs(argv: string[]): CliArgs {
 	let mode: CliArgs["mode"] = "help";
 	let year: number | undefined;
 	let seed: number | undefined;
+	let savegame: string | undefined;
 	/** D4/S6: scaffold knobs, applied as env overrides (validated at config load). */
 	let llmProvider: string | undefined;
 	let thinking: string | undefined;
@@ -226,6 +229,9 @@ export function parseArgs(argv: string[]): CliArgs {
 			case "--seed":
 				seed = parseIntNum(argv[++i], "--seed");
 				break;
+			case "--savegame":
+				savegame = argv[++i];
+				break;
 			case "--timeout-ms":
 				timeoutMs = parseIntNum(argv[++i], "--timeout-ms");
 				break;
@@ -255,7 +261,7 @@ export function parseArgs(argv: string[]): CliArgs {
 		// (`--probe-gs-buy`) - and that one happened WITH the guard test already
 		// written, because the change was checked with `tsc` instead of the guard.
 		// Run test/unit/cli-v02.test.ts after touching any flag, not tsc.
-		mode, year, seed, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, addVehicles, shrinkTo, retireJob, secondRoute, freeze, probeGsBuy, probeGsRoute,
+		mode, year, seed, savegame, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, addVehicles, shrinkTo, retireJob, secondRoute, freeze, probeGsBuy, probeGsRoute,
 		llmBaseUrl, llmApiKey, llmModel, llmApi, llmProvider, thinking, toolBudget, contextBudgetTokens,
 		decisionBudget,
 		decisionCadenceDays,
@@ -296,6 +302,7 @@ Usage:
                                                           how the agent self-evolves.)
   --year N           start year (default 1950)
   --seed N           map seed (default random)
+  --savegame F       agent: start from savegame file F (-g) instead of a fresh map (fork arms)
   --timeout-ms N     probe: max wait for first economy (default 15000)
   --ai NAME          watch: AI to start as observed company (default CPU)
   --web-port N       watch/agent: dashboard port (default ephemeral)
@@ -360,6 +367,7 @@ async function main(): Promise<number> {
 	const overrides: Record<string, string> = {};
 	if (args.year !== undefined) overrides.OPENTTD_START_YEAR = String(args.year);
 	if (args.seed !== undefined) overrides.OPENTTD_SEED = String(args.seed);
+	if (args.savegame !== undefined) overrides.OPENTTD_SAVEGAME = args.savegame;
 	if (args.llmBaseUrl !== undefined) overrides.LLM_BASE_URL = args.llmBaseUrl;
 	if (args.llmApiKey !== undefined) overrides.LLM_API_KEY = args.llmApiKey;
 	if (args.llmModel !== undefined) overrides.LLM_MODEL = args.llmModel;

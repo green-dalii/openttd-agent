@@ -272,7 +272,9 @@ async function runEpisode(
 	await deploySquirrelPacks(cfg);
 	await mgr.ensureSandboxConfig();
 	await selectBridgeGsInConfig(cfg);
-	await mgr.start();
+	// 从存档开局（fork 路径）：`-g <savegame>` 追加在生成新图的那些参数之后
+	// （探针 #106 已验证的拼法）⇒ 存档决定地图与起点日期，seed/year 不再决定。
+	await mgr.start({ extraArgs: cfg.savegame ? ["-g", cfg.savegame] : [] });
 	await mgr.waitForAdminPort(25_000);
 
 	// D4/S6: the knobs actually applied to this run (validated at config load;

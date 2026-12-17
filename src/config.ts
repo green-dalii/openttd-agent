@@ -29,6 +29,13 @@ export interface Config {
 	serverName: string;
 	startYear: number;
 	seed: number;
+	/**
+	 * Start the server **from this savegame file** (`-g <file>`, the fork path:
+	 * both arms load the same save so the world up to the fork point is
+	 * identical). Undefined = a fresh map (the default everywhere else).
+	 * When set, `seed`/`startYear` no longer decide the map - the save does.
+	 */
+	savegame?: string;
 	mapSizeX: number;
 	mapSizeY: number;
 	companyName: string;
@@ -165,6 +172,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 	const dims = MAP_SIZES[mapSize];
 	if (!dims) throw new ConfigError(`OPENTTD_MAP_SIZE: unknown "${mapSize}" (small|medium|large)`);
 	const companyName = env.OPENTTD_COMPANY_NAME?.trim() || "openttd-agent";
+	const savegameRaw = env.OPENTTD_SAVEGAME?.trim();
+	const savegame = savegameRaw ? savegameRaw : undefined;
 	const llm = loadLlmConfig(env);
 	const llmProvided = providedLlmFields(env);
 
@@ -178,6 +187,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		serverName,
 		startYear,
 		seed,
+		...(savegame ? { savegame } : {}),
 		mapSizeX: dims[0],
 		mapSizeY: dims[1],
 		companyName,

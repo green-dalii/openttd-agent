@@ -48,6 +48,17 @@ describe("loadConfig", () => {
 		expect(cfg.serverName).toBe("my-server");
 	});
 
+	it("parses OPENTTD_SAVEGAME (fork arms start from a savegame)", () => {
+		expect(loadConfig(env({ OPENTTD_SAVEGAME: "/tmp/fork/arm-a.sav" })).savegame).toBe(
+			"/tmp/fork/arm-a.sav",
+		);
+	});
+
+	it("savegame is undefined when unset or empty (a fresh map is the default)", () => {
+		expect(loadConfig(env()).savegame).toBeUndefined();
+		expect(loadConfig(env({ OPENTTD_SAVEGAME: "  " })).savegame).toBeUndefined();
+	});
+
 	it("randomizes seed when unset", () => {
 		const c1 = loadConfig({ OPENTTD_ADMIN_PASSWORD: "x" });
 		const c2 = loadConfig({ OPENTTD_ADMIN_PASSWORD: "x" });

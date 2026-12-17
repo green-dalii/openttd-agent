@@ -23,6 +23,7 @@ describe("CLI 的旋钮旗标：声明了就要能用", () => {
 			"--context-budget-tokens",
 			"--thinking",
 			"--llm-token-limit",
+			"--savegame",
 		]) {
 			const cases = SRC.match(new RegExp(`case "${flag.replace(/-/g, "\\-")}":`, "g")) ?? [];
 			expect(cases.length, `${flag} 没有自己的 case`).toBe(1);
@@ -40,6 +41,16 @@ describe("CLI 的旋钮旗标：声明了就要能用", () => {
 		const args = parseArgs(["--agent", "--tool-budget", "7"]);
 		expect(args.toolBudget).toBe(7);
 		expect(args.contextBudgetTokens).toBeUndefined();
+	});
+
+	it("--savegame 被解析成它自己的旋钮（fork 从存档开局）", () => {
+		const args = parseArgs(["--agent", "--savegame", "/tmp/fork/arm-a.sav"]);
+		expect(args.savegame).toBe("/tmp/fork/arm-a.sav");
+		expect(args.seed).toBeUndefined();
+	});
+
+	it("--savegame 不传时是 undefined（默认新图）", () => {
+		expect(parseArgs(["--agent"]).savegame).toBeUndefined();
 	});
 
 	it("非整数直接报错（静默回退会让『我们跑了预算 12』变成谎话）", () => {

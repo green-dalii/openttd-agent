@@ -86,9 +86,9 @@ describe("失败的局必须收尾（否则下一局被'端口占用'挡住）",
 		// This is why the leak was possible at all: the brain is built AFTER
 		// the game booted. A failure there must not strand the process.
 		const brainAt = episode.indexOf("buildBrain(");
-		const gameAt = episode.indexOf("mgr.start()");
+		const gameAt = episode.indexOf("mgr.start(");
 		expect(brainAt, "runEpisode 里找不到 buildBrain").toBeGreaterThan(-1);
-		expect(gameAt, "runEpisode 里找不到 mgr.start()").toBeGreaterThan(-1);
+		expect(gameAt, "runEpisode 里找不到 mgr.start(").toBeGreaterThan(-1);
 		expect(brainAt, "buildBrain 在游戏启动之前（那这次泄漏就不成立）").toBeGreaterThan(gameAt);
 	});
 });
