@@ -11,6 +11,18 @@
 
 ### Fixed
 
+- **The fork collection finished: a +20% benefit is ruled out.** Fourteen
+  usable fork pairs (seeds 2001-2015, only 2003 voided by name) met the
+  re-estimated requirement and stopped. On the pre-registered axis the mean
+  difference is +2.29 with 95% CI [-111.29, +100.79] against a +20% threshold
+  of +223.6 - the interval includes 0 and its upper bound is less than half
+  the threshold, on all four axes. One deviation is disclosed: the dose
+  source's lessons file was deleted outside the repository mid-collection
+  (the D179 pattern), so later pairs received route facts only (dose 30, not
+  38). Each cohort alone also rules out +20%, so the verdict does not depend
+  on the drift.
+
+
 - **The fork probe now passes an explicit wall-clock safety cap with margin.**
   Its runs relied on the CLI default, and one arm was trimmed three game days
   short of its horizon (277 of 280), voiding the pair. Each segment now gets
