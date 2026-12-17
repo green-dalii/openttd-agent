@@ -11,6 +11,15 @@
 
 ### Fixed
 
+- **The fork probe now passes an explicit wall-clock safety cap with margin.**
+  Its runs relied on the CLI default, and one arm was trimmed three game days
+  short of its horizon (277 of 280), voiding the pair. Each segment now gets
+  `--demo-seconds` sized from the horizon plus margin. The full fork
+  collection is pre-registered in `ROADMAP.md` (owner-confirmed 2026-12-17):
+  seeds 2005+ in order, fixed dose snapshot, re-estimation at 12 and 20
+  cumulative pairs, hard cap 44.
+
+
 - **The fork probe measured its variance: paired CV 26% on three usable pairs,
   against 42% for pairs started from scratch.** A shared 120-day prefix is
   saved, copied byte-for-byte into both arms, and continued with memory as the

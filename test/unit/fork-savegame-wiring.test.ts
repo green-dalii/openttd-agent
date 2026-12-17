@@ -35,6 +35,10 @@ describe("fork 接线：两臂必须从同一存档起步", () => {
 		expect(probe).toContain("snapshotMemoryLedger");
 	});
 
+	it("探针：每段都显式给墙钟安全帽（只给超时不够——2003 的 armB 差 3 日被截断整对作废）", () => {
+		expect(probe).toContain('"--demo-seconds"');
+	});
+
 	it("探针：判决走产品配对代码（deliveredRun 轴），不自己算 CV", () => {
 		expect(probe).toContain("pairedArmComparison");
 		expect(probe).toContain('"deliveredRun"');

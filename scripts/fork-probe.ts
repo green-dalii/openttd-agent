@@ -113,9 +113,13 @@ function runCli(label: string, dir: string, cliArgs: string[], gameDays: number)
 	const seconds = wallClockSecondsFor({ gameDays });
 	console.log(`### ${label} start ${new Date().toISOString()} (${gameDays} game days)`);
 	const fd = openSync(path.join(dir, `${label}.log`), "a");
-	const r = spawnSync("pnpm", ["run", "cli", "--agent", ...cliArgs], {
+	// 安全帽必须显式给（2026-12-17）：只给 spawn 超时不够——cli 自己的默认
+	// 墙钟会在视界前截断（2003 armB 跑到第 277/280 天被截，整对作废）。
+	// 余量按 provider 延迟的方差给，不按均值给。
+	const cappedSeconds = seconds + 900;
+	const r = spawnSync("pnpm", ["run", "cli", "--agent", "--demo-seconds", String(cappedSeconds), ...cliArgs], {
 		stdio: ["ignore", fd, fd],
-		timeout: runTimeoutSeconds(seconds) * 1000,
+		timeout: runTimeoutSeconds(cappedSeconds) * 1000,
 		env: {
 			...process.env,
 			OPENTTD_DATA_DIR: dir,
