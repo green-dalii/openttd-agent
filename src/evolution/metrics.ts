@@ -309,6 +309,35 @@ export function bootstrapMeanDiffCi(
 	return [lo, hi];
 }
 
+/**
+ * Percentile bootstrap CI for the mean of ONE sample (same LCG discipline
+ * as `bootstrapMeanDiffCi`: <3 values → null, never a fabricated interval).
+ * Used by the route feature integrator (Issue #107 P2) where the sample is
+ * unpaired by construction.
+ */
+export function bootstrapMeanCi(
+	values: number[],
+	iters = 2000,
+): [number, number] | null {
+	if (values.length < 3) return null;
+	let seed = 20261218;
+	const rnd = () => {
+		seed = (1103515245 * seed + 12345) % 2147483648;
+		return seed / 2147483648;
+	};
+	const means: number[] = [];
+	for (let i = 0; i < iters; i++) {
+		let sum = 0;
+		for (let k = 0; k < values.length; k++) sum += values[Math.floor(rnd() * values.length)]!;
+		means.push(sum / values.length);
+	}
+	means.sort((a, b) => a - b);
+	return [
+		means[Math.floor(means.length * 0.025)]!,
+		means[Math.floor(means.length * 0.975)]!,
+	];
+}
+
 /** Median of a non-empty list (distribution-aware companion to `mean`). */
 function median(list: number[]): number | null {
 	if (list.length === 0) return null;

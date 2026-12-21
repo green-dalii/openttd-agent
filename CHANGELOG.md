@@ -11,6 +11,18 @@
 
 ### Fixed
 
+- **Feature layer step 1 (Issue #107 P2): world-independent route features over
+  the existing ledger.** `src/evolution/route-features.ts` groups route facts
+  by kind+cargo only (town/industry ids never enter a key), integrates each
+  group deterministically (counts, completion rate, mean profit with a
+  bootstrap CI, delivered three-state counts), and judges maturity in code:
+  groups with too few measured facts are named immature rather than ranked,
+  and missing readings are counted, never folded to zero. No second ledger -
+  the input is the existing `route-facts.jsonl`. Distance band is not yet
+  derivable (the ledger does not persist the executor's tile count); the
+  module header records the plumbing it needs.
+
+
 - **The fork collection finished: a +20% benefit is ruled out.** Fourteen
   usable fork pairs (seeds 2001-2015, only 2003 voided by name) met the
   re-estimated requirement and stopped. On the pre-registered axis the mean
