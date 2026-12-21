@@ -26,6 +26,8 @@ import {
 } from "./paired-arms.js";
 import { readLessons, readMetrics, readMetricsWithCollisions, readStrategies, setStrategyEnabled } from "./store.js";
 import { ledgerDirs } from "./pair-layout.js";
+import { dedupeRouteFacts, loadRouteFacts, type RouteFact } from "./route-facts.js";
+import { summarizeRouteFeatures, type RouteFeatureGroup } from "./route-features.js";
 import { describeLessonKind, lessonKindId } from "./lesson-kind.js";
 import type { ArmComparison } from "./metrics.js";
 import type { GameMetric } from "../types.js";
@@ -102,6 +104,13 @@ export interface EvolutionView {
 	 * which one the question was **pre-registered** on.
 	 */
 	pairedByAxis: PairedArmAxisReport[];
+	/**
+	 * Route feature groups over the union of the ledger dirs' route facts
+	 * (Issue #107 P2): server aggregates by world-independent key
+	 * (kind+cargo), deduped by the ledger's own fact key so a dose fact
+	 * restored into many arms counts once. Page only displays.
+	 */
+	routeFeatures: RouteFeatureGroup[];
 }
 
 /**
@@ -119,6 +128,7 @@ export function evolutionViewForDirs(dirs: string[], by: CompareBy = "memory"): 
 	const metrics: GameMetric[] = [];
 	const lessons: unknown[] = [];
 	const strategies: AnnotatedStrategy[] = [];
+	const routeFacts: RouteFact[] = [];
 	for (const dir of dirs) {
 		try {
 			metrics.push(...readMetrics(dir));
@@ -137,8 +147,13 @@ export function evolutionViewForDirs(dirs: string[], by: CompareBy = "memory"): 
 		} catch {
 			// same
 		}
+		try {
+			routeFacts.push(...loadRouteFacts(dir));
+		} catch {
+			// same
+		}
 	}
-	return buildEvolutionView(metrics, lessons, strategies, by);
+	return buildEvolutionView(metrics, lessons, strategies, by, dedupeRouteFacts(routeFacts));
 }
 
 /** Read + annotate everything the Evolution page shows. Never throws. */
@@ -164,7 +179,14 @@ export function evolutionView(dataDir: string, by: CompareBy = "memory"): Evolut
 		strategies = [];
 	}
 
-	return buildEvolutionView(metrics, lessons, strategies, by);
+	let routeFacts: RouteFact[] = [];
+	try {
+		routeFacts = loadRouteFacts(dataDir);
+	} catch {
+		routeFacts = [];
+	}
+
+	return buildEvolutionView(metrics, lessons, strategies, by, routeFacts);
 }
 
 /**
@@ -179,6 +201,7 @@ function buildEvolutionView(
 	lessons: unknown[],
 	strategies: AnnotatedStrategy[],
 	by: CompareBy,
+	routeFacts: RouteFact[] = [],
 ): EvolutionView {
 	// P2-4：每条 lesson 带上**它讲的是动作还是结果**（服务端分类，页面不判断）。
 	// 没有这条，页面只能把所有 lesson 排成一张字墙 ⇒ 读者找不到「上一局做了什么」。
@@ -236,6 +259,7 @@ function buildEvolutionView(
 		paired,
 		pairedPerDecision,
 		pairedByAxis,
+		routeFeatures: summarizeRouteFeatures(routeFacts),
 	};
 }
 
@@ -284,6 +308,8 @@ export function evolutionHooks(dataDir: string): {
 	pairedPerDecision: () => unknown;
 	/** The paired comparison on every registered reading (one verdict per axis). */
 	pairedByAxis: () => unknown;
+	/** Route feature groups over the ledger union (Issue #107 P2). */
+	routeFeatures: () => unknown;
 	compare: (opts: { models?: string[]; seed?: number; backend?: string; group?: string }) => unknown;
 	groups: (by: GroupBy) => unknown;
 } {
@@ -330,6 +356,7 @@ export function evolutionHooks(dataDir: string): {
 		paired: () => view().paired,
 		pairedPerDecision: () => view().pairedPerDecision,
 		pairedByAxis: () => view().pairedByAxis,
+		routeFeatures: () => view().routeFeatures,
 		normalizedSeries: () => view().normalizedSeries,
 		setStrategyEnabled: (id: string, enabled: boolean) => {
 			// The card may live in any of the dirs (each pair has its own

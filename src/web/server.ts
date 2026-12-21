@@ -123,6 +123,8 @@ export interface EvolutionHooks {
 	 * 读者就看不到这个问题其实买得起（2026-12-15）。
 	 */
 	pairedByAxis?: () => unknown;
+	/** Route feature groups over the ledger union (Issue #107 P2): server aggregates, page displays. */
+	routeFeatures?: () => unknown;
 	/** Flip the human confirmation flag on one strategy card (SPEC §5.3 guardrail). */
 	setStrategyEnabled?: (id: string, enabled: boolean) => boolean;
 	/**
@@ -922,6 +924,10 @@ export class WebServer {
 					// 每根轴一个判决（服务端算；页面只写出来，不重算）。
 					pairedByAxis: this.evolutionHooks.pairedByAxis
 						? this.evolutionHooks.pairedByAxis()
+						: [],
+					// Route feature groups (server aggregates by world-independent key).
+					routeFeatures: this.evolutionHooks.routeFeatures
+						? this.evolutionHooks.routeFeatures()
 						: [],
 				});
 			}

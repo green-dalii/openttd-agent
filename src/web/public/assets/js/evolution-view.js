@@ -315,6 +315,38 @@ window.EvolutionView = (function () {
       },
 
       /**
+       * Route feature groups (Issue #107 P2): the server groups route facts
+       * by world-independent key (kind + cargo) and judges maturity; the
+       * page only formats the numbers. Missing readings stay missing ("—"),
+       * unattributed deliveries are counted apart, never folded to zero.
+       */
+      routeFeatureRows() {
+        void this.localeTick;
+        const groups = this.data && this.data.routeFeatures;
+        if (!Array.isArray(groups)) return [];
+        const fmt = (n) => (typeof n === "number" && isFinite(n) ? U.fmtInt(Math.round(n)) : "—");
+        return groups.map((g) => ({
+          key: String(g.key),
+          facts: U.fmtInt(Number(g.facts) || 0),
+          measured: U.fmtInt(Number(g.measured) || 0),
+          matureWord: g.mature
+            ? U.term("routeFeatures.mature", "mature")
+            : U.term("routeFeatures.immature", "too few measured facts"),
+          mature: Boolean(g.mature),
+          meanProfit: fmt(g.meanProfit),
+          ciText:
+            Array.isArray(g.meanProfitCi95) && g.meanProfitCi95.length === 2
+              ? `[${fmt(g.meanProfitCi95[0])}, ${fmt(g.meanProfitCi95[1])}]`
+              : "—",
+          completedPct:
+            typeof g.completedRate === "number" && isFinite(g.completedRate)
+              ? `${Math.round(g.completedRate * 100)}%`
+              : "—",
+          deliveredText: `${fmt(g.deliveredMeasured)} / ${fmt(g.deliveredUnattributed)}`,
+        }));
+      },
+
+      /**
        * The headline: the server's **verdict**, as a word.
        *
        * Why the page builds the wording and not the server: the server owns

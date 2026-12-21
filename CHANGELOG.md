@@ -11,16 +11,10 @@
 
 ### Fixed
 
-- **Feature layer step 1 (Issue #107 P2): world-independent route features over
-  the existing ledger.** `src/evolution/route-features.ts` groups route facts
-  by kind+cargo only (town/industry ids never enter a key), integrates each
-  group deterministically (counts, completion rate, mean profit with a
-  bootstrap CI, delivered three-state counts), and judges maturity in code:
-  groups with too few measured facts are named immature rather than ranked,
-  and missing readings are counted, never folded to zero. No second ledger -
-  the input is the existing `route-facts.jsonl`. Distance band is not yet
-  derivable (the ledger does not persist the executor's tile count); the
-  module header records the plumbing it needs.
+- **The Sessions page shows the route feature groups.** A read-only ROUTE FEATURES panel lists each world-independent group (kind+cargo) with fact and measured counts, mean year-to-date profit with its bootstrap interval, completion share, and delivered attributed/unattributed counts. The server aggregates from the union of the ledger dirs' route facts, deduped by the ledger's own fact key (a dose fact restored into many arms counts once); immature groups are labelled as such and carry no interval. Verified in a real browser against a real run's facts, and by `dashboard:smoke`.
+
+
+- **Feature layer step 1 (Issue #107 P2): world-independent route features over the existing ledger.** `src/evolution/route-features.ts` groups route facts by kind+cargo only (town/industry ids never enter a key), integrates each group deterministically (counts, completion rate, mean profit with a bootstrap CI, delivered three-state counts), and judges maturity in code: groups with too few measured facts are named immature rather than ranked, and missing readings are counted, never folded to zero. No second ledger - the input is the existing `route-facts.jsonl`. Distance band is not yet derivable (the ledger does not persist the executor's tile count); the module header records the plumbing it needs.
 
 
 - **The fork collection finished: a +20% benefit is ruled out.** Fourteen

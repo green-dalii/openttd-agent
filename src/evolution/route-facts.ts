@@ -195,6 +195,23 @@ export function loadRouteFacts(dataDir: string): RouteFact[] {
 }
 
 /**
+ * 同一事实幂等键去重（保留首次出现）：剂量事实会被恢复进很多臂
+ * （fork/实验的两臂各有一份台账）⇒ 跨目录并集时同键只算一次观测。
+ * 与 `saveRouteFacts` 的落盘幂等同键——不同利润读数仍是两次观测。
+ */
+export function dedupeRouteFacts(facts: RouteFact[]): RouteFact[] {
+	const seen = new Set<string>();
+	const out: RouteFact[] = [];
+	for (const f of facts) {
+		const k = factKey(f);
+		if (seen.has(k)) continue;
+		seen.add(k);
+		out.push(f);
+	}
+	return out;
+}
+
+/**
  * 注入格式：纯事实句，供决策上下文与 lessons 并列。红线：无建议词。
  * N2-3：成品句尾附上结果读数（车辆/等待/利润），句子仍是陈述。
  *

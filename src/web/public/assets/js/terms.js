@@ -163,6 +163,9 @@ window.I18nTerms = {
 	   服务端拥有措辞（一份），前端按 **id** 翻（见 i18n.test.ts 的守卫）。
 	   命名空间与 `metric.<id>` 分开：这是**另一份**服务端目录（配对臂读数）。 */
 	/* 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论。 */
+	/* 路线特征组的成熟度（服务端判：测到利润的事实够不够数）。 */
+	"routeFeatures.mature": "样本充足",
+	"routeFeatures.immature": "测到的还太少",
 	"pairedAxis.primary": "预注册主轴",
 	"pairedAxis.companion": "伴随轴",
 	"pairedMetric.operatingProfitPerDay.label": "运营利润",

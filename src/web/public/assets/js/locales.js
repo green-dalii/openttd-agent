@@ -1017,6 +1017,17 @@ window.I18nMessages = {
     "NOT reached": "没到",
     "{0} confirmed": "{0} 已确认",
     "{0} unconfirmed": "{0} 未确认",
-    "{0} failed": "{0} 失败"
+    "{0} failed": "{0} 失败",
+
+    /* ---- 路线特征组（#107 P2） ---- */
+    "Route features": "路线特征（按种类与货种分组）",
+    "world-independent groups over the route ledger - the server aggregates, the page only displays":
+      "路线账本上的世界无关键分组 —— 服务端聚合，页面只显示",
+    "No route facts recorded yet.": "还没有记录到路线事实。",
+    "Feature": "特征组",
+    "Facts": "事实数",
+    "Measured": "测到利润",
+    "Mean profit (year-to-date)": "平均利润（当年累计）",
+    "Delivered (attributed / unattributed)": "交付量（已归因 / 归不出）"
   }
 };

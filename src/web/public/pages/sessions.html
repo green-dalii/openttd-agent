@@ -611,6 +611,37 @@
       </div>
     </section>
 
+    <!-- ==================== 路线特征组（#107 P2） ==================== -->
+    <!-- 服务端按世界无关键（种类+货种）聚合路线账本；页面只显示（不重算、不排名）。
+         未成熟组明说「测到的还太少」；缺读数显示 —，不折成 0。 -->
+    <section class="panel" x-show="!loading && !error && metrics().length">
+      <div class="panel-head">
+        <h2>Route features</h2>
+        <span class="dim">world-independent groups over the route ledger - the server aggregates, the page only displays</span>
+      </div>
+      <p class="empty" x-show="!routeFeatureRows().length">No route facts recorded yet.</p>
+      <div class="tbl-wrap" x-show="routeFeatureRows().length">
+        <table class="tbl">
+          <thead><tr>
+            <th>Feature</th><th>Facts</th><th>Measured</th><th>Mean profit (year-to-date)</th><th>95% CI</th><th>Built</th><th>Delivered (attributed / unattributed)</th>
+          </thead></tr>
+          <tbody>
+            <template x-for="g in routeFeatureRows()" :key="g.key">
+              <tr>
+                <td class="mono"><span x-text="g.key"></span> <span class="dim" x-text="g.matureWord"></span></td>
+                <td class="num" x-text="g.facts"></td>
+                <td class="num" x-text="g.measured"></td>
+                <td class="num" x-text="g.meanProfit"></td>
+                <td class="num" x-text="g.ciText"></td>
+                <td class="num" x-text="g.completedPct"></td>
+                <td class="num" x-text="g.deliveredText"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- ========================== ③ lessons ========================== -->
     <!-- Two kinds, two lists (P2-4): what the agent DID, and how the game ENDED.
          Mixing them made one wall of text in which the reader could not find
