@@ -1207,3 +1207,7 @@ details.panel[open] .oc-summary::after { content: "▾"; }
 .cmp-divider { border-top: 1px solid var(--line); margin: 12px 0 10px; }
 .cmp-subhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .cmp-subhead-t { font-size: 12px; font-weight: 650; letter-spacing: .04em; }
+
+.knob-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+@media (max-width: 640px) { .knob-grid { grid-template-columns: 1fr; } }
+.hl-v-model { overflow-wrap: break-word; }
