@@ -803,13 +803,21 @@
       trainingChart() {
         void this.localeTick;
         const d = trainingChartData(this.trainingSeries(this.metrics));
+        // 可比局不到 2 个时连可比序列也只画点：一条线在图上就是趋势的暗示，
+        // 而 verdict 已经说了不可判定（2026-12-22 审计截图：两点连成下行线）。
+        const measuredComparable = d.comparable.filter((v) => v !== null && v !== undefined).length;
         return {
           labels: d.labels,
           series: [
-            { name: U.term("chart.series.deliveredRun", "delivered per run"), data: d.comparable },
-            // The excluded runs: **dots only** (no line) ⇒ they cannot be read
-            // as part of the trend.
-            { name: U.term("chart.series.excluded", "excluded runs"), data: d.excluded, dots: true, muted: true },
+            {
+              name: U.term("chart.series.deliveredRun", "delivered per run"),
+              data: d.comparable,
+              color: "#ff9f0a",
+              ...(measuredComparable < 2 ? { dots: true } : {}),
+            },
+            // The excluded runs: **dots only, grey** (no line, never the green
+            // "good" colour) ⇒ they cannot be read as part of the trend.
+            { name: U.term("chart.series.excluded", "excluded runs"), data: d.excluded, dots: true, muted: true, color: "#9aa4b2" },
           ],
         };
       },

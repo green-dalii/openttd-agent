@@ -18,6 +18,7 @@
 | [`EXECUTOR-ARCHITECTURE.md`](EXECUTOR-ARCHITECTURE.md) | **为什么执行器必须运行在 GS 内**（决策依据） | GS-only 的论证、AI 只保留公司外壳的原因 | 当前系统事实（→ `SPEC.md` §10.107+）；计划（→ `ROADMAP.md`） |
 | [`EVOLUTION.md`](EVOLUTION.md) | **跨局记忆系统**的设计与数据契约 | lesson/strategy/fact 的数据契约、三道闸、反思约束、注入路径 | 模型侧观测面（→ 契约）；实现细节与进度 |
 | [`DASHBOARD-VISUALIZATION-PLAN.md`](DASHBOARD-VISUALIZATION-PLAN.md) | **Dashboard 呈现面的当前审计与优化方案**（用真实实验数据重做） | 六类缺陷的实测证据、三个问题的信息架构、P0–P3 的验收与测试、六条防复发规则 | 四问 IA 的**决定**（→ `DASHBOARD-CODESIGN.md`）；视觉规范（→ `DASHBOARD-UI.md`）；接口契约（→ `DASHBOARD-API.md`）；上一轮审计（→ `archive/DASHBOARD-AUDIT-2026-10-31.md`） |
+| [`DASHBOARD-REDESIGN.md`](DASHBOARD-REDESIGN.md) | **2026-12-22 Dashboard 重构审计**（进行中） | 四页第一性原理职责、实测缺陷清单、逐页重构方案与验收 | 落地后合并进 `DASHBOARD-UI.md` 并归档本文 |
 | [`DASHBOARD-API.md`](DASHBOARD-API.md) | 前后端**机器契约**（冻结） | 页面路由、类型、REST、WS 帧 | 后端模块的保证（→ `DASHBOARD-BACKEND.md`）；UI 视觉与交互（→ UI 文档）；指标口径（→ `SPEC.md`） |
 | [`DASHBOARD-BACKEND.md`](DASHBOARD-BACKEND.md) | 看板依赖的**后端模块各自承诺什么** | 遥测累积、Session 落盘、provider 目录、凭据存储、provider 装配、`LlmConfig` | 线路形状（→ `DASHBOARD-API.md`）；模型看到什么（→ 契约） |
 | [`DASHBOARD-UI.md`](DASHBOARD-UI.md) | dashboard **人机契约**（设计） | 设计 token、组件契约、图表 API、页面信息架构、可达性基线、更新契约 | 协议形状（→ API 文档）；库取舍（→ `FRONTEND.md`） |

@@ -364,7 +364,12 @@
         },
 
         stepTitle(s) {
-          return s.kind === "tool" ? `${s.tool} — ${s.summary || ""}` : (s.model || "assistant");
+          if (s.kind !== "tool") return s.model || "assistant";
+          // summary 是工具结果的一行摘要，但 observe/get_industries 这类会把
+          // 整份 JSON 塞进来 ⇒ 标题行截断（全量在开 stepRaw 的 result 里）。
+          const summary = String(s.summary || "");
+          const clipped = summary.length > 180 ? `${summary.slice(0, 180)}…` : summary;
+          return `${s.tool} — ${clipped}`;
         },
 
         /**

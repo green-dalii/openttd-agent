@@ -311,7 +311,9 @@ window.EvolutionView = (function () {
               : "",
           });
         }
-        return out;
+        // 没有任何一对时整组卡隐藏：空卡片只会把同一个"样本不足"重复三遍
+        // （2026-12-22 审计截图）。结论句在上面的 IS IT WORKING 区已经给了。
+        return out.some((c) => Number(String(c.pairs).replace(/[^0-9]/g, "")) > 0) ? out : [];
       },
 
       /**
@@ -657,7 +659,20 @@ window.EvolutionView = (function () {
       /** Money per finished game, oldest first — the trend line. */
       moneySeries() {
         const rows = this.metrics().slice().sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
-        return [{ name: "Cash at end", data: rows.map((m) => Number(m.money) || 0) }];
+        // 被排除的局在可比序列里是 null（断点）⇒ 线不在它身上穿过去；
+        // 它只以灰点出现（2026-12-22 审计：两局连线画出不存在的趋势）。
+        const comparable = [];
+        const excludedDots = [];
+        for (const m of rows) {
+          const v = typeof m.money === "number" && Number.isFinite(m.money) ? m.money : null;
+          const isExcluded = m.excluded !== null && m.excluded !== undefined;
+          comparable.push(isExcluded ? null : v);
+          excludedDots.push(isExcluded ? v : null);
+        }
+        return [
+          { name: U.term("chart.series.cashAtEnd", "Cash at end"), data: comparable, color: "#ff9f0a" },
+          { name: U.term("chart.series.excluded", "excluded runs"), data: excludedDots, dots: true, muted: true, color: "#9aa4b2" },
+        ];
       },
       moneyLabels() {
         return U.runLabels(

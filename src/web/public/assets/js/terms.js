@@ -280,6 +280,7 @@ window.I18nTerms = {
 	"chart.denom.vehicle": "每辆车",
 	"chart.denom.decision": "每决策",
 	"chart.series.deliveredRun": "每局交付量",
+	"chart.series.cashAtEnd": "局末现金",
 	"chart.series.excluded": "被排除的局",
 	"pairedChart.caption": "每一个点是一对（同一张地图）：点在零线之上 = 有记忆那一臂更好（{0} {1}）",
 

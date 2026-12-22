@@ -367,7 +367,7 @@
                     x-text="s.usage ? `${$fmt.tok(s.usage.totalTokens)} tok · ${$fmt.costKnown(s.usage.costTotal, s.usage.costKnown)}` : ''"></span>
             </div>
             <template x-if="s.thinking">
-              <details class="think" open><summary>reasoning</summary><pre x-text="s.thinking"></pre></details>
+              <details class="think"><summary>reasoning</summary><pre x-text="s.thinking"></pre></details>
             </template>
             <div class="step-text" x-show="s.text" x-text="s.text"></div>
             <template x-if="stepRaw && s.args !== undefined">
