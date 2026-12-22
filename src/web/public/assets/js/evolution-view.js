@@ -557,6 +557,9 @@ window.EvolutionView = (function () {
         return [
           {
             name: "Operating profit / game day",
+            // 独立样本不连线（2026-12-22 第二轮）：每局是一张独立地图，
+            // 连线会画出不存在的"趋势"（与训练图同一类错误）。
+            dots: true,
             data: rows.map((m) =>
               typeof m.operatingProfitPerDay === "number" && Number.isFinite(m.operatingProfitPerDay)
                 ? m.operatingProfitPerDay
@@ -623,6 +626,7 @@ window.EvolutionView = (function () {
         return [
           {
             name,
+            dots: true,
             data: list.map((p) => {
               const v = p ? p[key] : null;
               return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -670,7 +674,7 @@ window.EvolutionView = (function () {
           excludedDots.push(isExcluded ? v : null);
         }
         return [
-          { name: U.term("chart.series.cashAtEnd", "Cash at end"), data: comparable, color: "#ff9f0a" },
+          { name: U.term("chart.series.cashAtEnd", "Cash at end"), data: comparable, dots: true, color: "#ff9f0a" },
           { name: U.term("chart.series.excluded", "excluded runs"), data: excludedDots, dots: true, muted: true, color: "#9aa4b2" },
         ];
       },

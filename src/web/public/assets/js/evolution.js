@@ -188,11 +188,9 @@
               // The x axis's name (the legend's x cell shows it at rest and
               // the hovered run's id on hover).
               xTitle: U.term("chart.x.runs", "run"),
-              // 有断点（被排除局）时不填面积：填充会把断点画成连续的面。
-              area:
-                series.length === 2 &&
-                series[0].data.every((v) => v !== null && v !== undefined) &&
-                series[0].data.length >= 2,
+              // 独立局之间不连线也不填充（点图）：连线/填充都会把
+              // 相互独立的几局画成一条"趋势"（2026-12-22 第二轮审计）。
+              area: false,
               height: 240,
               // 无障碍：名字是这一节的标题，描述指向**载着同一组数的表**。
               labelledBy: "across-games-heading",

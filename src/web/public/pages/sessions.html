@@ -35,12 +35,14 @@
          三段式的第一段：先给结论。四个数全部来自服务端账本（可比局数 / 每日交付 /
          token 效率 / 花费）；没有可比局时写 not measured，绝不写 0（D60）。
          为什么在顶部：整页 ~10 屏，"这一版到底怎么样"必须在首屏回答（审计 A9）。 -->
-    <section class="kpis" id="conclusion" x-show="metrics.length">
+    <!-- 结论带：与 Live 页同一形态（一条数据带）。原为四张卡片，
+         与下方训练图、记忆判决重复呈现同一批中位数（2026-12-22 第二轮）。 -->
+    <section class="headline-strip" id="conclusion" x-show="metrics.length" aria-label="conclusion">
       <template x-for="k in conclusionKpis()" :key="k.k">
-        <div class="kpi">
-          <div class="kpi-k" x-text="k.k"></div>
-          <div class="kpi-v" x-text="k.v"></div>
-          <div class="kpi-hint" x-text="k.hint"></div>
+        <div class="hl-item">
+          <span class="hl-k" x-text="k.k"></span>
+          <span class="hl-v" x-text="k.v"></span>
+          <span class="hl-h" x-text="k.hint"></span>
         </div>
       </template>
     </section>
@@ -50,6 +52,328 @@
          ⇒ 现在只有顶部那套；页内的定位靠**粘性分节标题**（.group 吸顶）——
          滚到哪一节，标题就停在顶上，不需要再点一次。 -->
 
+    <!-- ===================== Memory（曾是 "Evolution" 页）=====================
+         名字与位置要对得上内容：它管的是**记忆**（lessons / strategies），
+         所以它住在 History 里，而不是一个叫 "Evolution" 的独立页（F9）。 -->
+    <section class="memory-section" x-data="evolution">
+    <div class="group" id="memory"><h2 id="memory-heading">Memory</h2><div class="rule"></div>
+      <span class="dim">what the agent remembers across games — the lessons and the strategy candidates</span></div>
+
+    <p class="notice" x-show="error" x-text="error"></p>
+    <p class="dim" x-show="loading">Loading…</p>
+
+    <p class="notice" x-show="empty()">
+      Nothing recorded yet. Finish a game with <code>--agent</code> and its metrics,
+      lessons and strategy candidates will appear here.
+    </p>
+
+    <!-- ===================== ① is the memory working? ===================== -->
+    <section class="panel" x-show="!loading && !error && !empty()">
+      <div class="panel-head">
+        <h2>Is it working?</h2>
+        <span class="dim">same seed, with vs without lessons — SPEC §5.2 #3</span>
+      </div>
+      <!-- The verdict comes from the server. Below MIN_LESSON_SAMPLE per arm it
+           says what is missing instead of showing a difference nobody should
+           believe yet (SPEC §5.3 forbids speculative conclusions). -->
+      <!-- 判决卡（the one card, D165–D167）：判决的词 + 读数的四态 + 具名理由。
+           服务端给 id 与结构，页面只按 id 翻 + 照抄数字 ⇒ 不重算、不拼英文。
+           四种状态**形态不同**（实测 / 虚线 / 斜纹 / 红），读者才分得出
+           「测到 0」与「没测到」。 -->
+      <template x-if="armsVerdictCard()">
+        <div class="vcard">
+          <div class="vcard-head">
+            <span class="vcard-state" :class="armsVerdictCard().state" x-text="armsVerdictCard().stateWord"></span>
+            <span class="vcard-word" :class="armsVerdictCard().tone" x-text="armsVerdictCard().word"></span>
+          </div>
+          <div class="vcard-why" x-show="armsReasons().length">
+            <template x-for="r in armsReasons()" :key="r.id">
+              <span x-text="r.text"></span>
+            </template>
+          </div>
+          <!-- 下一步（P3-3）：该做什么（服务端算，页面只翻 + 照抄数字）。 -->
+          <div class="vcard-next" x-show="armsNextStepText()" x-text="armsNextStepText()"></div>
+        </div>
+      </template>
+      <p class="verdict dim" x-text="verdictText()"></p>
+      <div class="grid two">
+        <template x-for="a in armCards()" :key="a.label">
+          <div class="panel arm-card">
+            <div class="arm-label" x-text="a.label"></div>
+            <div class="kpis">
+              <div class="kpi"><div class="kpi-k">Runs</div><div class="kpi-v" x-text="a.runs"></div></div>
+              <div class="kpi"><div class="kpi-k">Mean cash</div><div class="kpi-v" x-text="a.money"></div></div>
+              <div class="kpi"><div class="kpi-k">Mean tokens</div><div class="kpi-v" x-text="a.tokens"></div></div>
+              <div class="kpi"><div class="kpi-k">Built</div><div class="kpi-v" x-text="a.built"></div></div>
+            </div>
+            <div class="kpi-hint" x-text="a.hint"></div>
+          </div>
+        </template>
+      </div>
+
+      <!-- 配对对照：同一 seed 的两局配成一对（地图难度被消掉 ⇒ 区间更窄）。
+           数字**全部来自服务端**（逐对差、CI、配对 CV、所需对数）⇒ 页面不重算。
+           「干预没到达」的那一对被**具名作废**，不当成差值 0。 -->
+      <div class="panel-head" x-show="pairedCards().length">
+        <h2>Paired (same map, one pair)</h2>
+        <span class="dim">the statistic the memory question is asked with</span>
+      </div>
+      <!-- 判决的**词**与服务端给的**所需对数**分开渲染：两句合成一句就没法逐句翻
+           （数字在句子里，词表匹配不上）⇒ 两块各自可翻。 -->
+      <p class="verdict dim" x-show="pairedCards().length">
+        <span x-text="pairedVerdictText()"></span>
+        <span x-show="pairedNeedText()" x-text="pairedNeedText()"></span>
+      </p>
+      <div class="grid two">
+        <template x-for="p in pairedCards()" :key="p.key">
+          <div class="panel arm-card">
+            <div class="arm-label" x-text="p.metric"></div>
+            <!-- 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论，
+                 所以每张卡都要说清自己是主轴还是伴随轴。 -->
+            <div class="kpi-hint" x-show="p.primaryWord" x-text="p.primaryWord"></div>
+            <div class="kpis">
+              <div class="kpi"><div class="kpi-k">Pairs</div><div class="kpi-v" x-text="p.pairs"></div></div>
+              <div class="kpi"><div class="kpi-k">Mean difference</div><div class="kpi-v" x-text="p.meanDiff"></div></div>
+              <div class="kpi"><div class="kpi-k">95% CI</div><div class="kpi-v" x-text="p.ciText"></div></div>
+              <div class="kpi"><div class="kpi-k">Paired CV</div><div class="kpi-v" x-text="p.cv"></div></div>
+            </div>
+            <div class="kpi-hint" x-text="p.needText"></div>
+            <!-- 判决卡：判决的词 + 四态（两种分母各一张） -->
+            <div class="vcard">
+              <div class="vcard-head">
+                <span class="vcard-state" :class="p.state" x-text="p.stateWord"></span>
+                <span class="vcard-word" :class="p.tone" x-text="p.word"></span>
+              </div>
+              <!-- 下一步（P3-3）：「不可判定」时，读者要知道**该做什么**。
+                   句子由服务端给的 id + 数字拼成（页面不重算功效算术）⇒ 可翻。 -->
+              <div class="vcard-next" x-show="p.nextStepText" x-text="p.nextStepText"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+      <!-- 配对差的点图：每个 seed 一个点，零线与均值线作参照。
+           点与点**不连线**（每一对互相独立）⇒ 连线会画出不存在的连续性。 -->
+      <div class="chart-box" x-show="pairedDiffChart().labels.length">
+        <div id="evo-paired-diff" x-ref="pairedDiff" x-effect="drawPairedDiff()"></div>
+        <p class="dim" id="paired-diff-note" x-text="pairedDiffCaption()"></p>
+      </div>
+      <template x-for="e in pairedExclusions()" :key="e.key">
+        <p class="dim">
+          <span x-text="e.pairs + ' pair(s) excluded: ' + e.reason"></span>
+          <!-- 括号**不**放进 detail 的文本节点里：那一段要是「(provider failed)」，
+               i18n 的整串匹配就落空了 ⇒ 括号里那句永远不翻。 -->
+          <span x-show="e.detail">
+            <span>(</span><span x-text="e.detail"></span><span>)</span>
+          </span>
+        </p>
+      </template>
+    </section>
+
+    <!-- ========================= ② across games ========================= -->
+    <section class="panel" x-show="!loading && !error && metrics().length">
+      <div class="panel-head">
+        <h2 id="across-games-heading">Across games</h2>
+        <span class="dim" x-text="gameRows().length + ' runs recorded'"></span>
+      </div>
+      <div class="chart-box"><div id="evo-chart" x-ref="evoChart" x-effect="drawCurve()"></div></div>
+      <!-- 一个点不是趋势：这三张图都随**局数**变化 ⇒ 局数太少时读者会把那个点
+           读成「在涨 / 在跌」⇒ 必须同时告知「样本不足，看不出趋势」（与训练图
+           同一条规则，见 `common.js::tooFewToTrend`）。 -->
+      <p class="empty" x-show="acrossGamesTooFewToTrend()"
+         x-text="'too few runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
+      <!-- 运营利润/日：**闸的度量**（策略质量）。现金是"公司还剩多少钱"，
+           两者单位不同 ⇒ **各自一张图**（共用一把尺子就是撒谎）。 -->
+      <div class="chart-title dim" id="op-chart-title">Operating profit per game day — the promotion gate's measure</div>
+      <div class="chart-box"><div id="evo-op-chart" x-ref="evoOpChart" x-effect="drawOperating()"></div></div>
+      <!-- 能力图：**一条线 / 一辆车**能运多少、能赚多少。
+           单位不同的两条轴**一次只画一条**（共用一把尺子就是撒谎）；
+           读数来自服务端（`normalizedSeries`）⇒ 页面不重算；
+           不可比的局（没建线 / 老局没记分母）画成断点，不是 0。 -->
+      <div class="chart-title dim" id="cap-chart-title">Capability — what one line, one vehicle, or one decision delivered and earned</div>
+      <div class="group-by">
+        <span class="dim">metric</span>
+        <template x-for="m in ['delivered','operating']" :key="'cm-' + m">
+          <button type="button" class="btn sm" :class="{ primary: capabilityMetric === m }"
+                  @click="capabilityMetric = m"
+                  x-text="$ui.term('chart.metric.' + m, m === 'delivered' ? 'delivered' : 'operating profit')"></button>
+        </template>
+        <span class="dim">per</span>
+        <template x-for="d in ['line','vehicle','decision']" :key="'cd-' + d">
+          <button type="button" class="btn sm" :class="{ primary: capabilityDenom === d }"
+                  @click="capabilityDenom = d"
+                  x-text="$ui.term('chart.denom.' + d, d === 'line' ? 'line' : (d === 'vehicle' ? 'vehicle' : 'decision'))"></button>
+        </template>
+      </div>
+      <div class="chart-box">
+        <p class="chart-cap" id="cap-chart-note" x-text="capabilityCaption()"></p>
+        <div id="evo-cap-chart" x-ref="evoCapChart" x-effect="drawCapability()"></div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl" id="across-games-table">
+          <thead><tr>
+            <th>Session</th><th>Seed</th><th>LLM</th><th>Memory</th>
+            <th>Cash</th><th>Operating/day</th><th>Lines</th>
+            <th>Decisions</th><th>Tokens</th><th>Cost</th>
+          </tr></thead>
+          <tbody>
+            <template x-for="r in gameRows()" :key="r.id">
+              <tr>
+                <td class="mono" x-text="r.id"></td>
+                <td x-text="r.seed"></td>
+                <td x-text="r.llm"></td>
+                <td :class="r.hasMemory ? 'pos' : 'dim'" x-text="r.memory"></td>
+                <td x-text="r.money"></td>
+                <td class="num">
+                  <span x-text="r.operating"></span>
+                  <span class="bar bar-signed" x-show="r.operatingBar" :title="r.operatingBarTitle">
+                    <span class="bar-half"><span :class="r.operatingBarFillClass + ' bar-neg'" :style="'width:' + r.operatingBarNegPct + '%'"></span></span>
+                    <span class="bar-half"><span :class="r.operatingBarFillClass + ' bar-pos'" :style="'width:' + r.operatingBarPosPct + '%'"></span></span>
+                  </span>
+                </td>
+                <td class="num">
+                  <span x-text="r.lines"></span>
+                  <span class="bar" x-show="r.linesBar" :title="r.linesBarTitle">
+                    <span :class="r.linesBarFillClass" :style="'width:' + r.linesBarPct + '%'"></span>
+                  </span>
+                </td>
+                <td x-text="r.decisions"></td>
+                <td class="num">
+                  <span x-text="r.tokens"></span>
+                  <span class="bar" x-show="r.tokenBar" :title="r.tokenBarTitle">
+                    <span :class="r.tokenBarFillClass" :style="'width:' + r.tokenBarPct + '%'"></span>
+                  </span>
+                </td>
+                <td x-text="r.cost"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== 路线特征组（#107 P2） ==================== -->
+    <!-- 服务端按世界无关键（种类+货种）聚合路线账本；页面只显示（不重算、不排名）。
+         未成熟组明说「测到的还太少」；缺读数显示 —，不折成 0。 -->
+    <section class="panel" x-show="!loading && !error && metrics().length">
+      <div class="panel-head">
+        <h2>Route features</h2>
+        <span class="dim">world-independent groups over the route ledger - the server aggregates, the page only displays</span>
+      </div>
+      <p class="empty" x-show="!routeFeatureRows().length">No route facts recorded yet.</p>
+      <div class="tbl-wrap" x-show="routeFeatureRows().length">
+        <table class="tbl">
+          <thead><tr>
+            <th>Feature</th><th>Facts</th><th>Measured</th><th>Mean profit (year-to-date)</th><th>95% CI</th><th>Built</th><th>Delivered (attributed / unattributed)</th>
+          </thead></tr>
+          <tbody>
+            <template x-for="g in routeFeatureRows()" :key="g.key">
+              <tr>
+                <td class="mono"><span x-text="g.key"></span> <span class="dim" x-text="g.matureWord"></span></td>
+                <td class="num" x-text="g.facts"></td>
+                <td class="num" x-text="g.measured"></td>
+                <td class="num" x-text="g.meanProfit"></td>
+                <td class="num" x-text="g.ciText"></td>
+                <td class="num" x-text="g.completedPct"></td>
+                <td class="num" x-text="g.deliveredText"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ========================== ③ lessons ========================== -->
+    <!-- Two kinds, two lists (P2-4): what the agent DID, and how the game ENDED.
+         Mixing them made one wall of text in which the reader could not find
+         "what did the agent do last time". The kind is the SERVER's call
+         (`lessonKindId`), so the page only groups by the id it was given. -->
+    <section class="panel" x-show="!loading && !error && lessons().length">
+      <div class="panel-head">
+        <h2>Lessons</h2>
+        <span class="dim">distilled from finished games; injected when confirmed</span>
+      </div>
+      <details class="evidence" x-show="actionLessons().length" :open="actionLessons().length">
+        <summary>
+          <span x-text="$ui.term('lesson.group.action', 'Actions — what the agent did ({0})').replace('{0}', actionLessons().length)"></span>
+        </summary>
+        <p class="dim" x-text="$ui.term('lesson.kind.action.hint', 'what the agent did, and what the engine reported afterwards')"></p>
+        <ol class="mem-library">
+          <template x-for="l in actionLessons()" :key="l.text">
+            <li>
+              <span class="mem-kind" x-text="l.kindLabel"></span>
+              <span class="mem-line" x-text="l.text"></span>
+              <span class="mem-meta">
+                <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
+                <details class="evidence">
+                  <summary x-text="$ui.term('lesson.evidence', 'evidence')"></summary>
+                  <span class="dim" x-text="l.evidence"></span>
+                </details>
+              </span>
+              <span class="dim" x-show="l.superseded" x-text="$ui.term('lesson.superseded', 'superseded')"></span>
+            </li>
+          </template>
+        </ol>
+      </details>
+      <details class="evidence" x-show="resultLessons().length">
+        <summary>
+          <span x-text="$ui.term('lesson.group.result', 'Results — how the game ended ({0})').replace('{0}', resultLessons().length)"></span>
+        </summary>
+        <p class="dim" x-text="$ui.term('lesson.kind.result.hint', 'a reading of how the game ended')"></p>
+        <ol class="mem-library">
+          <template x-for="l in resultLessons()" :key="l.text">
+            <li>
+              <span class="mem-kind" x-text="l.kindLabel"></span>
+              <span class="mem-line" x-text="l.text"></span>
+              <span class="mem-meta">
+                <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
+                <details class="evidence">
+                  <summary x-text="$ui.term('lesson.evidence', 'evidence')"></summary>
+                  <span class="dim" x-text="l.evidence"></span>
+                </details>
+              </span>
+              <span class="dim" x-show="l.superseded" x-text="$ui.term('lesson.superseded', 'superseded')"></span>
+            </li>
+          </template>
+        </ol>
+      </details>
+    </section>
+
+    <!-- ========================= ④ strategies ========================= -->
+    <section class="panel" x-show="!loading && !error && strategies().length">
+      <div class="panel-head">
+        <h2>Strategy candidates</h2>
+        <span class="dim" x-text="injectableCount() + ' injectable'"></span>
+      </div>
+      <p class="dim">
+        <strong>Both</strong> gates must pass: the evidence gate
+        (measured <strong>operating profit</strong> above threshold, in ≥ 2 games) and human confirmation.
+        The reading comes from each run's record — never from the model's own claim.
+        Operating profit is the gate's measure because it asks "does this strategy pay";
+        net cash flow (shown next to it) is the company's health and contains building,
+        vehicles and interest.
+        The engine only advises — nothing takes effect until you tick it.
+      </p>
+      <ol class="mem-library">
+        <template x-for="s in strategyRows()" :key="s.id">
+          <li class="mem-strat">
+            <span class="mem-kind" x-text="s.injectable ? 'live' : s.promoted ? 'confirmed?' : 'candidate'"></span>
+            <span class="mem-body">
+              <span x-text="s.label"></span>
+              <span class="dim" x-text="s.runs + ' game(s) · operating ' + s.operatingValue + '/game day (gate) · net cash flow ' + s.netCashFlowValue + '/game day'"></span>
+              <span class="dim" x-show="s.readings !== '—'" x-text="'readings ' + s.readings + ' per game day'"></span>
+              <span class="dim" x-show="s.reason" x-text="s.reason"></span>
+            </span>
+            <label class="mem-toggle">
+              <input type="checkbox" :checked="s.enabled" :disabled="busy === s.id"
+                     @change="toggle(s.id, $event.target.checked)">
+              <span>inject</span>
+            </label>
+          </li>
+        </template>
+      </ol>
+    </section>
+  
+    </section>
     <div class="group intro"><h2>History</h2><div class="rule"></div>
       <span class="dim">every <code>--watch</code> / <code>--agent</code> run is archived here</span></div>
 
@@ -412,328 +736,6 @@
     </section>
   </main>
 
-    <!-- ===================== Memory（曾是 "Evolution" 页）=====================
-         名字与位置要对得上内容：它管的是**记忆**（lessons / strategies），
-         所以它住在 History 里，而不是一个叫 "Evolution" 的独立页（F9）。 -->
-    <section class="memory-section" x-data="evolution">
-    <div class="group" id="memory"><h2 id="memory-heading">Memory</h2><div class="rule"></div>
-      <span class="dim">what the agent remembers across games — the lessons and the strategy candidates</span></div>
-
-    <p class="notice" x-show="error" x-text="error"></p>
-    <p class="dim" x-show="loading">Loading…</p>
-
-    <p class="notice" x-show="empty()">
-      Nothing recorded yet. Finish a game with <code>--agent</code> and its metrics,
-      lessons and strategy candidates will appear here.
-    </p>
-
-    <!-- ===================== ① is the memory working? ===================== -->
-    <section class="panel" x-show="!loading && !error && !empty()">
-      <div class="panel-head">
-        <h2>Is it working?</h2>
-        <span class="dim">same seed, with vs without lessons — SPEC §5.2 #3</span>
-      </div>
-      <!-- The verdict comes from the server. Below MIN_LESSON_SAMPLE per arm it
-           says what is missing instead of showing a difference nobody should
-           believe yet (SPEC §5.3 forbids speculative conclusions). -->
-      <!-- 判决卡（the one card, D165–D167）：判决的词 + 读数的四态 + 具名理由。
-           服务端给 id 与结构，页面只按 id 翻 + 照抄数字 ⇒ 不重算、不拼英文。
-           四种状态**形态不同**（实测 / 虚线 / 斜纹 / 红），读者才分得出
-           「测到 0」与「没测到」。 -->
-      <template x-if="armsVerdictCard()">
-        <div class="vcard">
-          <div class="vcard-head">
-            <span class="vcard-state" :class="armsVerdictCard().state" x-text="armsVerdictCard().stateWord"></span>
-            <span class="vcard-word" :class="armsVerdictCard().tone" x-text="armsVerdictCard().word"></span>
-          </div>
-          <div class="vcard-why" x-show="armsReasons().length">
-            <template x-for="r in armsReasons()" :key="r.id">
-              <span x-text="r.text"></span>
-            </template>
-          </div>
-          <!-- 下一步（P3-3）：该做什么（服务端算，页面只翻 + 照抄数字）。 -->
-          <div class="vcard-next" x-show="armsNextStepText()" x-text="armsNextStepText()"></div>
-        </div>
-      </template>
-      <p class="verdict dim" x-text="verdictText()"></p>
-      <div class="grid two">
-        <template x-for="a in armCards()" :key="a.label">
-          <div class="panel arm-card">
-            <div class="arm-label" x-text="a.label"></div>
-            <div class="kpis">
-              <div class="kpi"><div class="kpi-k">Runs</div><div class="kpi-v" x-text="a.runs"></div></div>
-              <div class="kpi"><div class="kpi-k">Mean cash</div><div class="kpi-v" x-text="a.money"></div></div>
-              <div class="kpi"><div class="kpi-k">Mean tokens</div><div class="kpi-v" x-text="a.tokens"></div></div>
-              <div class="kpi"><div class="kpi-k">Built</div><div class="kpi-v" x-text="a.built"></div></div>
-            </div>
-            <div class="kpi-hint" x-text="a.hint"></div>
-          </div>
-        </template>
-      </div>
-
-      <!-- 配对对照：同一 seed 的两局配成一对（地图难度被消掉 ⇒ 区间更窄）。
-           数字**全部来自服务端**（逐对差、CI、配对 CV、所需对数）⇒ 页面不重算。
-           「干预没到达」的那一对被**具名作废**，不当成差值 0。 -->
-      <div class="panel-head" x-show="pairedCards().length">
-        <h2>Paired (same map, one pair)</h2>
-        <span class="dim">the statistic the memory question is asked with</span>
-      </div>
-      <!-- 判决的**词**与服务端给的**所需对数**分开渲染：两句合成一句就没法逐句翻
-           （数字在句子里，词表匹配不上）⇒ 两块各自可翻。 -->
-      <p class="verdict dim" x-show="pairedCards().length">
-        <span x-text="pairedVerdictText()"></span>
-        <span x-show="pairedNeedText()" x-text="pairedNeedText()"></span>
-      </p>
-      <div class="grid two">
-        <template x-for="p in pairedCards()" :key="p.key">
-          <div class="panel arm-card">
-            <div class="arm-label" x-text="p.metric"></div>
-            <!-- 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论，
-                 所以每张卡都要说清自己是主轴还是伴随轴。 -->
-            <div class="kpi-hint" x-show="p.primaryWord" x-text="p.primaryWord"></div>
-            <div class="kpis">
-              <div class="kpi"><div class="kpi-k">Pairs</div><div class="kpi-v" x-text="p.pairs"></div></div>
-              <div class="kpi"><div class="kpi-k">Mean difference</div><div class="kpi-v" x-text="p.meanDiff"></div></div>
-              <div class="kpi"><div class="kpi-k">95% CI</div><div class="kpi-v" x-text="p.ciText"></div></div>
-              <div class="kpi"><div class="kpi-k">Paired CV</div><div class="kpi-v" x-text="p.cv"></div></div>
-            </div>
-            <div class="kpi-hint" x-text="p.needText"></div>
-            <!-- 判决卡：判决的词 + 四态（两种分母各一张） -->
-            <div class="vcard">
-              <div class="vcard-head">
-                <span class="vcard-state" :class="p.state" x-text="p.stateWord"></span>
-                <span class="vcard-word" :class="p.tone" x-text="p.word"></span>
-              </div>
-              <!-- 下一步（P3-3）：「不可判定」时，读者要知道**该做什么**。
-                   句子由服务端给的 id + 数字拼成（页面不重算功效算术）⇒ 可翻。 -->
-              <div class="vcard-next" x-show="p.nextStepText" x-text="p.nextStepText"></div>
-            </div>
-          </div>
-        </template>
-      </div>
-      <!-- 配对差的点图：每个 seed 一个点，零线与均值线作参照。
-           点与点**不连线**（每一对互相独立）⇒ 连线会画出不存在的连续性。 -->
-      <div class="chart-box" x-show="pairedDiffChart().labels.length">
-        <div id="evo-paired-diff" x-ref="pairedDiff" x-effect="drawPairedDiff()"></div>
-        <p class="dim" id="paired-diff-note" x-text="pairedDiffCaption()"></p>
-      </div>
-      <template x-for="e in pairedExclusions()" :key="e.key">
-        <p class="dim">
-          <span x-text="e.pairs + ' pair(s) excluded: ' + e.reason"></span>
-          <!-- 括号**不**放进 detail 的文本节点里：那一段要是「(provider failed)」，
-               i18n 的整串匹配就落空了 ⇒ 括号里那句永远不翻。 -->
-          <span x-show="e.detail">
-            <span>(</span><span x-text="e.detail"></span><span>)</span>
-          </span>
-        </p>
-      </template>
-    </section>
-
-    <!-- ========================= ② across games ========================= -->
-    <section class="panel" x-show="!loading && !error && metrics().length">
-      <div class="panel-head">
-        <h2 id="across-games-heading">Across games</h2>
-        <span class="dim" x-text="gameRows().length + ' runs recorded'"></span>
-      </div>
-      <div class="chart-box"><div id="evo-chart" x-ref="evoChart" x-effect="drawCurve()"></div></div>
-      <!-- 一个点不是趋势：这三张图都随**局数**变化 ⇒ 局数太少时读者会把那个点
-           读成「在涨 / 在跌」⇒ 必须同时告知「样本不足，看不出趋势」（与训练图
-           同一条规则，见 `common.js::tooFewToTrend`）。 -->
-      <p class="empty" x-show="acrossGamesTooFewToTrend()"
-         x-text="'too few runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
-      <!-- 运营利润/日：**闸的度量**（策略质量）。现金是"公司还剩多少钱"，
-           两者单位不同 ⇒ **各自一张图**（共用一把尺子就是撒谎）。 -->
-      <div class="chart-title dim" id="op-chart-title">Operating profit per game day — the promotion gate's measure</div>
-      <div class="chart-box"><div id="evo-op-chart" x-ref="evoOpChart" x-effect="drawOperating()"></div></div>
-      <!-- 能力图：**一条线 / 一辆车**能运多少、能赚多少。
-           单位不同的两条轴**一次只画一条**（共用一把尺子就是撒谎）；
-           读数来自服务端（`normalizedSeries`）⇒ 页面不重算；
-           不可比的局（没建线 / 老局没记分母）画成断点，不是 0。 -->
-      <div class="chart-title dim" id="cap-chart-title">Capability — what one line, one vehicle, or one decision delivered and earned</div>
-      <div class="group-by">
-        <span class="dim">metric</span>
-        <template x-for="m in ['delivered','operating']" :key="'cm-' + m">
-          <button type="button" class="btn sm" :class="{ primary: capabilityMetric === m }"
-                  @click="capabilityMetric = m"
-                  x-text="$ui.term('chart.metric.' + m, m === 'delivered' ? 'delivered' : 'operating profit')"></button>
-        </template>
-        <span class="dim">per</span>
-        <template x-for="d in ['line','vehicle','decision']" :key="'cd-' + d">
-          <button type="button" class="btn sm" :class="{ primary: capabilityDenom === d }"
-                  @click="capabilityDenom = d"
-                  x-text="$ui.term('chart.denom.' + d, d === 'line' ? 'line' : (d === 'vehicle' ? 'vehicle' : 'decision'))"></button>
-        </template>
-      </div>
-      <div class="chart-box">
-        <p class="chart-cap" id="cap-chart-note" x-text="capabilityCaption()"></p>
-        <div id="evo-cap-chart" x-ref="evoCapChart" x-effect="drawCapability()"></div>
-      </div>
-      <div class="tbl-wrap">
-        <table class="tbl" id="across-games-table">
-          <thead><tr>
-            <th>Session</th><th>Seed</th><th>LLM</th><th>Memory</th>
-            <th>Cash</th><th>Operating/day</th><th>Lines</th>
-            <th>Decisions</th><th>Tokens</th><th>Cost</th>
-          </tr></thead>
-          <tbody>
-            <template x-for="r in gameRows()" :key="r.id">
-              <tr>
-                <td class="mono" x-text="r.id"></td>
-                <td x-text="r.seed"></td>
-                <td x-text="r.llm"></td>
-                <td :class="r.hasMemory ? 'pos' : 'dim'" x-text="r.memory"></td>
-                <td x-text="r.money"></td>
-                <td class="num">
-                  <span x-text="r.operating"></span>
-                  <span class="bar bar-signed" x-show="r.operatingBar" :title="r.operatingBarTitle">
-                    <span class="bar-half"><span :class="r.operatingBarFillClass + ' bar-neg'" :style="'width:' + r.operatingBarNegPct + '%'"></span></span>
-                    <span class="bar-half"><span :class="r.operatingBarFillClass + ' bar-pos'" :style="'width:' + r.operatingBarPosPct + '%'"></span></span>
-                  </span>
-                </td>
-                <td class="num">
-                  <span x-text="r.lines"></span>
-                  <span class="bar" x-show="r.linesBar" :title="r.linesBarTitle">
-                    <span :class="r.linesBarFillClass" :style="'width:' + r.linesBarPct + '%'"></span>
-                  </span>
-                </td>
-                <td x-text="r.decisions"></td>
-                <td class="num">
-                  <span x-text="r.tokens"></span>
-                  <span class="bar" x-show="r.tokenBar" :title="r.tokenBarTitle">
-                    <span :class="r.tokenBarFillClass" :style="'width:' + r.tokenBarPct + '%'"></span>
-                  </span>
-                </td>
-                <td x-text="r.cost"></td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- ==================== 路线特征组（#107 P2） ==================== -->
-    <!-- 服务端按世界无关键（种类+货种）聚合路线账本；页面只显示（不重算、不排名）。
-         未成熟组明说「测到的还太少」；缺读数显示 —，不折成 0。 -->
-    <section class="panel" x-show="!loading && !error && metrics().length">
-      <div class="panel-head">
-        <h2>Route features</h2>
-        <span class="dim">world-independent groups over the route ledger - the server aggregates, the page only displays</span>
-      </div>
-      <p class="empty" x-show="!routeFeatureRows().length">No route facts recorded yet.</p>
-      <div class="tbl-wrap" x-show="routeFeatureRows().length">
-        <table class="tbl">
-          <thead><tr>
-            <th>Feature</th><th>Facts</th><th>Measured</th><th>Mean profit (year-to-date)</th><th>95% CI</th><th>Built</th><th>Delivered (attributed / unattributed)</th>
-          </thead></tr>
-          <tbody>
-            <template x-for="g in routeFeatureRows()" :key="g.key">
-              <tr>
-                <td class="mono"><span x-text="g.key"></span> <span class="dim" x-text="g.matureWord"></span></td>
-                <td class="num" x-text="g.facts"></td>
-                <td class="num" x-text="g.measured"></td>
-                <td class="num" x-text="g.meanProfit"></td>
-                <td class="num" x-text="g.ciText"></td>
-                <td class="num" x-text="g.completedPct"></td>
-                <td class="num" x-text="g.deliveredText"></td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- ========================== ③ lessons ========================== -->
-    <!-- Two kinds, two lists (P2-4): what the agent DID, and how the game ENDED.
-         Mixing them made one wall of text in which the reader could not find
-         "what did the agent do last time". The kind is the SERVER's call
-         (`lessonKindId`), so the page only groups by the id it was given. -->
-    <section class="panel" x-show="!loading && !error && lessons().length">
-      <div class="panel-head">
-        <h2>Lessons</h2>
-        <span class="dim">distilled from finished games; injected when confirmed</span>
-      </div>
-      <details class="evidence" x-show="actionLessons().length" :open="actionLessons().length">
-        <summary>
-          <span x-text="$ui.term('lesson.group.action', 'Actions — what the agent did ({0})').replace('{0}', actionLessons().length)"></span>
-        </summary>
-        <p class="dim" x-text="$ui.term('lesson.kind.action.hint', 'what the agent did, and what the engine reported afterwards')"></p>
-        <ol class="mem-library">
-          <template x-for="l in actionLessons()" :key="l.text">
-            <li>
-              <span class="mem-kind" x-text="l.kindLabel"></span>
-              <span class="mem-line" x-text="l.text"></span>
-              <span class="mem-meta">
-                <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
-                <details class="evidence">
-                  <summary x-text="$ui.term('lesson.evidence', 'evidence')"></summary>
-                  <span class="dim" x-text="l.evidence"></span>
-                </details>
-              </span>
-              <span class="dim" x-show="l.superseded" x-text="$ui.term('lesson.superseded', 'superseded')"></span>
-            </li>
-          </template>
-        </ol>
-      </details>
-      <details class="evidence" x-show="resultLessons().length">
-        <summary>
-          <span x-text="$ui.term('lesson.group.result', 'Results — how the game ended ({0})').replace('{0}', resultLessons().length)"></span>
-        </summary>
-        <p class="dim" x-text="$ui.term('lesson.kind.result.hint', 'a reading of how the game ended')"></p>
-        <ol class="mem-library">
-          <template x-for="l in resultLessons()" :key="l.text">
-            <li>
-              <span class="mem-kind" x-text="l.kindLabel"></span>
-              <span class="mem-line" x-text="l.text"></span>
-              <span class="mem-meta">
-                <span class="dim" x-text="'confidence ' + l.confidence + ' · seed ' + l.seed"></span>
-                <details class="evidence">
-                  <summary x-text="$ui.term('lesson.evidence', 'evidence')"></summary>
-                  <span class="dim" x-text="l.evidence"></span>
-                </details>
-              </span>
-              <span class="dim" x-show="l.superseded" x-text="$ui.term('lesson.superseded', 'superseded')"></span>
-            </li>
-          </template>
-        </ol>
-      </details>
-    </section>
-
-    <!-- ========================= ④ strategies ========================= -->
-    <section class="panel" x-show="!loading && !error && strategies().length">
-      <div class="panel-head">
-        <h2>Strategy candidates</h2>
-        <span class="dim" x-text="injectableCount() + ' injectable'"></span>
-      </div>
-      <p class="dim">
-        <strong>Both</strong> gates must pass: the evidence gate
-        (measured <strong>operating profit</strong> above threshold, in ≥ 2 games) and human confirmation.
-        The reading comes from each run's record — never from the model's own claim.
-        Operating profit is the gate's measure because it asks "does this strategy pay";
-        net cash flow (shown next to it) is the company's health and contains building,
-        vehicles and interest.
-        The engine only advises — nothing takes effect until you tick it.
-      </p>
-      <ol class="mem-library">
-        <template x-for="s in strategyRows()" :key="s.id">
-          <li class="mem-strat">
-            <span class="mem-kind" x-text="s.injectable ? 'live' : s.promoted ? 'confirmed?' : 'candidate'"></span>
-            <span class="mem-body">
-              <span x-text="s.label"></span>
-              <span class="dim" x-text="s.runs + ' game(s) · operating ' + s.operatingValue + '/game day (gate) · net cash flow ' + s.netCashFlowValue + '/game day'"></span>
-              <span class="dim" x-show="s.readings !== '—'" x-text="'readings ' + s.readings + ' per game day'"></span>
-              <span class="dim" x-show="s.reason" x-text="s.reason"></span>
-            </span>
-            <label class="mem-toggle">
-              <input type="checkbox" :checked="s.enabled" :disabled="busy === s.id"
-                     @change="toggle(s.id, $event.target.checked)">
-              <span>inject</span>
-            </label>
-          </li>
-        </template>
-      </ol>
-    </section>
-  
-    </section>
 </div>
 
 <script src="/assets/js/terms.js"></script>

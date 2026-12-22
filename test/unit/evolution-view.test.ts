@@ -994,7 +994,7 @@ describe("evolution-view: 能力图（每条线 / 每辆车）", () => {
 
 	it("没给序列时是空序列（页面不炸）", () => {
 		const m = withData({ metrics: [] });
-		expect(m.capabilitySeries("delivered", "line")).toEqual([{ name: expect.any(String), data: [] }]);
+		expect(m.capabilitySeries("delivered", "line")).toEqual([{ name: expect.any(String), dots: true, data: [] }]);
 	});
 });
 
