@@ -154,14 +154,11 @@
       </div>
     </div>
 
-    <!-- right: what will actually happen -->
+    <!-- right: credentials only. The resolved model/API/context rows live in
+         the Next-run preview below (one fact, one place — 2026-12-22 audit:
+         the same six rows were printed twice on this page). -->
     <div class="panel">
-      <div class="panel-head"><h2>How the agent will run</h2></div>
-      <table class="kv">
-        <template x-for="[k, v] in effectiveRows()" :key="k">
-          <tr><td x-text="k"></td><td x-text="v"></td></tr>
-        </template>
-      </table>
+      <div class="panel-head"><h2>Credentials</h2></div>
       <!-- 实现细节折叠：文件路径与权限是开发者信息，不该和业务表单同层（审计 A14）。 -->
       <details class="evidence">
         <summary>Where this is stored <span class="dim">files and precedence</span></summary>

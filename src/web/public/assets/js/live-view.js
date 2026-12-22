@@ -645,6 +645,16 @@
           .filter((s) => s.data.length);
       },
 
+      /** 现金图端点值（当前值大字标注在图头；缺历史 → —，不编 0）。 */
+      cashNowText() {
+        const first = Object.values(this.companies || {})[0] || {};
+        const h = (first.history || []);
+        const last = h[h.length - 1];
+        if (!last || typeof last[this.cashMetric] !== "number") return "—";
+        const v = last[this.cashMetric];
+        return this.cashMetric === "money" ? U.fmtMoney(v) : U.fmtInt(v);
+      },
+
       /** Axis labels: game dates, so the curve is readable without a legend. */
       /**
        * 区间读数用的标签：**日**精度（轴标签是月，读数要给更细的那一层）。

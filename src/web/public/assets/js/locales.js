@@ -227,10 +227,9 @@ window.I18nMessages = {
     /* ---- Configure 页 ---- */
     "Choose how the agent thinks": "选择 agent 怎么想",
     "Model selection": "模型选择",
-    "How the agent will run": "agent 怎么跑",
+    "Credentials": "凭据",
     "Where this is stored": "存在哪里",
     "Ready providers": "已就绪的 provider",
-    "Credentials": "凭据",
     "API key": "API 密钥",
     "Save configuration": "保存配置",
     "Clear stored key": "清除已存的 key",

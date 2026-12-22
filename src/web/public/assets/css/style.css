@@ -318,7 +318,7 @@ html { scrollbar-gutter: stable; overflow-y: scroll; }
   padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .kpi.clickable { cursor: pointer; }
 .kpi.clickable:hover { border-color: var(--line-strong); }
-.kpi-v { font-size: 21px; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+.kpi-v { font-size: 21px; overflow-wrap: break-word; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .kpi-k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .kpi-hint { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -346,6 +346,7 @@ html { scrollbar-gutter: stable; overflow-y: scroll; }
   max-width: 100%;
 }
 .grid > *,
+.split-12 { align-items: start; }
 .split-12 > *,
 .split-21 > *,
 .two > * {
@@ -1175,3 +1176,5 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 
 .live-rail .now-grid { grid-template-columns: 1fr 1fr; }
 .live-main .kpis.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.cash-now { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }

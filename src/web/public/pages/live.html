@@ -164,6 +164,7 @@
     <section class="panel run-curve" x-show="!companiesEmpty()">
       <div class="panel-head">
         <h2 id="cash-heading">Cash history</h2>
+        <span class="cash-now" x-text="cashNowText()"></span>
         <div class="actions"><div x-ref="cashMetric"></div></div>
       </div>
       <div class="chart-box"><div id="chart" x-ref="cashChart" x-effect="drawCash()"></div></div>
