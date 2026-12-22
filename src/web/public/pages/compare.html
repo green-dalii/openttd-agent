@@ -46,18 +46,17 @@
         </button>
         <span class="form-msg" x-show="picked.length !== 2" x-text="'pick exactly two models (' + picked.length + ' picked)'"></span>
       </div>
-    </section>
-
-    <!-- ===================== the question groups ===================== -->
+      <div class="cmp-divider" role="separator"></div>
+      <div class="cmp-subhead">
+        <span class="cmp-subhead-t">Which question</span>
+        <span class="dim">runs that answered the same question — the numbers below are one group</span>
+      </div>
+    <!-- (question groups merged into this panel — 2026-12-22 第二轮：
+         选择模型与选择问题组是同一步骤的两半，不必各占一整块面板。) -->
     <!-- Runs that answered a **different** question (a different scaffold, a
          different observation surface, a different slice of the world) are not
          comparable. The server groups them; the page offers the groups and says
          how many runs are outside the one on screen (Issue #13, decision (b)). -->
-    <section class="panel cmp-groups" x-show="!loading && !error && hasRuns()">
-      <div class="panel-head">
-        <h2>Which question</h2>
-        <span class="dim">runs that answered the same question — the numbers below are one group</span>
-      </div>
       <div class="actions cmp-group-list">
         <template x-for="g in groups()" :key="'grp-' + g.id">
           <label class="check cmp-group">
@@ -401,11 +400,13 @@
          The ten outcome classes, with the server's own names and meanings.
          A separate panel on purpose: the explanations are sentences, and
          sentences inside a table cell squeeze the whole table. -->
-    <section class="panel" x-show="!loading && !error && hasRuns()">
-      <div class="panel-head">
-        <h2>Outcomes <span class="dim">how many runs per outcome class (the server decides)</span></h2>
+    <!-- 结局口径说明（折叠）：计数已在上方模型表的芯片里；这里只展开每类的含义，
+         不再整屏重复一遍计数（2026-12-22 第二轮）。 -->
+    <details class="panel" x-show="!loading && !error && hasRuns()">
+      <summary class="panel-head oc-summary">
+        <h2>Outcomes — what each class means</h2>
         <span class="dim" x-text="outcomeModelCount() + ' model(s)'"></span>
-      </div>
+      </summary>
       <div class="oc-list">
         <template x-for="row in modelRows()" :key="'oclist-' + row.model">
           <div class="oc-model">
@@ -413,7 +414,6 @@
             <template x-for="o in row.outcomes" :key="'ocd-' + row.model + '-' + o.code">
               <div class="oc-row">
                 <span class="oc-name" x-text="o.label"></span>
-                <span class="oc-count dim" x-text="o.count"></span>
                 <span class="dim oc-hint" x-text="o.hint"></span>
               </div>
             </template>
@@ -421,7 +421,7 @@
           </div>
         </template>
       </div>
-    </section>
+    </details>
 
     <!-- ===================== ② the paired verdict =====================
          The picker lives here ALWAYS: putting it inside the "only when there is

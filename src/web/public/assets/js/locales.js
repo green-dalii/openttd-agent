@@ -313,6 +313,7 @@ window.I18nMessages = {
     "is it running, and what is it doing right now": "它在跑吗，现在在干什么",
     "attention": "注意",
     "Cash history": "现金曲线",
+    "Outcomes — what each class means": "结局 — 每一类是什么意思",
     "dashed lines mark decisions": "虚线标记决策点",
     "drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset": "沿时间轴拖拽缩放 · Shift+拖拽平移 · 双击或 ⟲ 重置",
     "distinct vehicles at line ends — buses between stops are not counted": "线路端点的不同车辆数 — 中途停靠的公交不计入",
