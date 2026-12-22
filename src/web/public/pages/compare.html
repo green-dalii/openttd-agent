@@ -237,7 +237,7 @@
             <div class="cmp-bars">
               <template x-for="b in axis.bars" :key="'bar-' + axis.key + '-' + b.model">
                 <div class="cmp-bar-row">
-                  <span class="cmp-bar-model" x-text="b.model"></span>
+                  <span class="cmp-bar-model" :title="b.model" x-text="b.model"></span>
                   <!-- 判决行（成长）：**没有条**，只有一个形态 ——
                        「在下降」画成 2% 长的一小条 = 说它「几乎为零」。 -->
                   <template x-if="b.kind === 'verdict'">
@@ -347,12 +347,13 @@
         </table>
       </div>
 
+      <!-- 精简后的模型行：四轴的数值已经在上面的图里（同一数字不在一页出现两次）；
+           这里只留图上没有的：局数/被排除数、结局类别、成长判决卡、口径说明。 -->
       <div class="tbl-wrap">
         <table class="kv cmp-table">
           <thead>
             <tr>
-              <th>Model</th><th>Runs</th><th>Excluded</th>
-              <th>Result</th><th>Efficiency</th><th>Reliability</th><th>Growth</th>
+              <th>Model</th><th>Runs</th><th>Excluded</th><th>Outcomes</th><th>Growth</th>
             </tr>
           </thead>
           <tbody>
@@ -362,28 +363,11 @@
                   <div class="cmp-model" x-text="row.model"></div>
                   <div class="dim cmp-sub" x-show="row.requested && row.requested !== row.model"
                        x-text="'requested: ' + row.requested"></div>
+                  <div class="dim cmp-sub" x-show="row.splitKnown && row.splitMeasure" x-text="row.splitMeasure"></div>
                 </td>
                 <td x-text="row.runs"></td>
                 <td x-text="row.excluded"></td>
                 <td>
-                  <template x-for="a in row.ability" :key="a.label">
-                    <div class="cmp-ax"><span class="dim" x-text="a.label"></span><span x-text="a.text"></span></div>
-                  </template>
-                  <!-- 货运 F4（A6）：货物/客运拆分的**口径**（服务端的话）。
-                       没拆到时不说这句（否则读起来像“拆了但是 0”）。 -->
-                  <div class="dim cmp-sub" x-show="row.splitKnown && row.splitMeasure" x-text="row.splitMeasure"></div>
-                </td>
-                <td>
-                  <template x-for="a in row.efficiency" :key="a.label">
-                    <div class="cmp-ax"><span class="dim" x-text="a.label"></span><span x-text="a.text"></span></div>
-                  </template>
-                </td>
-                <td>
-                  <template x-for="a in row.stability" :key="a.label">
-                    <div class="cmp-ax"><span class="dim" x-text="a.label"></span><span x-text="a.text"></span></div>
-                  </template>
-                  <!-- B5: the outcome classes as chips (the meaning is in the
-                       Outcomes panel below; the chip's tooltip carries it too). -->
                   <div class="cmp-oc-row" x-show="row.outcomes.length">
                     <template x-for="o in row.outcomes" :key="'oc-' + o.code">
                       <span class="chip" :title="o.hint">
@@ -391,10 +375,9 @@
                       </span>
                     </template>
                   </div>
+                  <span class="dim" x-show="!row.outcomes.length">—</span>
                 </td>
                 <td>
-                  <!-- 判决卡：判决的词 + 读数的四态（没测到 / 失败 / 被排除 / 实测）
-                       —— 四种**不同的形态**，读者才分得出「测到 0」与「没测到」。 -->
                   <template x-if="row.growthCard">
                     <div class="vcard">
                       <div class="vcard-head">
@@ -402,7 +385,6 @@
                         <span class="vcard-word" :class="row.growthCard.tone" x-text="row.growthCard.word"></span>
                       </div>
                       <div class="vcard-why" x-show="row.growthNeed" x-text="row.growthNeed"></div>
-                      <!-- 下一步（P3-3）：该做什么（服务端算，页面只翻 + 照抄数字）。 -->
                       <div class="vcard-next" x-show="row.growthNextStep" x-text="row.growthNextStep"></div>
                     </div>
                   </template>
@@ -411,6 +393,7 @@
             </template>
           </tbody>
         </table>
+      </div>
       </div>
     </section>
 
