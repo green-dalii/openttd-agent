@@ -150,53 +150,17 @@
       </template>
       <div class="health-action" x-show="runHealth().action" x-text="runHealth().action"></div>
     </section>
-    <div class="group"><h2>Run</h2><div class="rule"></div>
-      <span class="dim">is it running, and what is it doing right now</span></div>
-    <section class="panel">
-      <div class="now-grid">
-        <div class="now-cell">
-          <span class="now-k">Brain</span>
-          <span class="now-v" :class="brainIsReal ? '' : 'warn'" x-text="nowSummary().brain"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k">Last decision</span>
-          <span class="now-v" x-text="nowSummary().lastDecision || '—'"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k">Turns</span>
-          <span class="now-v" x-text="nowSummary().turns"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k" x-text="'Actions'"></span>
-          <span class="now-v" x-text="nowSummary().actions"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k">Phase</span>
-          <span class="now-v" x-text="latestPhase()"></span>
-        </div>
-      </div>
-
-      <!-- 为什么没有进展：暂停归因 / 停滞告警（2026-09-23 事故）。
-           没有这句话时，页面在"agent 自己暂停了游戏"与"循环死了"两种情况下
-           都只显示 paused，owner 无从判断。 -->
-      <div class="now-note" x-show="controlNote()" x-cloak>
-        <span class="now-note-tag" :class="(run && run.state === 'paused') ? 'warn' : 'danger'">attention</span>
-        <span x-text="controlNote()"></span>
-      </div>
-      <div class="now-intent">
-        <h3>Current goal</h3>
-        <p class="now-text" x-text="timelineGoal() || nowSummary().intent"></p>
-        <h3>Last action</h3>
-        <p class="now-text" x-text="nowSummary().action"></p>
-      </div>
-    </section>
-
     <!-- ================== ① THE CURVE ==================
          这一局在变好还是变差：**这是 Run 页的主角**（审计 P0-2）。
          以前它被折叠在诊断带里 ⇒ 首屏只有一个状态格，看不出任何趋势。
          竖直虚线 = 一次决策（决策点由服务端时间线的游戏日期映射到采样序号）。
          A <div>, never a <canvas>: uPlot injects its chart as DOM children, and
          a canvas host would make them fallback content nobody renders. -->
+    <!-- =========================== ② RESULT ===========================
+         "公司赢了吗"：结果口径，**严格不含成本**（成本在 ⑤）。
+         可下钻的卡片带 `.clickable` 与键盘可达（Enter/Space）——没有载荷的卡片不做成可点。 -->
+    <div class="live-grid">
+      <div class="live-main">
     <section class="panel run-curve" x-show="!companiesEmpty()">
       <div class="panel-head">
         <h2 id="cash-heading">Cash history</h2>
@@ -209,12 +173,9 @@
       </div>
     </section>
 
-    <!-- =========================== ② RESULT ===========================
-         "公司赢了吗"：结果口径，**严格不含成本**（成本在 ⑤）。
-         可下钻的卡片带 `.clickable` 与键盘可达（Enter/Space）——没有载荷的卡片不做成可点。 -->
     <div class="group"><h2>Result</h2><div class="rule"></div>
       <span class="dim">is the company winning — outcome, not cost</span></div>
-    <section class="kpis cols-6" x-ref="kpiBox" x-effect="drawSparks()">
+    <section class="kpis cols-3" x-ref="kpiBox" x-effect="drawSparks()">
       <template x-for="k in resultKpis()" :key="k.k">
         <div class="kpi" :class="k.drawerId ? 'clickable' : ''"
              :role="k.drawerId ? 'button' : null" :tabindex="k.drawerId ? 0 : null"
@@ -391,6 +352,45 @@
          **它从「诊断」折叠里提上来了**（2026-12-09 用户审计）：资源与运输量是
          这一局的另一半事实 ⇒ 不该藏在折叠里；产量与运量**共用一把尺子**（同单位，
          吨）⇒ 读者能直接看出「运量比产量还多」（上月的库存也运走了）。 -->
+      </div>
+      <div class="live-rail">
+    <div class="group"><h2>Run</h2><div class="rule"></div>
+      <span class="dim">is it running, and what is it doing right now</span></div>
+    <section class="panel">
+      <div class="now-grid">
+        <div class="now-cell">
+          <span class="now-k">Brain</span>
+          <span class="now-v" :class="brainIsReal ? '' : 'warn'" x-text="nowSummary().brain"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k">Last decision</span>
+          <span class="now-v" x-text="nowSummary().lastDecision || '—'"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k">Turns</span>
+          <span class="now-v" x-text="nowSummary().turns"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k" x-text="'Actions'"></span>
+          <span class="now-v" x-text="nowSummary().actions"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k">Phase</span>
+          <span class="now-v" x-text="latestPhase()"></span>
+        </div>
+      </div>
+
+      <!-- 为什么没有进展：暂停归因 / 停滞告警（2026-09-23 事故）。
+           没有这句话时，页面在"agent 自己暂停了游戏"与"循环死了"两种情况下
+           都只显示 paused，owner 无从判断。 -->
+      <div class="now-intent">
+        <h3>Current goal</h3>
+        <p class="now-text" x-text="timelineGoal() || nowSummary().intent"></p>
+        <h3>Last action</h3>
+        <p class="now-text" x-text="nowSummary().action"></p>
+      </div>
+    </section>
+
     <div class="group"><h2>Cargo &amp; industry</h2><div class="rule"></div>
       <span class="dim">what the map produces and transports — and what this company delivered</span></div>
     <section class="kpis cols-4">
@@ -478,7 +478,7 @@
         <p class="empty" x-show="!ownCargoRows().length">No freight delivered yet in this run (the monitor reads 0 until the first drop-off).</p>
       </div>
     </section>
-    <section class="panel" x-show="!industryNote()">
+    <section class="panel" x-show="!industryNote()" x-data="{ industryOpen: false }">
       <div class="panel-head">
         <h2>Industry detail</h2>
         <div class="actions">
@@ -490,7 +490,9 @@
           <button type="button" class="btn sm" x-show="industryExpandable()"
                   x-text="industryExpandLabel()" @click="expandAllIndustries()"></button>
         </div>
+          <button type="button" class="btn sm" @click="industryOpen = !industryOpen" x-text="industryOpen ? 'Hide' : 'Show'"></button>
       </div>
+      <div x-show="industryOpen" x-cloak>
       <p class="empty" x-show="industryExpandNote" x-text="industryExpandNote"></p>
       <table>
         <thead>
@@ -521,7 +523,10 @@
         </tbody>
       </table>
       <p class="empty" x-show="!industryRows().length" x-text="industryEmpty()"></p>
+      </div>
     </section>
+      </div>
+    </div>
 
     <div class="group"><h2>Just happened</h2><div class="rule"></div>
       <span class="dim">one row per decision — tools, the job they ordered, and what changed</span></div>

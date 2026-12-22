@@ -1028,6 +1028,8 @@ window.I18nMessages = {
     "Facts": "事实数",
     "Measured": "测到利润",
     "Mean profit (year-to-date)": "平均利润（当年累计）",
-    "Delivered (attributed / unattributed)": "交付量（已归因 / 归不出）"
+    "Delivered (attributed / unattributed)": "交付量（已归因 / 归不出）",
+    "Show": "展开",
+    "Hide": "收起"
   }
 };

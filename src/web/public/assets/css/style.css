@@ -1157,3 +1157,21 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 .bar-half .bar-fill { min-width: 0; }
 .bar-half:first-child .bar-fill { margin-left: auto; background: var(--neg); }
 .bar-half:last-child .bar-fill { margin-right: auto; background: var(--pos); }
+
+/* ---- Live 页两栏（2026-12-22 重构）：左主叙事（钱与线），右栏（现状与货运） ---- */
+.live-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 18px;
+  align-items: start;
+}
+.live-main, .live-rail { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.live-main > .group, .live-rail > .group { margin-top: 4px; }
+.live-rail .grid.two { grid-template-columns: 1fr; }
+@media (max-width: 1100px) {
+  .live-grid { grid-template-columns: 1fr; }
+  .live-rail { order: 2; }
+}
+
+.live-rail .now-grid { grid-template-columns: 1fr 1fr; }
+.live-main .kpis.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
