@@ -1178,3 +1178,23 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 .live-main .kpis.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .cash-now { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+/* ---- Live 第二轮：结果数据带 + 路线摘要行 + 紧凑统计行（2026-12-22）---- */
+.headline-strip { display: flex; flex-wrap: wrap; gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 2px; margin: 2px 0 14px; }
+.hl-item { display: flex; flex-direction: column; gap: 1px; padding: 2px 18px 2px 0; margin-right: 18px; border-right: 1px solid var(--line); min-width: 92px; }
+.hl-item:last-child { border-right: 0; }
+.hl-item.clickable { cursor: pointer; }
+.hl-item.clickable:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.hl-k { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hl-v { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.15; }
+.hl-v:empty::before { content: "—"; color: var(--muted); }
+.hl-d { font-size: 11px; font-variant-numeric: tabular-nums; }
+.hl-h { font-size: 11px; color: var(--muted); }
+.route-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 12.5px; color: var(--muted); padding: 6px 0 8px; }
+.route-summary strong { color: var(--ink); font-size: 14px; }
+.dot-sep { opacity: .5; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--info); cursor: pointer; }
+.linklike:hover { text-decoration: underline; }
+.stat-rows { display: flex; flex-direction: column; margin-bottom: 14px; }
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.stat-row strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }

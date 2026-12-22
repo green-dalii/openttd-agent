@@ -170,30 +170,28 @@
       <div class="chart-box"><div id="chart" x-ref="cashChart" x-effect="drawCash()"></div></div>
       <div class="legend" id="cash-note">
         <span class="lg dim" x-text="'showing ' + cashMetric"></span>
-        <span class="lg dim">dashed lines mark decisions · drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset</span>
+        <span class="lg dim">dashed lines mark decisions</span> · <span class="lg dim">drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset</span>
       </div>
     </section>
 
-    <div class="group"><h2>Result</h2><div class="rule"></div>
-      <span class="dim">is the company winning — outcome, not cost</span></div>
-    <section class="kpis cols-3" x-ref="kpiBox" x-effect="drawSparks()">
+    <!-- 结果带（2026-12-22 第二轮重构）：一张数据条，不再是六张卡片。
+         原来的 CASH/INCOME 火花图与上方主图是同一条曲线画两遍（审计 F2）；
+         卡片的边框、阴影和留白把六个数字互相切开，读者要逐张卡拼。
+         现在：一行小字标签 + 大数字 +85 变化箭头，扫一眼读完六个数。 -->
+    <section class="headline-strip" aria-label="result">
       <template x-for="k in resultKpis()" :key="k.k">
-        <div class="kpi" :class="k.drawerId ? 'clickable' : ''"
+        <div class="hl-item" :class="k.drawerId ? 'clickable' : ''"
              :role="k.drawerId ? 'button' : null" :tabindex="k.drawerId ? 0 : null"
+             :title="k.drawerId ? 'details' : ''"
              @click="k.drawerId ? openDrawer(k.drawerId) : null"
              @keydown.enter="k.drawerId ? openDrawer(k.drawerId) : null"
              @keydown.space.prevent="k.drawerId ? openDrawer(k.drawerId) : null">
-          <div class="kpi-k" x-text="k.k"></div>
-          <div class="kpi-v" x-text="k.v"></div>
-          <div class="kpi-hint" x-show="k.hint" x-text="k.hint"></div>
-          <div class="kpi-hint" x-show="k.delta !== undefined && k.delta !== null"
-               :class="k.delta > 0 ? 'pos' : k.delta < 0 ? 'neg' : 'dim'"
-               x-text="(k.delta > 0 ? '+' : '') + $fmt.money(k.delta)"></div>
-          <!-- Painted by drawSparks() (UI.paintSparks matches tiles by position,
-               aligned to resultKpis()). No x-ref here: a ref inside x-for only
-               keeps the last element, so it cannot address each canvas. -->
-          <canvas class="kpi-spark" x-show="hasHistory(k.spark)" :data-metric="k.spark"></canvas>
-          <span class="kpi-more" x-show="k.drawerId" x-text="'details ▸'"></span>
+          <span class="hl-k" x-text="k.k"></span>
+          <span class="hl-v" x-text="k.v"></span>
+          <span class="hl-d" x-show="k.delta !== undefined && k.delta !== null && k.delta !== 0"
+                :class="k.delta > 0 ? 'pos' : k.delta < 0 ? 'neg' : 'dim'"
+                x-text="(k.delta > 0 ? '▲ ' : k.delta < 0 ? '▼ ' : '') + $fmt.money(k.delta)"></span>
+          <span class="hl-h" x-show="k.hint && !(k.delta !== undefined && k.delta !== null && k.delta !== 0)" x-text="k.hint"></span>
         </div>
       </template>
     </section>
@@ -212,34 +210,6 @@
          脑子里比大小（条 = 该列自己的最大值；**缺读数没有条**）。 -->
     <div class="group"><h2>Routes</h2><div class="rule"></div>
       <span class="dim">what it has built — and how each line is doing</span></div>
-    <section class="kpis cols-4">
-      <div class="kpi">
-        <div class="kpi-k">Routes</div>
-        <div class="kpi-v" x-text="$fmt.int(routesSummary().count)"></div>
-        <div class="kpi-hint" x-text="routesSummary().running + ' running · ' + (routesSummary().count - routesSummary().running) + ' built but idle'"></div>
-      </div>
-      <div class="kpi clickable" role="button" tabindex="0" @click="openDrawer('fleet')"
-           @keydown.enter="openDrawer('fleet')" @keydown.space.prevent="openDrawer('fleet')">
-        <div class="kpi-k">Vehicles at route ends</div>
-        <div class="kpi-v" x-text="$fmt.int(routesSummary().vehicles)"></div>
-        <div class="kpi-hint" x-text="routesSummary().vehiclesDeduplicated
-            ? 'distinct vehicles standing at line ends · buses between stops are not counted here'
-            : 'from the GS route readout (not de-duplicated: this GS reports no vehicle ids)'"></div>
-        <span class="kpi-more">details ▸</span>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Waiting at line ends</div>
-        <div class="kpi-v" x-text="$fmt.int(routesSummary().waiting)"></div>
-        <div class="kpi-hint" x-text="routesSummary().waitingDeduplicated
-            ? routesSummary().stops + ' distinct stops'
-            : 'at both ends of every line (not de-duplicated) — passengers on bus lines, tonnes on freight lines'"></div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Type</div>
-        <div class="kpi-v">road</div>
-        <div class="kpi-hint" x-text="routeTypeNote()"></div>
-      </div>
-    </section>
     <section class="panel">
       <div class="panel-head">
         <h2>Route detail</h2>
@@ -250,6 +220,18 @@
           <span>— means “not measurable”, not “zero”</span> ·
           <span>each bar is scaled to its own column (the longest bar is that column’s best)</span>
         </span>
+      </div>
+      <div class="route-summary">
+        <span><strong x-text="$fmt.int(routesSummary().count)"></strong> <span x-text="'routes · ' + routesSummary().running + ' running'"></span></span>
+        <span class="dot-sep">·</span>
+        <button type="button" class="linklike" @click="openDrawer('fleet')"
+                x-text="$fmt.int(routesSummary().vehicles) + ' vehicles at line ends ▸'"></button>
+        <span class="dot-sep">·</span>
+        <span x-text="$fmt.int(routesSummary().waiting) + ' waiting'"></span>
+        <span class="dim" x-show="routesSummary().vehiclesDeduplicated">distinct vehicles at line ends — buses between stops are not counted</span>
+        <span class="dim" x-show="!routesSummary().vehiclesDeduplicated">from the GS route readout (not de-duplicated: this GS reports no vehicle ids)</span>
+        <span class="dot-sep">·</span>
+        <span>road only</span>
       </div>
       <p class="empty" x-show="routesNote()" x-text="routesNote()"></p>
       <div class="scroll-y" x-show="!routesNote()">
@@ -394,27 +376,11 @@
 
     <div class="group"><h2>Cargo &amp; industry</h2><div class="rule"></div>
       <span class="dim">what the map produces and transports — and what this company delivered</span></div>
-    <section class="kpis cols-4">
-      <div class="kpi">
-        <div class="kpi-k">Industries</div>
-        <div class="kpi-v" x-text="industryAvailable && industriesTotal !== null ? $fmt.int(industriesTotal) : '—'"></div>
-        <div class="kpi-hint">on the map (GS count)</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Cargo types active</div>
-        <div class="kpi-v" x-text="$fmt.int(cargoRows().length)"></div>
-        <div class="kpi-hint">with production last month</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Our deliveries</div>
-        <div class="kpi-v" x-text="ownDeliveredTotal()"></div>
-        <div class="kpi-hint">by this company, since this run started</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-k">Delivered this quarter</div>
-        <div class="kpi-v" x-text="ownQuarterText()"></div>
-        <div class="kpi-hint">game total, all cargo — cross-check</div>
-      </div>
+    <section class="stat-rows" aria-label="cargo summary">
+      <div class="stat-row"><span>Industries on the map</span><strong x-text="industryAvailable && industriesTotal !== null ? $fmt.int(industriesTotal) : '—'"></strong></div>
+      <div class="stat-row"><span>Cargo types with production</span><strong x-text="$fmt.int(cargoRows().length)"></strong></div>
+      <div class="stat-row"><span>Delivered by this company</span><strong x-text="ownDeliveredTotal()"></strong></div>
+      <div class="stat-row"><span>Delivered this quarter (map-wide)</span><strong x-text="ownQuarterText()"></strong></div>
     </section>
     <p class="empty" x-show="industryNote()" x-text="industryNote()"></p>
     <section class="grid two" x-show="!industryNote()">

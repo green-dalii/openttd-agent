@@ -1940,9 +1940,9 @@ describe("dataAge：说清数据在不在流", () => {
 
 /** 口径必须写在界面上：不说清"这是哪一种车数"，两个数字就会继续互相打架。 */
 describe("车队口径写在界面上（否则 25 与 129 会继续并存）", () => {
-	it("KPI 标题与提示说清是线路端点的车，而不是含糊的在线路上", () => {
+	it("路线摘要说清是线路端点的车（按钮文案），而不是含糊的在线路上", () => {
 		const html = readFileSync(join(PUBLIC_DIR, "pages/live.html"), "utf8");
-		expect(html).toMatch(/Vehicles at route ends/);
+		expect(html).toMatch(/vehicles at line ends/);
 		// 旧标题（听上去像车队规模，其实只是"站在端点上的车"）
 		expect(html).not.toMatch(/Vehicles on routes/);
 		// 未去重时（老 GS）必须明说，不能假装已经修好
