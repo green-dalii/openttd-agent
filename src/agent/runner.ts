@@ -163,8 +163,11 @@ export interface AgentRunOptions {
 	control?: {
 		onReady?: (h: {
 			stop: () => void;
-			pause: () => void;
-			resume: () => void;
+			/** false = rcon 未投递（supervisor 不会置 paused）。 */
+			pause: () => Promise<boolean> | boolean;
+			resume: () => Promise<boolean> | boolean;
+			/** 本局 session id（supervisor 状态里要带，否则页面认不出是哪一局）。 */
+			sessionId?: string;
 			/**
 			 * Ask the game for the **full** industry / cargo list ("数据按需全量").
 			 *
@@ -757,12 +760,15 @@ async function runEpisode(
 	 * 不 await 的异步失败永远进不了 catch（空 catch 是假的），且结果无人记录，
 	 * 于是页面可以声称"已暂停"而世界仍在跑。投递与效果必须分开陈述。
 	 */
-	const reportControl = (cmd: "pause" | "unpause") => {
-		void sendControlCommand(client, cmd).then((r) => {
+	// 返回 delivered：supervisor 只在真投递成功时才置 paused/running
+	// （2026-12-22：以前是 void，状态按假设置位，rcon 失败时页面说已暂停、
+	// 世界却在跑；且失败只剩一行日志，无人拦得住）。
+	const reportControl = (cmd: "pause" | "unpause"): Promise<boolean> =>
+		sendControlCommand(client, cmd).then((r) => {
 			const how = r.delivered ? (r.reply === "" ? "delivered (no console output — normal)" : `delivered: ${r.reply}`) : `NOT CONFIRMED: ${r.error}`;
 			console.log(`[agent] rcon ${cmd} → ${how}`);
+			return r.delivered;
 		});
-	};
 
 	// 按需全量：问 GS 要**完整**的产业/货种读数，并**缓存**（同一局反复展开
 	// 不该反复扫全图）。缓存只在局内有效（世界会变）。
@@ -807,6 +813,7 @@ async function runEpisode(
 
 	opts.control?.onReady?.({
 		stop: requestStop,
+		sessionId: session.id,
 		fullData,
 		routeDiagnosis,
 		pause: () => {
@@ -822,13 +829,13 @@ async function runEpisode(
 			if (!agentPause?.paused) agentPause = { paused: true, at: Date.now(), by: "dashboard" };
 			markWorldHeld();
 			scheduler.pause();
-			reportControl("pause");
+			return reportControl("pause");
 		},
 		resume: () => {
 			if (agentPause?.paused) agentPause = { paused: false, at: agentPause.at, by: agentPause.by };
 			markWorldReleased();
 			scheduler.resume(gameDaysSinceStart(deps));
-			reportControl("unpause");
+			return reportControl("unpause");
 		},
 	});
 

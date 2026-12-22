@@ -15,6 +15,8 @@ function fakeRun() {
 	const hooks: { stop?: () => void; pause?: () => void; resume?: () => void } = {};
 	return {
 		hooks,
+		pauseImpl: null as null | (() => boolean | void),
+		resumeImpl: null as null | (() => boolean | void),
 		paused: 0,
 		resumed: 0,
 		stopped: 0,
@@ -35,8 +37,14 @@ function supervisor(run = fakeRun()) {
 			hooks.stop = () => {
 				run.stopped++;
 			};
-			hooks.pause = () => run.paused++;
-			hooks.resume = () => run.resumed++;
+			hooks.pause = () => {
+				if (run.pauseImpl) return run.pauseImpl();
+				run.paused++;
+			};
+			hooks.resume = () => {
+				if (run.resumeImpl) return run.resumeImpl();
+				run.resumed++;
+			};
 			run.hooks.stop = hooks.stop;
 			run.hooks.pause = hooks.pause;
 			run.hooks.resume = hooks.resume;
@@ -100,12 +108,68 @@ describe("run supervisor", () => {
 		await expect(sup.stop()).rejects.toThrow(/no run/i);
 	});
 
+	it("run 还没接上控制钩子时 pause 明确拒绝（启动窗口期不许假装已暂停）", async () => {
+		// 启动函数没给 hooks.pause（真机上 onReady 在游戏连上后才触发）：
+		// 以前把"没钩子"当成"已投递"直接置 paused —— 页面显示已停、世界在跑。
+		const sup = new RunSupervisor({
+			start: async (_mode, hooks) => {
+				hooks.stop = () => undefined;
+			},
+		});
+		await sup.start("agent");
+		await expect(sup.pause()).rejects.toThrow(/not available yet/i);
+		expect(sup.state().state).toBe("running");
+	});
+
+	it("pause 未投递到游戏时拒绝置 paused（页面不许声称已暂停而世界在跑）", async () => {
+		const { sup, run } = supervisor();
+		await sup.start("agent");
+		// 假 run 的 pause 返回 false = rcon 没送达（2026-12-22 真机：页面按了
+		// Pause 显示已暂停、世界却一直在跑，因为状态是"假设投递成功"置的）。
+		run.pauseImpl = () => false;
+		await expect(sup.pause()).rejects.toThrow(/not delivered/i);
+		expect(sup.state().state).toBe("running");
+		expect(sup.state().pausedBy ?? null).toBeNull();
+	});
+
+	it("已 paused 时再按 Pause 会重新投递（确认式：第一次失败后可再试）", async () => {
+		const { sup, run } = supervisor();
+		await sup.start("agent");
+		await sup.pause();
+		expect(run.paused).toBe(1);
+		await sup.pause();
+		// 重新投递而非早退：rcon 首次静默失败时，页面再按一次必须真去送。
+		expect(run.paused).toBe(2);
+		expect(sup.state().state).toBe("paused");
+	});
+
+	it("resume 未投递时保持 paused（不假装恢复）", async () => {
+		const { sup, run } = supervisor();
+		await sup.start("agent");
+		await sup.pause();
+		run.resumeImpl = () => false;
+		await expect(sup.resume()).rejects.toThrow(/not delivered/i);
+		expect(sup.state().state).toBe("paused");
+	});
+
+	it("终局原因按 exitCode 记成 endReason（页面据此说清这局为何停）", async () => {
+		const { sup } = supervisor();
+		await sup.start("agent");
+		sup.markFinished(3);
+		expect(sup.state().endReason).toBe("rate_limited");
+		await sup.start("agent");
+		expect(sup.state().endReason).toBeNull();
+		sup.markFinished(1);
+		expect(sup.state().endReason).toBe("provider_failed");
+	});
+
 	it("pause is a no-op when already paused (not an error)", async () => {
 		const { sup, run } = supervisor();
 		await sup.start("agent");
 		await sup.pause();
 		await expect(sup.pause()).resolves.toBeUndefined();
-		expect(run.paused).toBe(1);
+		// 确认式投递：第二次按 Pause 重新送达一次（幂等 rcon，无害），不再早退。
+		expect(run.paused).toBe(2);
 	});
 
 	it("emits state changes so the dashboard can react", async () => {
@@ -174,6 +238,10 @@ describe("暂停归因", () => {
 		const hooks: { pause?: () => void; resume?: () => void } = {};
 		const sup = new RunSupervisor({
 			start: async (_mode, h) => {
+				// 已启动的 run 必须给出控制钩子（没有钩子时 pause 是明确拒绝，
+				// 见上面的 startup-window 用例）——这里给真实空实现。
+				h.pause = () => undefined;
+				h.resume = () => undefined;
 				hooks.pause = h.pause;
 				hooks.resume = h.resume;
 			},

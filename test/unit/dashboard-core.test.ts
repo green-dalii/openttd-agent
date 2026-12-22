@@ -288,6 +288,7 @@ describe("session store", () => {
 					faults: 0,
 				},
 				recentRuntimeIssues: [],
+				providerRetry: null,
 				recentThinking: [],
 				brain: { provider: "p", model: "m", kind: "real" },
 			});

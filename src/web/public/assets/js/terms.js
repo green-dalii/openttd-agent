@@ -163,6 +163,13 @@ window.I18nTerms = {
 	   服务端拥有措辞（一份），前端按 **id** 翻（见 i18n.test.ts 的守卫）。
 	   命名空间与 `metric.<id>` 分开：这是**另一份**服务端目录（配对臂读数）。 */
 	/* 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论。 */
+	/* 这局为何结束（supervisor 按 exitCode 派生 endReason id；2026-12-22）。 */
+	"runEnd.rate_limited": "这一局因配额限流结束 —— 等配额恢复后重新开一局",
+	"runEnd.provider_failed": "这一局因模型连接失败结束（重试多次仍连不上）—— 连接恢复后重新开一局",
+	"runEnd.completed": "这一局已正常结束",
+	/* provider 退避重试中（telemetry.providerRetry；数字单独渲染，这里只有词）。 */
+	"providerRetry.title": "模型连接失败，框架正在退避重试",
+	"providerRetry.nextAt": "下一次尝试",
 	/* 路线特征组的成熟度（服务端判：测到利润的事实够不够数）。 */
 	"routeFeatures.mature": "样本充足",
 	"routeFeatures.immature": "测到的还太少",

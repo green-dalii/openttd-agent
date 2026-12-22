@@ -42,16 +42,29 @@ export interface RunStatus {
 	pausedBy?: "dashboard" | "agent" | null;
 	/** 暂停发生的时刻（ms epoch）。 */
 	pausedAt?: number | null;
+	/**
+	 * 这局为何结束（2026-12-22 真机事故）：provider 失败停局后页面只剩冻结的
+	 * 旧会话 + 看门狗「没有运行数据进来」，看不出是**已结束**还是卡死。
+	 * 由 exitCode 派生（`3`=配额限流、`1`=provider 失败），页面按 id 翻。
+	 */
+	endReason?: "rate_limited" | "provider_failed" | "completed" | null;
 }
 
 /** Controls a running run must expose to the supervisor. */
 export interface RunHooks {
 	/** Ask the run to shut down gracefully (finalizes as `aborted`). */
 	stop?: () => void;
-	/** Pause the game (rcon pause) and stop the decision cadence. */
-	pause?: () => void;
-	/** Resume the game and the decision cadence. */
-	resume?: () => void;
+	/**
+	 * Pause the game (rcon pause) and stop the decision cadence.
+	 *
+	 * Return `false` when the command was NOT delivered — the supervisor then
+	 * refuses to claim the run is paused (2026-12-22: the page said "paused"
+	 * while the world kept running, because state used to be set on assumption).
+	 * `void`/`true` = delivered (or legacy hooks that cannot report).
+	 */
+	pause?: () => Promise<boolean | void> | boolean | void;
+	/** Resume the game and the decision cadence. Same delivery contract as pause. */
+	resume?: () => Promise<boolean | void> | boolean | void;
 	/** Called by the run when it has fully finished. */
 	/**
 	 * The run has ended. The code says **how** it ended (`0` normal, `3` the
@@ -104,6 +117,7 @@ export class RunSupervisor {
 		startedAt: null,
 		error: null,
 		exitCode: null,
+		endReason: null,
 	};
 	private hooks: RunHooks = {};
 	/** Waiters for "the run has finished" (the plan queue's cells). */
@@ -136,7 +150,7 @@ export class RunSupervisor {
 			throw new Error(`a run is already running (mode=${this.cur.mode})`);
 		}
 		this.finished = false;
-		this.set({ state: "starting", mode, sessionId: null, startedAt: null, error: null });
+		this.set({ state: "starting", mode, sessionId: null, startedAt: null, error: null, endReason: null });
 		const hooks: RunHooks = {
 			onStopped: (exitCode) => this.markFinished(exitCode),
 		};
@@ -183,22 +197,39 @@ export class RunSupervisor {
 		this.hooks.stop?.();
 	}
 
-	/** Pause the game + the decision cadence. Idempotent. */
+	/**
+	 * Pause the game + the decision cadence.
+	 *
+	 * Confirmed delivery (2026-12-22): the state only becomes `paused` when
+	 * the run reports the rcon pause was delivered. A failed delivery throws
+	 * and leaves the state untouched — the page must never claim "paused"
+	 * over a world that is still running. Re-pressing Pause while already
+	 * paused re-delivers (idempotent) instead of early-returning, so a first
+	 * silent failure stays recoverable from the UI; `pausedBy` keeps its
+	 * first writer either way.
+	 */
 	async pause(by: "dashboard" | "agent" = "dashboard"): Promise<void> {
 		if (!this.canControl()) throw new Error("no run to pause");
-		if (this.cur.state === "paused") {
-			// 已经停了：**不要**改写来源——第一个让它停的人才是原因。
-			return;
+		// 没有钩子 = run 还没接上控制通道（启动窗口期）：明确拒绝，而不是
+		// 把"没钩子"当成"已投递"置 paused（2026-12-22 真机复现）。
+		if (typeof this.hooks.pause !== "function") {
+			throw new Error("pause is not available yet (the run is still starting)");
 		}
-		this.hooks.pause?.();
+		const delivered = await this.hooks.pause();
+		if (delivered === false) throw new Error("pause command was not delivered to the game");
+		if (this.cur.state === "paused") return; // 归因不覆盖（第一个让它停的才是原因）
 		this.set({ state: "paused", pausedBy: by, pausedAt: Date.now() });
 	}
 
-	/** Resume. Idempotent. */
+	/** Resume. Same confirmed-delivery contract as pause(). */
 	async resume(): Promise<void> {
 		if (!this.canControl()) throw new Error("no run to resume");
 		if (this.cur.state === "running") return;
-		this.hooks.resume?.();
+		if (typeof this.hooks.resume !== "function") {
+			throw new Error("resume is not available yet (the run is still starting)");
+		}
+		const delivered = await this.hooks.resume();
+		if (delivered === false) throw new Error("resume command was not delivered to the game");
 		this.set({ state: "running", pausedBy: null, pausedAt: null });
 	}
 
@@ -230,6 +261,10 @@ export class RunSupervisor {
 			startedAt: null,
 			error: null,
 			exitCode,
+			pausedBy: null,
+			pausedAt: null,
+			endReason:
+				exitCode === 3 ? "rate_limited" : exitCode === 1 ? "provider_failed" : exitCode === 0 ? "completed" : null,
 		});
 	}
 

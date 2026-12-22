@@ -80,6 +80,24 @@
       </div>
     </section>
 
+    <!-- provider 退避重试中：说清"在重试"而不是让页面看起来卡死（2026-12-22）。
+         数字单独渲染（计数与时刻），词走 term 表。 -->
+    <section class="notice err" x-show="providerRetryInfo().show">
+      <div class="notice-body">
+        <strong x-text="providerRetryInfo().title"></strong>
+        <span class="dim"> · </span><span x-text="providerRetryInfo().count"></span>
+        <span class="dim"> · </span><span x-text="providerRetryInfo().next"></span>
+        <div class="dim" x-show="providerRetryInfo().error" x-text="providerRetryInfo().error"></div>
+      </div>
+    </section>
+
+    <!-- 这局已结束且不是正常结束：说清原因与下一步（重新开局），不让冻结的旧会话冒充"还在跑"。 -->
+    <section class="notice" x-show="runEndInfo().show">
+      <div class="notice-body">
+        <strong x-text="runEndInfo().text"></strong>
+      </div>
+    </section>
+
     <!-- ========================= COLD START =========================
          什么数据都没有时，页面**只回答一个问题**：我现在能做什么。
          以前这里铺 8 个破折号 + 一条红色 "WORLD frozen"，首屏像坏了

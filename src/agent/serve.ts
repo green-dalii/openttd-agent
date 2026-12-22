@@ -524,14 +524,16 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 				resolveRunOptions(opts, web, {
 					onReady: (h: {
 						stop: () => void;
-						pause: () => void;
-						resume: () => void;
+						pause: () => Promise<boolean> | boolean;
+						resume: () => Promise<boolean> | boolean;
+						sessionId?: string;
 						fullData?: (kind: "industries" | "cargo") => Promise<unknown>;
 					routeDiagnosis?: (job?: number) => Promise<unknown>;
 					}) => {
 						hooks.stop = h.stop;
 						hooks.pause = h.pause;
 						hooks.resume = h.resume;
+						if (h.sessionId) supervisor.setSessionId(h.sessionId);
 						hooks.fullData = h.fullData;
 						hooks.routeDiagnosis = h.routeDiagnosis;
 					},

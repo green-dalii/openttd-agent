@@ -443,6 +443,8 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 				consecutiveFailures += 1;
 				ctx.telemetry.noteActionOutcome?.(false);
 				const backoff = failureBackoffMs(consecutiveFailures);
+				// 页面要看得见"在退避重试"而不是静默卡住（2026-12-22 事故）。
+				ctx.telemetry.noteProviderFailure?.(consecutiveFailures, MAX_CONSECUTIVE_FAILURES, backoff, failure.message);
 				console.log(
 					`[agent] the model call failed (${consecutiveFailures}/${MAX_CONSECUTIVE_FAILURES}): ` +
 						`${failure.message} - retrying in ${Math.round(backoff / 1000)}s`,
@@ -504,6 +506,7 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 				continue;
 			}
 			consecutiveFailures = 0;
+			ctx.telemetry.noteProviderRecovered?.();
 			// The model answered: this is one action of the budget (D137/D148).
 			ctx.scheduler.markAnswered();
 			ctx.telemetry.noteActionOutcome?.(true);

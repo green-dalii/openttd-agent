@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- **Pause/resume now confirm delivery; the page can no longer claim "paused" over a running world.** Three defects stacked (2026-12-22 live incident: Pause did nothing, Resume did nothing, the page sat frozen on a dead run): the runner's pause hook was fire-and-forget, so the supervisor set `paused` on assumption; during the startup window the hook was not wired yet and "no hook" counted as delivered, so an early click showed paused with zero rcon lines in the log (reproduced live); and a provider-failure stop left only an exit code with the error cleared, so the frozen last session plus the watchdog text read as "stuck" instead of "ended". Fixes: hooks return whether the rcon command was delivered and the supervisor only transitions on success (no hook yet = explicit 409 "not available yet"; re-pressing Pause re-delivers instead of early-returning); telemetry publishes the provider-retry state (attempt n of max, next attempt time, last error) and the Live page shows it while backing off; the supervisor derives an `endReason` (rate_limited / provider_failed) from the exit code and the page names it with the next step. The dead `setSessionId` is finally wired: the runner reports its session id through `onReady`.
+
+
 - **The Sessions page shows the route feature groups.** A read-only ROUTE FEATURES panel lists each world-independent group (kind+cargo) with fact and measured counts, mean year-to-date profit with its bootstrap interval, completion share, and delivered attributed/unattributed counts. The server aggregates from the union of the ledger dirs' route facts, deduped by the ledger's own fact key (a dose fact restored into many arms counts once); immature groups are labelled as such and carry no interval. Verified in a real browser against a real run's facts, and by `dashboard:smoke`.
 
 

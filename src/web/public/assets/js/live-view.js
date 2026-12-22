@@ -2320,6 +2320,38 @@
         };
       },
 
+      /**
+       * Provider 退避重试中（telemetry.providerRetry，服务端给的事实）：
+       * 数字单独成段（句子里带数字就没法整串翻译——与 verdict 同一条规则）。
+       */
+      providerRetryInfo() {
+        void this.localeTick;
+        const pr = this.telemetry && this.telemetry.providerRetry;
+        if (!pr || !(Number(pr.consecutiveFailures) > 0)) {
+          return { show: false, title: "", count: "", next: "", error: "" };
+        }
+        return {
+          show: true,
+          title: U.term("providerRetry.title", "The model connection failed; the framework is backing off and retrying"),
+          count: `${U.fmtInt(pr.consecutiveFailures)} / ${U.fmtInt(pr.maxFailures)}`,
+          next: `${U.term("providerRetry.nextAt", "next attempt at")} ${U.fmtClock(pr.nextRetryAtMs)}`,
+          error: String(pr.lastError || ""),
+        };
+      },
+
+      /** 这局为何结束（supervisor 的 endReason，idle 时才说；completed 不打扰）。 */
+      runEndInfo() {
+        void this.localeTick;
+        const r = this.run;
+        const id = r && r.state === "idle" ? r.endReason : null;
+        if (!id || id === "completed") return { show: false, text: "" };
+        const fallback =
+          id === "rate_limited"
+            ? "This run ended: provider quota exhausted — start a new run when the quota recovers."
+            : "This run ended: the model connection kept failing — start a new run once it is back.";
+        return { show: true, text: U.term(`runEnd.${id}`, fallback) };
+      },
+
       /** Run-control state for the header pills and buttons. */
       runState() {
         return (this.run && this.run.state) || "idle";

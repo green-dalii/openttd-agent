@@ -115,6 +115,18 @@ export interface TelemetrySnapshot {
 	action: { budget: number | null; answers: number; failures: number };
 	/** Most recent retries/faults, newest last (bounded; messages only, no payloads). */
 	recentRuntimeIssues: { ts: number; kind: "retry" | "fault"; message: string }[];
+	/**
+	 * While the provider is failing and the loop is backing off, the current
+	 * retry state (2026-12-22 真机事故：退避 15s→300s 期间页面没有任何"在重试"
+	 * 的事实，owner 只能看到 agent 不动 ⇒ 以为卡死）。
+	 * null = 没有正在重试（正常或已恢复）。
+	 */
+	providerRetry: {
+		consecutiveFailures: number;
+		maxFailures: number;
+		nextRetryAtMs: number;
+		lastError: string;
+	} | null;
 	recentThinking: { turn: number; ts: number; text: string }[];
 	brain: {
 		provider: string | null;
@@ -354,6 +366,26 @@ export class Telemetry {
 	 * 失败（限流/网络）**不是动作** ⇒ 不消耗预算（D148）；但它要被数出来，
 	 * 否则"这一局做了 12 个动作"会掩盖"其中 7 次是限流"。
 	 */
+	private providerRetryState: TelemetrySnapshot["providerRetry"] = null;
+
+	/** Provider failed again: publish the retry state (page shows "retrying", not "hung"). */
+	noteProviderFailure(consecutiveFailures: number, maxFailures: number, backoffMs: number, lastError: string): void {
+		this.providerRetryState = {
+			consecutiveFailures,
+			maxFailures,
+			nextRetryAtMs: Date.now() + Math.max(0, backoffMs),
+			lastError,
+		};
+		this.touch();
+	}
+
+	/** The provider answered again: clear the retry state. */
+	noteProviderRecovered(): void {
+		if (this.providerRetryState === null) return;
+		this.providerRetryState = null;
+		this.touch();
+	}
+
 	noteActionOutcome(answered: boolean): void {
 		if (answered) this.actionAnswers += 1;
 		else this.actionFailures += 1;
@@ -493,6 +525,7 @@ export class Telemetry {
 				failures: this.actionFailures,
 			},
 			recentRuntimeIssues: this.runtimeIssues.map((i) => ({ ...i })),
+			providerRetry: this.providerRetryState ? { ...this.providerRetryState } : null,
 			recentThinking: this.recentThinking.map((r) => ({ ...r })),
 			brain: { ...this.brain },
 		};

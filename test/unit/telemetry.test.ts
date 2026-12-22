@@ -317,6 +317,23 @@ describe("Telemetry — bookkeeping + robustness", () => {
 	});
 });
 
+describe("provider retry state（失败时页面要看得见在重试、不是卡死）", () => {
+	it("noteProviderFailure 后 snapshot 带计数与下次重试时刻；成功后清除", () => {
+		const t = new Telemetry();
+		expect(t.snapshot().providerRetry).toBeNull();
+		const before = Date.now();
+		t.noteProviderFailure(2, 6, 30_000, "Connection error.");
+		const snap = t.snapshot();
+		expect(snap.providerRetry?.consecutiveFailures).toBe(2);
+		expect(snap.providerRetry?.maxFailures).toBe(6);
+		expect(snap.providerRetry?.lastError).toBe("Connection error.");
+		expect(snap.providerRetry!.nextRetryAtMs).toBeGreaterThanOrEqual(before + 30_000);
+		expect(snap.providerRetry!.nextRetryAtMs).toBeLessThanOrEqual(Date.now() + 30_000);
+		t.noteProviderRecovered();
+		expect(t.snapshot().providerRetry).toBeNull();
+	});
+});
+
 describe("runtime issues (D6b)", () => {
 	it("counts retries and faults, and keeps the newest few", () => {
 		const t = new Telemetry();
