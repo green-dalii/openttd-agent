@@ -909,3 +909,33 @@ details.panel[open] .oc-summary::after { content: "▾"; }
   .panel { padding: 14px 14px; }
   .grid.two, .grid.split-12 { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------ History v3 (verdict + paired) ------------------------------ */
+.memory-verdict { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start; }
+.memory-verdict .vcard { margin: 0; }
+.mv-arms { min-width: 0; }
+.arm-table th { text-align: right; }
+.arm-table td:first-child { color: var(--muted); width: auto; }
+.arm-table td { padding-top: 7px; padding-bottom: 7px; }
+.paired-wrap { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
+.paired-wrap .panel-head { margin-top: 12px; }
+.paired-grid { align-items: stretch; }
+.paired-card { background: var(--bg-sunken); padding: 12px 14px; }
+.paired-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.paired-card .vcard { margin: 8px 0 4px; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 10px 0 8px; }
+.stat-grid > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.stat-grid dt { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.stat-grid dd { margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+@media (max-width: 900px) { .memory-verdict { grid-template-columns: 1fr; } }
+
+/* ------------------------------ Configure v3 ------------------------------ */
+.cfg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+.cfg-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cfg-side { display: flex; flex-direction: column; gap: 16px; min-width: 0;
+  position: sticky; top: calc(var(--header-h, 53px) + 14px); }
+.cfg-side .panel-head { margin-bottom: 8px; }
+@media (max-width: 1100px) {
+  .cfg-grid { grid-template-columns: 1fr; }
+  .cfg-side { position: static; }
+}

@@ -34,7 +34,7 @@
         <h2>Compare two models</h2>
         <span class="dim">pick two to get the paired verdict on the same seeds</span>
       </div>
-      <div class="actions">
+      <div class="actions" x-show="modelNames().length >= 2">
         <template x-for="m in modelNames()" :key="'pick-' + m">
           <label class="check">
             <input type="checkbox" :value="m" x-model="picked" />
@@ -46,6 +46,11 @@
         </button>
         <span class="form-msg" x-show="picked.length !== 2" x-text="'pick exactly two models (' + picked.length + ' picked)'"></span>
       </div>
+      <!-- 只有一个模型时，复选框 + 灰按钮看起来像坏了（点不了、也没说为什么）：
+           直接说清缺什么、去哪做。两个模型时这行隐藏。 -->
+      <p class="hint" x-show="modelNames().length < 2">
+        Only one model has finished runs so far — a side-by-side comparison needs a second model. Plan a run with another model below.
+      </p>
       <div class="cmp-divider" role="separator"></div>
       <div class="cmp-subhead">
         <span class="cmp-subhead-t">Which question</span>
@@ -261,6 +266,54 @@
       </div>
       <!-- The numbers come from the scorecard (server-side). A missing reading
            reads "not measured" — the page never turns it into a zero. -->
+      <!-- 精简后的模型行：四轴的数值已经在上面的图里（同一数字不在一页出现两次）；
+           这里只留图上没有的：局数/被排除数、结局类别、成长判决卡、口径说明。 -->
+      <div class="tbl-wrap">
+        <table class="kv cmp-table">
+          <thead>
+            <tr>
+              <th>Model</th><th>Runs</th><th>Excluded</th><th>Outcomes</th><th>Growth</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="row in modelRows()" :key="row.model">
+              <tr>
+                <td>
+                  <div class="cmp-model" x-text="row.model"></div>
+                  <div class="dim cmp-sub" x-show="row.requested && row.requested !== row.model"
+                       x-text="'requested: ' + row.requested"></div>
+                  <div class="dim cmp-sub" x-show="row.splitKnown && row.splitMeasure" x-text="row.splitMeasure"></div>
+                </td>
+                <td x-text="row.runs"></td>
+                <td x-text="row.excluded"></td>
+                <td>
+                  <div class="cmp-oc-row" x-show="row.outcomes.length">
+                    <template x-for="o in row.outcomes" :key="'oc-' + o.code">
+                      <span class="chip" :title="o.hint">
+                        <span x-text="o.label"></span><span class="dim" x-text="' ×' + o.count"></span>
+                      </span>
+                    </template>
+                  </div>
+                  <span class="dim" x-show="!row.outcomes.length">—</span>
+                </td>
+                <td>
+                  <template x-if="row.growthCard">
+                    <div class="vcard">
+                      <div class="vcard-head">
+                        <span class="vcard-state" :class="row.growthCard.state" x-text="row.growthCard.stateWord"></span>
+                        <span class="vcard-word" :class="row.growthCard.tone" x-text="row.growthCard.word"></span>
+                      </div>
+                      <div class="vcard-why" x-show="row.growthNeed" x-text="row.growthNeed"></div>
+                      <div class="vcard-next" x-show="row.growthNextStep" x-text="row.growthNextStep"></div>
+                    </div>
+                  </template>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
       <!-- 归一化读数（阶段 D）：每条线 / 每辆车。
            **单独一张表**：它们的单位（每条线 / 每辆车）与上面四轴（每游戏日）
            不同 ⇒ 共用一把尺子就是撒谎。一条线都没建的局在这四条轴上**不可比**
@@ -345,55 +398,6 @@
           </tbody>
         </table>
       </div>
-
-      <!-- 精简后的模型行：四轴的数值已经在上面的图里（同一数字不在一页出现两次）；
-           这里只留图上没有的：局数/被排除数、结局类别、成长判决卡、口径说明。 -->
-      <div class="tbl-wrap">
-        <table class="kv cmp-table">
-          <thead>
-            <tr>
-              <th>Model</th><th>Runs</th><th>Excluded</th><th>Outcomes</th><th>Growth</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template x-for="row in modelRows()" :key="row.model">
-              <tr>
-                <td>
-                  <div class="cmp-model" x-text="row.model"></div>
-                  <div class="dim cmp-sub" x-show="row.requested && row.requested !== row.model"
-                       x-text="'requested: ' + row.requested"></div>
-                  <div class="dim cmp-sub" x-show="row.splitKnown && row.splitMeasure" x-text="row.splitMeasure"></div>
-                </td>
-                <td x-text="row.runs"></td>
-                <td x-text="row.excluded"></td>
-                <td>
-                  <div class="cmp-oc-row" x-show="row.outcomes.length">
-                    <template x-for="o in row.outcomes" :key="'oc-' + o.code">
-                      <span class="chip" :title="o.hint">
-                        <span x-text="o.label"></span><span class="dim" x-text="' ×' + o.count"></span>
-                      </span>
-                    </template>
-                  </div>
-                  <span class="dim" x-show="!row.outcomes.length">—</span>
-                </td>
-                <td>
-                  <template x-if="row.growthCard">
-                    <div class="vcard">
-                      <div class="vcard-head">
-                        <span class="vcard-state" :class="row.growthCard.state" x-text="row.growthCard.stateWord"></span>
-                        <span class="vcard-word" :class="row.growthCard.tone" x-text="row.growthCard.word"></span>
-                      </div>
-                      <div class="vcard-why" x-show="row.growthNeed" x-text="row.growthNeed"></div>
-                      <div class="vcard-next" x-show="row.growthNextStep" x-text="row.growthNextStep"></div>
-                    </div>
-                  </template>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-      </div>
     </section>
 
     <!-- ===================== ①b what the runs ended up being =====================
@@ -427,7 +431,7 @@
          The picker lives here ALWAYS: putting it inside the "only when there is
          a comparison" branch made the page a dead end (the controls were
          invisible, so no comparison could ever be asked for). -->
-    <section class="panel" x-show="!loading && !error && hasRuns()">
+    <section class="panel" x-show="!loading && !error && (comparison() || picked.length === 2)">
       <div class="panel-head">
         <h2>Paired comparison <span class="dim">paired differences on the same seeds</span></h2>
         <span class="dim" x-text="comparison() ? (comparison().modelA + ' vs ' + comparison().modelB) : ''"></span>
@@ -496,14 +500,14 @@
         <h2>Excluded runs <span class="dim">counted by reason</span></h2>
         <span class="dim" x-text="'dropped runs are not a smaller sample, they are a different question'"></span>
       </div>
-      <div class="kpis">
-        <template x-for="e in exclusionRows()" :key="e.reason">
-          <div class="kpi">
-            <div class="kpi-k" x-text="e.reason"></div>
-            <div class="kpi-v" x-text="e.count"></div>
-          </div>
-        </template>
-      </div>
+      <table class="kv">
+        <thead><tr><th>Reason</th><th class="num">Runs</th></tr></thead>
+        <tbody>
+          <template x-for="e in exclusionRows()" :key="e.reason">
+            <tr><td x-text="e.reason"></td><td class="num" x-text="e.count"></td></tr>
+          </template>
+        </tbody>
+      </table>
     </section>
 
     <!-- ===================== ④ the runs ===================== -->

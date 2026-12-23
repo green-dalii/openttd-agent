@@ -226,6 +226,7 @@ window.I18nMessages = {
 
     /* ---- Configure 页 ---- */
     "Choose how the agent thinks": "选择 agent 怎么想",
+    "provider, model, and the knobs of the next run": "provider、模型，以及下一局的旋钮",
     "Model selection": "模型选择",
     "Credentials": "凭据",
     "Where this is stored": "存在哪里",
@@ -259,6 +260,8 @@ window.I18nMessages = {
        动态字面量（JS 渲染出来的）与服务端词汇（结局类、问题码）另批处理。 */
     "Compare — openttd-agent": "比较 — openttd-agent",
     "Compare two models": "比较两个模型",
+    "Only one model has finished runs so far — a side-by-side comparison needs a second model. Plan a run with another model below.":
+      "目前只有一个模型有已完成的运行 —— 并排比较需要第二个模型。请在下方用另一个模型规划一次运行。",
     "pick two to get the paired verdict on the same seeds": "选两个模型，在同一批 seed 上拿配对判定",
     "Compare the two": "比较这两个",
     "Which question": "回答的是哪个问题",
@@ -303,7 +306,7 @@ window.I18nMessages = {
     "what the next run will use — resolved by the server, not by this page": "下一局会用什么 —— 由服务端解析，不是这一页算的",
     "Resolving…": "解析中…",
     "Starting…": "启动中…",
-    "An empty field keeps the server's own setting. The knobs travel with the Start request, so the run and the preview below always describe the same thing.":
+    "An empty field keeps the server's own setting. The knobs travel with the Start request, so the run and the preview always describe the same thing.":
       "留空就沿用服务端自己的设置。旋钮会跟着 Start 请求一起走，所以下面这个预览和真正开跑的那一局说的是同一件事。",
     "openttd-agent · run": "openttd-agent · 运行",
     "Connection": "连接",

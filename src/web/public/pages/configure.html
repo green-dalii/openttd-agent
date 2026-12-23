@@ -30,12 +30,11 @@
 </header>
 
 <main>
-  <!-- ============================ SUMMARY ============================
-       页面唯一的主角："下一局会用什么"（审计 A13）。四个值全部来自服务端预览，
-       页面不重算。空选择时写 not configured / not measured，而不是红色错误。 -->
-  <!-- 下一局摘要带：与 Live/History 同一形态（2026-12-22 第二轮）。
-       原为四张卡片，模型名在卡片里被挤成两行；数据带里数值占主导、标签退后。 -->
-  <section class="headline-strip" id="next-run-summary" aria-label="what the next run would use">
+
+    <div class="group intro"><h2>Configure</h2><div class="rule"></div>
+      <span class="dim">provider, model, and the knobs of the next run</span></div>
+
+<section class="headline-strip" id="next-run-summary" aria-label="what the next run would use">
     <template x-for="t in summaryTiles()" :key="t.k">
       <div class="hl-item">
         <span class="hl-k" x-text="t.k"></span>
@@ -44,11 +43,15 @@
       </div>
     </template>
   </section>
-  <div class="group"><h2>Choose how the agent thinks</h2><div class="rule"></div></div>
 
-  <section class="grid split-12">
-    <!-- left: the actual controls -->
-    <div class="panel">
+    <!-- Two-column workspace (2026-12-23 v3): the form on the left, the
+         server-resolved next run always visible on the right. The old page
+         spread the same fields across four panels and left a tall empty
+         column next to the credentials block. -->
+    <section class="cfg-grid">
+      <div class="cfg-main">
+        <section class="panel">
+
       <div class="panel-head">
         <h2>Model selection</h2>
         <div id="p-mode"></div>
@@ -154,51 +157,15 @@
                 @click="clearKey()">Clear stored key</button>
         <span class="form-msg" :class="msg.kind" x-text="msg.text"></span>
       </div>
-    </div>
+    
+        </section>
 
-    <!-- right: credentials only. The resolved model/API/context rows live in
-         the Next-run preview below (one fact, one place — 2026-12-22 audit:
-         the same six rows were printed twice on this page). -->
-    <div class="panel">
-      <div class="panel-head"><h2>Credentials</h2></div>
-      <!-- 实现细节折叠：文件路径与权限是开发者信息，不该和业务表单同层（审计 A14）。 -->
-      <details class="evidence">
-        <summary>Where this is stored <span class="dim">files and precedence</span></summary>
-        <p class="hint">
-          Selection → <code>&lt;OPENTTD_DATA_DIR&gt;/llm.json</code><br />
-          Keys → <code>credentials.json</code> (same directory, mode 0600)<br />
-          Explicit <code>LLM_*</code> environment variables always win over both files.
-        </p>
-      </details>
-      <h3>Ready providers</h3>
-      <p class="hint">Providers whose key is already present in this machine's environment — no pasting needed.</p>
-      <div class="scroll-y">
-        <table class="kv" x-show="readyProviders().length">
-          <template x-for="p in readyProviders()" :key="p.id">
-            <tr>
-              <td><code x-text="p.id"></code></td>
-              <td class="num"><span class="badge ok"
-                x-text="p.auth.source === 'env' ? (p.auth.envVar || 'env') : 'stored key'"></span></td>
-            </tr>
-          </template>
-        </table>
-        <p class="hint" x-show="!readyProviders().length">
-          None yet — pick a provider and paste a key, or export one in your shell.
-        </p>
-        <p class="empty" x-show="catalogError" x-text="catalogError"></p>
-      </div>
-    </div>
-  </section>
+        <section class="panel" id="run-settings">
+          <div class="panel-head">
+            <h2>Run settings</h2>
+            <span class="dim">what the next run will use — resolved by the server, not by this page</span>
+          </div>
 
-  <!-- ========================= RUN KNOBS + PREVIEW =========================
-       "下一次会用什么" —— 旋钮 + 服务端解析出来的预览（B2）。
-       预览里的每一个值都来自 `/api/run/preview` 的回答；页面不自己算 manifest
-       （页面抄一份规则就会和跑的时候漂移）。 -->
-  <div class="group" id="run-settings"><h2>Run settings</h2><div class="rule"></div>
-    <span class="dim">what the next run will use — resolved by the server, not by this page</span></div>
-  <section class="grid split-12">
-    <div class="panel">
-      <div class="panel-head"><h2>Run knobs</h2></div>
       <!-- The knob fields come from the view module (one place), not from the
            template. `x-for` MUST sit on a <template>: on a plain element the
            loop variable is not in scope for that element's OWN directives
@@ -253,11 +220,15 @@
       </div>
       <p class="hint">
         An empty field keeps the server's own setting. The knobs travel with the
-        Start request, so the run and the preview below always describe the same thing.
+        Start request, so the run and the preview always describe the same thing.
       </p>
-    </div>
+    
+        </section>
+      </div>
 
-    <div class="panel">
+      <aside class="cfg-side">
+        <section class="panel">
+
       <div class="panel-head"><h2>Next run</h2></div>
       <p class="hint" :class="previewStatus().kind" x-text="previewStatus().text"></p>
       <table class="kv">
@@ -275,8 +246,42 @@
           </p>
         </template>
       </div>
-    </div>
-  </section>
+    
+        </section>
+
+        <section class="panel">
+    
+      <div class="panel-head"><h2>Credentials</h2></div>
+      <!-- 实现细节折叠：文件路径与权限是开发者信息，不该和业务表单同层（审计 A14）。 -->
+      <details class="evidence">
+        <summary>Where this is stored <span class="dim">files and precedence</span></summary>
+        <p class="hint">
+          Selection → <code>&lt;OPENTTD_DATA_DIR&gt;/llm.json</code><br />
+          Keys → <code>credentials.json</code> (same directory, mode 0600)<br />
+          Explicit <code>LLM_*</code> environment variables always win over both files.
+        </p>
+      </details>
+      <h3>Ready providers</h3>
+      <p class="hint">Providers whose key is already present in this machine's environment — no pasting needed.</p>
+      <div class="scroll-y">
+        <table class="kv" x-show="readyProviders().length">
+          <template x-for="p in readyProviders()" :key="p.id">
+            <tr>
+              <td><code x-text="p.id"></code></td>
+              <td class="num"><span class="badge ok"
+                x-text="p.auth.source === 'env' ? (p.auth.envVar || 'env') : 'stored key'"></span></td>
+            </tr>
+          </template>
+        </table>
+        <p class="hint" x-show="!readyProviders().length">
+          None yet — pick a provider and paste a key, or export one in your shell.
+        </p>
+        <p class="empty" x-show="catalogError" x-text="catalogError"></p>
+      </div>
+    
+        </section>
+      </aside>
+    </section>
 </main>
 </div>
 
