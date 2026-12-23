@@ -97,6 +97,19 @@
     return known.length ? known.map((x) => `${x.label} ${x.text}`).join(" · ") : "nothing measurable yet";
   }
 
+  /**
+   * The same effect readings as `summary(row)`, as structured parts so the
+   * template can lay out each label/value pair (one row of quiet pills) instead
+   * of a run-on sentence with middots.
+   */
+  function summaryParts(row) {
+    const e = effect(row);
+    if (!e) return [{ label: "", text: "no later reading yet", known: false }];
+    const known = e.filter((x) => x.known && x.label !== "Game days");
+    if (!known.length) return [{ label: "", text: "nothing measurable yet", known: false }];
+    return known.map((x) => ({ label: x.label, text: x.text, known: x.known }));
+  }
+
   /** The rows of the page, newest first (the server already ordered them). */
   function rows(page) {
     if (!page || !Array.isArray(page.rows)) return [];
@@ -118,6 +131,7 @@
     effect,
     headline,
     summary,
+    summaryParts,
     rows,
     hasMore,
     formatNumber,

@@ -160,6 +160,39 @@ function fmtMoney(n) {
   return `${sign}£${compact(Math.abs(v), 2)}`;
 }
 
+/**
+ * Y-axis money label with enough precision to tell adjacent ticks apart.
+ *
+ * fmtMoney compacts to two decimals ("£3.79M"); on a chart whose range is a few
+ * thousand pounds, several ticks round to the same string. The axis keeps up to
+ * three decimals and trims trailing zeros, while the legend and big number keep
+ * the friendlier fmtMoney.
+ */
+function fmtMoneyAxis(n, ticks) {
+  if (isBlank(n)) return "—";
+  const v = finite(n);
+  if (v === null) return "—";
+  const list = Array.isArray(ticks) ? ticks.map((t) => finite(t)).filter((t) => t !== null) : [];
+  const scaleOf = (absMax) => (absMax >= 1e9 ? { div: 1e9, unit: "B" } : absMax >= 1e6 ? { div: 1e6, unit: "M" } : absMax >= 1e3 ? { div: 1e3, unit: "k" } : { div: 1, unit: "" });
+  const absMax = Math.max(Math.abs(v), ...list.map((t) => Math.abs(t)));
+  const { div, unit } = scaleOf(absMax);
+  // One decimal count for the whole tick list: the smallest d for which all
+  // rounded tick labels are distinct (so a £5k step on a £3.8M cash chart
+  // prints 3.817M / 3.813M instead of rounding every tick to 3.82M).
+  let decimals = unit === "k" ? 2 : absMax >= 100 ? 0 : 2;
+  if (list.length > 1) {
+    const sorted = [...new Set(list.map((t) => Math.round((t / div) * 1e6) / 1e6))].sort((a, b) => a - b);
+    const steps = [];
+    for (let i = 1; i < sorted.length; i++) steps.push(Math.abs(sorted[i] - sorted[i - 1]));
+    const step = Math.min(...steps.filter((x) => x > 0));
+    if (Number.isFinite(step) && step > 0) {
+      decimals = Math.max(0, Math.min(4, Math.ceil(-Math.log10(step) + 1e-9)));
+    }
+  }
+  const sign = v < 0 ? "-" : "";
+  return `${sign}£${(Math.abs(v) / div).toFixed(decimals)}${unit}`;
+}
+
 function fmtTok(n) {
   const v = finite(n);
   return v === null || v === 0 ? "0" : compact(v, 1);
@@ -1415,7 +1448,7 @@ window.UI = {
   // dom
   $, esc,
   // format
-  fmtInt, fmtMoney, fmtTok, fmtCost, fmtCostKnown, fmtDuration, fmtAgo, fmtClock, fmtPct, fmtGameDate,
+  fmtInt, fmtMoney, fmtMoneyAxis, fmtTok, fmtCost, fmtCostKnown, fmtDuration, fmtAgo, fmtClock, fmtPct, fmtGameDate,
   deltaClass, deltaChip,
   // bars (one geometry for the whole dashboard)
   barDescriptor, barWidth, barSignedWidth, barFillClass,

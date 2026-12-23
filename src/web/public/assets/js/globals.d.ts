@@ -55,6 +55,7 @@ interface UiModule {
 	// format
 	fmtInt(v: any): string;
 	fmtMoney(v: any): string;
+	fmtMoneyAxis(v: any): string;
 	fmtTok(v: any): string;
 	fmtCost(v: any): string;
 	/**

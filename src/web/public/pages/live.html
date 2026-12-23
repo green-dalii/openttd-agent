@@ -159,11 +159,18 @@
     <!-- =========================== ② RESULT ===========================
          "公司赢了吗"：结果口径，**严格不含成本**（成本在 ⑤）。
          可下钻的卡片带 `.clickable` 与键盘可达（Enter/Space）——没有载荷的卡片不做成可点。 -->
+    <!-- HERO (2026-12-23 v3): the money curve and what the run is doing right now.
+         The chart takes the wide column; the run state sits beside it. Everything
+         else (result strip, routes, cargo) is full width below - a 360px rail
+         could not hold the cargo tables and left a dead column under them. -->
     <div class="live-grid">
       <div class="live-main">
-    <section class="panel run-curve" x-show="!companiesEmpty()">
+<section class="panel run-curve" x-show="!companiesEmpty()">
       <div class="panel-head">
-        <h2 id="cash-heading">Cash history</h2>
+        <div class="panel-title">
+          <h2 id="cash-heading">Cash history</h2>
+          <span class="dim" x-text="'showing ' + cashMetric"></span>
+        </div>
         <span class="cash-now" x-text="cashNowText()"></span>
         <div class="actions"><div x-ref="cashMetric"></div></div>
       </div>
@@ -173,6 +180,48 @@
         <span class="lg dim">dashed lines mark decisions</span> · <span class="lg dim">drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset</span>
       </div>
     </section>
+      </div>
+      <div class="live-rail">
+    <section class="panel now-panel">
+      <div class="panel-head">
+        <h2>Now</h2>
+        <span class="dim">is it running, and what is it doing</span>
+      </div>
+      <div class="now-grid">
+        <div class="now-cell">
+          <span class="now-k">Brain</span>
+          <span class="now-v" :class="brainIsReal ? '' : 'warn'" x-text="nowSummary().brain"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k">Last decision</span>
+          <span class="now-v" x-text="nowSummary().lastDecision || '—'"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k">Turns</span>
+          <span class="now-v" x-text="nowSummary().turns"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k" x-text="'Actions'"></span>
+          <span class="now-v" x-text="nowSummary().actions"></span>
+        </div>
+        <div class="now-cell">
+          <span class="now-k">Phase</span>
+          <span class="now-v" x-text="latestPhase()"></span>
+        </div>
+      </div>
+
+      <!-- 为什么没有进展：暂停归因 / 停滞告警（2026-09-23 事故）。
+           没有这句话时，页面在"agent 自己暂停了游戏"与"循环死了"两种情况下
+           都只显示 paused，owner 无从判断。 -->
+      <div class="now-intent">
+        <h3>Current goal</h3>
+        <p class="now-text" x-text="timelineGoal() || nowSummary().intent"></p>
+        <h3>Last action</h3>
+        <p class="now-text" x-text="nowSummary().action"></p>
+      </div>
+    </section>
+      </div>
+    </div>
 
     <!-- 结果带（2026-12-22 第二轮重构）：一张数据条，不再是六张卡片。
          原来的 CASH/INCOME 火花图与上方主图是同一条曲线画两遍（审计 F2）；
@@ -196,18 +245,6 @@
       </template>
     </section>
 
-    <!-- ===================== ② JUST HAPPENED =====================
-         因果时间线：一次决策一行，展开是 decision → tools → job/相位 → effect。
-         四段证据**由 job 连接**（D3a），不是按时间猜。
-         行的内容全部来自服务端 `/api/sessions/:id/timeline`；页面只画，不重算。 -->
-    <!-- =========================== ③ ROUTES ===========================
-         "它建了什么"。数据和后端 `snapshot.routes` 一一对应（GS 读数 × 路线账本）。
-         三条诚实规则（live-view.js routeRows 的注释）：incomePerDay=null 不是 0；
-         profitYtd=-1 显示 —；账本不知道 job 时两端显示 —（不猜城镇）。
-
-         **它从「诊断」折叠里提上来了**（2026-12-09 用户审计）：「它建了什么」是这一局
-         最重要的事实 ⇒ 不该藏在折叠里；每列还给一条**同一把尺子**的条 ⇒ 不用在
-         脑子里比大小（条 = 该列自己的最大值；**缺读数没有条**）。 -->
     <div class="group"><h2>Routes</h2><div class="rule"></div>
       <span class="dim">what it has built — and how each line is doing</span></div>
     <section class="panel">
@@ -322,55 +359,6 @@
             <p class="dim" x-show="d.errors.length" x-text="'the game could not read: ' + d.errors.join('; ')"></p>
           </div>
         </template>
-      </div>
-    </section>
-
-    <!-- ======================= ③c CARGO & INDUSTRY =======================
-         P1+P2（2026-09-25）。三种口径**必须分块**（SPEC §10.99）：
-         ① 产业侧上月产量/运量 —— 口径 = 所有公司（`GSIndustry.*`）
-         ② 产业样本（按产量取样，写明 largest N of M）
-         ③ 本公司交付 —— 口径 = `GSCargoMonitor` 的**货运交付到产业**（单轴累计，货运 F2）
-         比率由 view model 派生（生产=0 → "—"，不是 0%）。没有 GS 通道时显示"读不到"。
-
-         **它从「诊断」折叠里提上来了**（2026-12-09 用户审计）：资源与运输量是
-         这一局的另一半事实 ⇒ 不该藏在折叠里；产量与运量**共用一把尺子**（同单位，
-         吨）⇒ 读者能直接看出「运量比产量还多」（上月的库存也运走了）。 -->
-      </div>
-      <div class="live-rail">
-    <div class="group"><h2>Run</h2><div class="rule"></div>
-      <span class="dim">is it running, and what is it doing right now</span></div>
-    <section class="panel">
-      <div class="now-grid">
-        <div class="now-cell">
-          <span class="now-k">Brain</span>
-          <span class="now-v" :class="brainIsReal ? '' : 'warn'" x-text="nowSummary().brain"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k">Last decision</span>
-          <span class="now-v" x-text="nowSummary().lastDecision || '—'"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k">Turns</span>
-          <span class="now-v" x-text="nowSummary().turns"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k" x-text="'Actions'"></span>
-          <span class="now-v" x-text="nowSummary().actions"></span>
-        </div>
-        <div class="now-cell">
-          <span class="now-k">Phase</span>
-          <span class="now-v" x-text="latestPhase()"></span>
-        </div>
-      </div>
-
-      <!-- 为什么没有进展：暂停归因 / 停滞告警（2026-09-23 事故）。
-           没有这句话时，页面在"agent 自己暂停了游戏"与"循环死了"两种情况下
-           都只显示 paused，owner 无从判断。 -->
-      <div class="now-intent">
-        <h3>Current goal</h3>
-        <p class="now-text" x-text="timelineGoal() || nowSummary().intent"></p>
-        <h3>Last action</h3>
-        <p class="now-text" x-text="nowSummary().action"></p>
       </div>
     </section>
 
@@ -492,7 +480,6 @@
       <p class="empty" x-show="!industryRows().length" x-text="industryEmpty()"></p>
       </div>
     </section>
-      </div>
     </div>
 
     <div class="group"><h2>Just happened</h2><div class="rule"></div>
@@ -510,7 +497,14 @@
                 <span class="tl-turn" x-text="timelineHeadline(row).turn"></span>
                 <span class="tl-trigger" x-text="timelineHeadline(row).trigger"></span>
                 <span class="tl-date dim" x-text="timelineHeadline(row).date"></span>
-                <span class="tl-sum" x-text="timelineSummary(row)"></span>
+                <span class="tl-sum">
+                  <template x-for="c in timelineSummaryParts(row)" :key="c.label + c.text">
+                    <span class="tl-chg">
+                      <span class="tl-chg-k" x-show="c.label" x-text="c.label"></span>
+                      <span x-text="c.text"></span>
+                    </span>
+                  </template>
+                </span>
               </summary>
               <div class="tl-body">
                 <p class="tl-goal" x-show="timelineHeadline(row).goal">

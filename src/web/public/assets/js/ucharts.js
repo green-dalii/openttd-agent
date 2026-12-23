@@ -602,6 +602,9 @@
     const t = theme();
     const axis = axisStyle(t);
     const fmt = fmtOf(c.format);
+    // The axis can use a more precise formatter than the legend (e.g. money on a
+    // narrow range: ticks need to stay distinguishable, the legend stays compact).
+    const axisFmt = fmtOf(c.axisFormat, fmt);
     const colours = t.palette;
     const showArea = c.area === true && series.length === 1;
     // **一个点的图必须把那个点画出来**：uPlot 画不出"线"（线要两点），
@@ -663,8 +666,8 @@
         {
           ...axis,
           // 轴宽按**实际标签文本**算（原来写死 52px → `£300.00k` 被裁成 `00000`）。
-          size: axisSizeFor(sampleAxisLabels(fmt), axis.font),
-          values: (_u, vals) => vals.map((v) => fmt(v)),
+          size: axisSizeFor(sampleAxisLabels(axisFmt), axis.font),
+          values: (_u, vals) => vals.map((v) => axisFmt(v, vals)),
         },
       ],
       series: [
@@ -678,8 +681,18 @@
           width: s.dots === true ? 0 : s.width === undefined ? 2 : s.width,
           points:
             s.dots === true || singlePoint ? { show: true, size: 8 } : { show: false },
-          // 图例读数带单位且宽度稳定（见 legendValue）。
-          value: legendValue(fmt),
+          // 图例读数带单位且宽度稳定（见 legendValue）。uPlot's own legend redraw
+          // (draw() calls setLegend with cursor null) passes v=null -> without a
+          // fallback every data frame rewrote the legend back to "—" (2026-12-23).
+          value: (function (valFn) {
+            const data = Array.isArray(s.data) ? s.data : [];
+            let latest = null;
+            for (let k = data.length - 1; k >= 0; k--) {
+              const n = Number(data[k]);
+              if (data[k] !== null && data[k] !== undefined && Number.isFinite(n)) { latest = n; break; }
+            }
+            return (u, v) => valFn(u, v === null || v === undefined ? latest : v);
+          })(legendValue(fmt)),
           ...(showArea
             ? { fill: hexA(s.color || colours[i % colours.length], 0.12) }
             : {}),
@@ -1526,6 +1539,13 @@
         // 无障碍身份也要跟着数据更新（读数会变）⇒ 名字里是**当前**的数。
         applyChartA11y(el, built, built.a11y);
         try { prev.redraw(false, true); } catch { /* redraw is best-effort */ }
+        // setData/redraw 会把图例的读数重置回 uPlot 的 "--"/"—"（2026-12-23 实测：
+        // 数据每秒刷新一次 ⇒ 图例永远显示 —）。静止态必须重新写最新值。
+        const cursorIdx = prev && prev.cursor ? prev.cursor.idx : null;
+        if (cursorIdx === null || cursorIdx === undefined) {
+          setLegendX(el, "", built.xTitle);
+          writeLatestValues(el, built);
+        }
         return prev;
       }
     }

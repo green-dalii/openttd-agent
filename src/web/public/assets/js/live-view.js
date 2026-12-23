@@ -651,8 +651,9 @@
         const h = (first.history || []);
         const last = h[h.length - 1];
         if (!last || typeof last[this.cashMetric] !== "number") return "—";
-        const v = last[this.cashMetric];
-        return this.cashMetric === "money" ? U.fmtMoney(v) : U.fmtInt(v);
+        // money, loan and income are all €/£ amounts; the old branch printed
+        // loan/income as a bare integer ("300000") in the header.
+        return U.fmtMoney(last[this.cashMetric]);
       },
 
       /** Axis labels: game dates, so the curve is readable without a legend. */

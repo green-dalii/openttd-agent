@@ -311,6 +311,8 @@ window.I18nMessages = {
     "Session": "会话",
     "Elapsed": "已用时",
     "is it running, and what is it doing right now": "它在跑吗，现在在干什么",
+    "Now": "现状",
+    "is it running, and what is it doing": "它在跑吗，现在在干什么",
     "attention": "注意",
     "Cash history": "现金曲线",
     "Outcomes — what each class means": "结局 — 每一类是什么意思",
