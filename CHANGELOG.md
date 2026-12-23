@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- **Dashboard v3 (2026-12-23): a real design system and page-first layouts.** New tokens/type scale, text-tab header without the repeated page name, restyled uPlot legend (no longer uppercased by generic table CSS; latest value no longer reverts to "—" on data refresh), money axis formatting with range-aware precision. The Run page is chart + Now, then full-width strip/routes/cargo; History leads with the verdict, then training, then evidence (lessons/strategies fold); Compare explains a missing second model and only shows paired results when they exist; Configure is a two-column workspace with a sticky Next-run preview. Chinese dynamic strings (action-budget notice, executor error, route counts) use templates; operating/capability charts redraw on locale change.
+
 - **Dashboard round 2 (2026-12-22): cards → strips, lines → dots.** Live's result cards duplicated the cash chart (same curves as sparklines) and History's across-games charts connected independent games into fake trends; both are now one headline strip and dot plots (`dots:true`, never an area across independent runs). History leads with the memory verdict, Compare merges its two picker panels and folds outcome explanations into a collapsed block, Configure's summary is a strip and its knobs are two columns.
 
 - **Configure page: one fact, one place.** The "How the agent will run" panel restated the resolved model/API/context rows that the Next-run preview already shows; it is now a Credentials panel (storage, precedence, ready providers). KPI values wrap at natural break points instead of mid-token, and the two-column panels no longer stretch to match heights. The cash chart header now carries the current value as a large endpoint label.

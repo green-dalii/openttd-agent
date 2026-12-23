@@ -88,10 +88,10 @@
    * 蓝 / 绿 / 琥珀 / 紫。
    */
   const TOKEN_SERIES = [
-    { name: "Input", key: "input", color: "#5fb3ff" },
-    { name: "Output", key: "output", color: "#7bc96f" },
-    { name: "Reasoning", key: "reasoning", color: "#c3a6ff" },
-    { name: "Cache read", key: "cacheRead", color: "#e5c07b" },
+    { name: "Input", key: "input", color: "#5aa9ff" },
+    { name: "Output", key: "output", color: "#3fb950" },
+    { name: "Reasoning", key: "reasoning", color: "#a371f7" },
+    { name: "Cache read", key: "cacheRead", color: "#d8a13b" },
   ];
 
   /**
@@ -641,7 +641,7 @@
             const stableName = /^EX\b/.test(rawName.trim()) ? "" : rawName.trim();
             return {
               name: stableName || `Company ${id}`,
-              color: U.pickColor ? U.pickColor(idx) : "#5ac8fa",
+              color: U.pickColor ? U.pickColor(idx) : "#f2a93b",
               data: (c.history || []).map((h) => num(h[this.cashMetric])),
             };
           })
@@ -717,7 +717,7 @@
       /** Series for the per-turn chart. */
       tokenSeries() {
         if (this.tokenMetric === "cost") {
-          return [{ name: "Cost", color: "#e5c07b" }];
+          return [{ name: "Cost", color: "#d8a13b" }];
         }
         return this.tokenLiveIndexes().map((i) => ({ name: TOKEN_SERIES[i].name, color: TOKEN_SERIES[i].color }));
       },
@@ -1378,7 +1378,7 @@
       /** 构成行（带颜色，供堆叠条使用）。颜色取自 ucharts 的调色板，保持一致。 */
       mixRows() {
         const m = this.fleetMix();
-        const colors = ["#f2a33c", "#5fb3ff", "#9adf7b", "#c39bff", "#ff8f8f"];
+        const colors = ["#f2a93b", "#5aa9ff", "#3fb950", "#a371f7", "#f85149"];
         const withColor = (x) => ({
           total: x.total,
           parts: x.parts.map((p, i) => ({ ...p, color: (U.pickColor ? U.pickColor(i) : colors[i % colors.length]) })),
@@ -2592,7 +2592,7 @@
        */
       chartHeight(preferred) {
         const want = Number(preferred) || 260;
-        return Math.max(160, Math.min(260, want));
+        return Math.max(160, Math.min(340, want));
       },
 
       /**

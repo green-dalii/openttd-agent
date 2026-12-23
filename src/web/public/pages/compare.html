@@ -534,7 +534,9 @@
                     <span :class="r.perDayBarFillClass" :style="'width:' + r.perDayBarPct + '%'"></span>
                   </span>
                 </td>
-                <td x-text="r.excluded || 'counted'"></td>
+                <td>
+                  <span class="badge" :class="r.excluded ? 'warn' : 'ok'" x-text="r.excluded || 'counted'"></span>
+                </td>
               </tr>
             </template>
           </tbody>

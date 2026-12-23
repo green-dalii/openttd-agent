@@ -80,8 +80,8 @@
   function theme() {
     const fallback = {
       line: "#262a33",
-      muted: "#9aa4b2",
-      palette: ["#5ac8fa", "#34c759", "#ff9f0a", "#ff375f", "#bf5af2", "#64d2ff"],
+      muted: "#7b8b98",
+      palette: ["#f2a93b", "#5aa9ff", "#3fb950", "#a371f7", "#f85149", "#d8a13b", "#39c5cf", "#e879a6"],
     };
     let vars = null;
     try {
@@ -829,7 +829,7 @@
     const seriesOpts = [{ label: "x" }];
     for (let si = series.length - 1; si >= 0; si--) {
       rows.push(cum[si]);
-      const colour = series[si].color || "#5fb3ff";
+      const colour = series[si].color || "#5aa9ff";
       seriesOpts.push({
         label: series[si].name || `s${si + 1}`,
         stroke: colour,

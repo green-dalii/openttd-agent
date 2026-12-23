@@ -1285,11 +1285,12 @@ describe("chartHeight: 固定高度", () => {
 		expect([...values]).toEqual([260]);
 	});
 
-	it("上下限：不低于 160，不高于 260（无参默认 260）", () => {
+	it("上下限：不低于 160，不高于 340（无参默认 260；主轴图取 320）", () => {
 		expect(h(80)).toBe(160);
-		expect(h(600)).toBe(260);
+		expect(h(600)).toBe(340);
 		expect(h(undefined)).toBe(260);
 		expect(h(220)).toBe(220);
+		expect(h(320)).toBe(320);
 	});
 });
 describe("routeRows / routesSorted / routesNote（仪表盘线路面板）", () => {

@@ -674,8 +674,8 @@ window.EvolutionView = (function () {
           excludedDots.push(isExcluded ? v : null);
         }
         return [
-          { name: U.term("chart.series.cashAtEnd", "Cash at end"), data: comparable, dots: true, color: "#ff9f0a" },
-          { name: U.term("chart.series.excluded", "excluded runs"), data: excludedDots, dots: true, muted: true, color: "#9aa4b2" },
+          { name: U.term("chart.series.cashAtEnd", "Cash at end"), data: comparable, dots: true, color: "#f2a93b" },
+          { name: U.term("chart.series.excluded", "excluded runs"), data: excludedDots, dots: true, muted: true, color: "#7b8b98" },
         ];
       },
       moneyLabels() {

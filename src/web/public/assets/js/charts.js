@@ -30,9 +30,9 @@
 
   function palette() {
     return [
-      cssVar("--c1", "#ffb347"), cssVar("--c2", "#5fb3ff"), cssVar("--c3", "#7bc96f"),
-      cssVar("--c4", "#c3a6ff"), cssVar("--c5", "#e06c75"), cssVar("--c6", "#e5c07b"),
-      cssVar("--c7", "#56d4dd"), cssVar("--c8", "#f28fad"),
+      cssVar("--c1", "#f2a93b"), cssVar("--c2", "#5aa9ff"), cssVar("--c3", "#3fb950"),
+      cssVar("--c4", "#a371f7"), cssVar("--c5", "#f85149"), cssVar("--c6", "#d8a13b"),
+      cssVar("--c7", "#39c5cf"), cssVar("--c8", "#e879a6"),
     ];
   }
 
@@ -562,8 +562,8 @@
         const cx = px(m.x), cy = py(m.y);
         const rad = m.kind === "town" ? 4 + (Number(m.size) || 0) * 5 : 3.5;
         ctx.fillStyle = m.kind === "town"
-          ? cssVar("--c6", "#e5c07b")
-          : m.kind === "depot" ? cssVar("--c2", "#5fb3ff") : cssVar("--c3", "#7bc96f");
+          ? cssVar("--c6", "#d8a13b")
+          : m.kind === "depot" ? cssVar("--c2", "#5aa9ff") : cssVar("--c3", "#3fb950");
         ctx.beginPath();
         ctx.arc(cx, cy, rad, 0, Math.PI * 2);
         ctx.fill();

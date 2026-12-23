@@ -15,9 +15,9 @@
 | # | 问题 | 页面位置 | 呈现形式 |
 |---|---|---|---|
 | 1 | **它活着吗？在跑吗？** | 顶部常驻条 | 连接 pill + 运行状态（+ 控制按钮） |
-| 2 | **它在赚钱吗？** | KPI 条（首屏） | 6 个 tile：大数字 + 环比 delta + sparkline |
-| 3 | **agent 表现正常吗？** | Agent 面板 | token 构成环图、失败率、工具延迟、思考流 |
-| 4 | **刚刚发生了什么？** | 底部长列表 | 步骤流 + 事件流（可过滤/暂停/搜索） |
+| 2 | **它在赚钱吗？** | 现金图（首屏）+ 结果数据带 | 主图 + 一行 6 项数据带（标签 + 大数字 + 变化；不再画重复的火花图） |
+| 3 | **agent 表现正常吗？** | Now 面板 / Diagnostics | 当前目标与上一动作；token、工具延迟、步骤与思考流在折叠里 |
+| 4 | **刚刚发生了什么？** | Just happened | 一行一决策；原始事件流在 Diagnostics 折叠里（可过滤/暂停/搜索） |
 
 **反面清单（本版要消灭的）**：
 - ❌ 两个并排的滚动列表让用户"在列表里找列表"（Provider/Model 旧实现）
@@ -33,12 +33,16 @@
 暗色为唯一主题。数值只允许在 `:root` 定义，组件里一律引用变量。
 
 ```
---bg / --bg-sunken / --panel / --panel-2 / --line / --line-strong
---ink / --ink-dim / --muted          # 文字三级
---accent(#ffb347) / --info(#5fb3ff) / --pos(#7bc96f) / --neg(#e06c75) / --warn
---c1..--c8                            # 图表分类色板（与 --pos/--neg 同源）
+--bg(#0a0d12) --bg-sunken(#070a0e) --panel(#11171e) --panel-2(#161f28) --panel-3(#1b2531)
+--line(#1c2833) --line-strong(#2c3c49)
+--ink(#e7eef4) --ink-dim(#b3c1cc) --muted(#7b8b98) --faint(#566573)
+--accent(#f2a93b) --info(#5aa9ff) --pos(#3fb950) --neg(#f85149) --warn(#d8a13b)
+--c1..--c8 = #f2a93b #5aa9ff #3fb950 #a371f7 #f85149 #d8a13b #39c5cf #e879a6
 --r-sm(6) --r-md(10) --r-lg(14) --sp-1..--sp-5   # 圆角与间距刻度
 ```
+
+JS 里仍有少量硬编码色值（uPlot 读不到 CSS 变量的回退、token 堆叠的固定系列顺序）——
+它们必须与上表**同值**（`PALETTE`、`TOKEN_SERIES`、`ucharts` 的 fallback palette）。
 
 图表色板必须与表格/图例中的颜色**一一对应**（同一个 tool 在表和图里同色）。
 
@@ -123,31 +127,30 @@ window.Charts = {
 运行时长）在页内一行 `.run-meta` 里——顶栏不是数据表（审计 A2/A3）。
 
 ```
-[sticky header]  brand + nav | Connection · Run(+start/pause/stop)   ← 只有这两项
-[冷启动]          三步引导：① 选模型 → ② 设上限 → ③ 开跑（无读数时**只有这一块**）
-[页内元数据]      Data · Session · Elapsed（从顶栏移下来；Game date 由健康条承担）
-[health]          4 瓦片：World · Agent · Game date · Decision + 一句"下一步"
-[Run]             Brain / Last decision / Turns / Phase + Current goal / Last action
-[Cash history]    **主角**：游戏日 × 钱/贷款/收入；决策点是竖虚线（可缩放/复位）
-[Result]          6 KPI（现金/年收入/估值/贷款/车队/车站；严格不含成本）
-[Just happened]   一行一决策：decision → tools → job/相位 → effect（B3）
-[Routes]          **「它建了什么」在主视图**（2026-12-09 从诊断折叠提上来）：线路 KPI +
-              线路明细（交付/车辆/等待/每日收入/年内利润）。**每个可测的列带一条条形**
-              （每列各自归一化；缺读数没有条；真实零是空轨道；收入条跨零）
-[Cargo & industry] 同样在主视图：产量/运量**共用一把尺子**（同单位：吨）；产业明细与
-              本公司交付各有自己的尺子（口径不同 ⇒ 不并排比）
-[Route diagnosis] 每条线一个 **"why?"** 按钮 → 展开该线的**具名原因**与**两端事实**
-              理由由**服务端**算（与 agent 的 `diagnose_route` 同一份）⇒ 人与模型同词
-              两端分列（装货端 ≠ 卸货端）；**没测到是 "—"**，而 0（不收货/没相邻的路）
-              是**真读数**；两条线不可能同屏混用两把尺子
-[Progress]        阶段总结 + 阶段画面
-[Cost]            token / 成本（与 Result 分开）
-[Agent activity]  动作面 · 记忆注入 · Steps · 推理
-[Detail]          原始日志（默认折叠）
+[页头]    brand（只有 openttd-agent；激活页签已标明当前页）+ nav | Connection · Run(+start/pause/stop)
+[冷启动]  三步引导：① 选模型 → ② 设上限 → ③ 开跑（无读数时**只有这一块**）
+[页内元数据] Data · Session · Elapsed
+[health]  4 瓦片（World · Agent · Game date · Decision；4 列铺满）+ 1–2 条独立告警
+          （动作预算用完 / 执行器异常——各自一行，整句可翻）
+[hero]    两栏（约 2:1）：Cash history（主角；y=钱/贷款/收入，轴按金额紧凑格式化；
+          决策点为竖虚线；300px 高） | Now（Brain/Last decision/Turns/Actions/Phase
+          + Current goal / Last action）
+[result]  单行数据带 6 项：现金/年收入/估值/贷款/车队/交付（标签 + 大数字 + 变化；
+          **没有火花图**——那曾把主图同一曲线画两遍）
+[Routes]  整宽面板：摘要行（线路数/端点车辆/等待）+ 线路明细表（每列各自归一化的条；
+          行尾 why? 诊断）
+[Cargo & industry] 整宽：4 项统计带 + 并排两表（Cargo — last month 所有公司口径 |
+          Freight delivered by this company）+ 折叠的 Industry detail
+[Just happened] 一行一决策：turn/trigger/date + effect 读数小 chips；展开是 tools/jobs/effect
+[Diagnostics] 折叠：车队与绩效 · 公司卡 · 城镇 · 进展/快照 · 成本/token · 动作面/记忆/
+          steps/推理 · 原始事件流
 ```
 
 **折叠里剩下什么**（2026-12-09 起）：城镇、进展、成本、agent 活动、详情。
 **线路与货物不在折叠里** —— 它们是这一局的主要事实，不是诊断信息。
+**第二轮后的规则（2026-12-23）**：同一数字只以**一种形态**出现（Live 结果 = 数据带，
+不再有卡片 + 火花图两套）；独立样本**永远点图**（`dots:true`，不连线、不填面积）；
+一页首屏只有一个主结论。
 
 **条形的规则**（`docs/DASHBOARD-VISUALIZATION-PLAN.md` §4b.2）：
 ① 每列各自归一化（同单位的列才共用尺子）；② 缺读数**没有条**，真实零是**空轨道**；
@@ -175,14 +178,14 @@ window.Charts = {
 （表单窄、预览宽）。
 
 ```
-[摘要卡]   Model · Caps · Price · Backend —— 四个值全部来自 /api/run/preview
-           空选择：not configured / not measured / "—"，**不是红色错误**
-[选择器]   模式 segmented（内置 / 自定义端点）
-           Provider combobox（分组：Ready now / Needs a key）
-           Model combobox（搜索 + ctx/价格副行）
-           凭据（按 provider 状态给出不同提示；env 已就绪时明确说"无需粘贴"）
-[预览]     "agent 将如何运行" 的 kv 表 + "Where this is stored"（**折叠**：实现细节）
-[旋钮]     Run knobs（表单窄） | Next run（服务端解析的 manifest 同名同义字段）
+[摘要带]  Model · Caps · Price · Backend —— 四个值全部来自 /api/run/preview
+          空选择：not configured / not measured / "—"，**不是红色错误**
+[两栏工作区]（左 1fr / 右 420px，右栏 sticky）
+  左 · Model selection：模式 segmented（内置/自定义端点）→ Provider → 凭据（key 在前，
+       存 key 的按钮与原因；API key 框是只写的）→ Model（key 先于 model）→ Save / Clear
+  左 · Run settings（2 列旋钮 + Preview / Start + 不可启动原因）
+  右 · Next run（服务端解析的 manifest 同名同义字段；随左栏实时刷新）
+  右 · Credentials（Where this is stored 折叠 + Ready providers）
 ```
 
 **空选择的规则**：服务端返回 `{preview: null, problems: [], needs: {reason:"no_model", …}}` ——
@@ -196,21 +199,18 @@ window.Charts = {
 页内目录（Conclusion / Training / Runs / Memory）定位。
 
 ```
-[顶栏]      Runs · Completed · Success（身份计数；token/花费不在这里，避免与结论条重复）
-[① 结论]     4 个 KPI：可比局数 · 交付/游戏日 · token/决策 · 花费
-             全部来自账本；没有可比局写 not measured（不是 0）
-             账本丢行（session id 撞号）在这里**明写**：几行、哪些 id、不在任何数字里
-[② Training] 跨局折线；**贴底全 0 时改成陈述句**，不画一张 0 字节的图
-[②b 局表]    现金 / **运营利润/日** / **线路数** / 决策 / token / 花费
-             运营利润/日 = **晋升闸的度量**（策略质量），与现金（公司健康）是两个量
-             缺读数是 "—"，不是 £0（"没测到" ≠ "测到 0"）
-[②c 运营利润图] 独立的一张图（单位与现金不同 ⇒ 不共用一把尺子）；缺读数画成断点
-[②d 能力趋势图] **一次只画一个轴**（delivered / operating profit × 每条线 / 每辆车）：
-             四个按钮切换；**单位不同 ⇒ 不混画**；缺读数是 null ⇒ 画成断点
-             （数据来自 `/api/evolution` 的 `normalizedSeries`，服务端算好）
-[③ Runs]     紧凑行：状态/模式/结果徽标 + 结局类（账本闭集）+ 事实 chips
-[④ 复盘]     结论头（结局徽标 + 交付/游戏日/现金/车队/token/失败）
-             然后才是**折叠**的证据：Outcome · Manifest · Token 构成 · 阶段总结 · 事件日志
+[顶栏]      Runs · Completed · Success
+[页首]      History 分节标题 + 4 项结论带（可比局数 · 交付/游戏日 · token/决策 · 花费）
+[① Memory 判定] 判决卡（词 + 四态 + 理由 + 下一步）+ 三列两臂表
+               （Runs / Mean cash / Mean tokens / Built）；有配对时再显示逐轴卡
+               （Pairs / Mean difference / 95% CI / Paired CV）+ 配对差一点图（点不连线）
+[② Training] 训练图（可比局 < 2 只画点；排除局灰点）+ 事实行 + 逐原因计数
+[③ Across games] 现金与运营利润/日 两图并排（各 200/180px）+ 能力图（metric × denom 切换）
+               + 跨局表
+[④ Route features] 世界无关特征表（成熟度由服务端判断）
+[⑤ Lessons / Strategy candidates] 折叠面板（默认收起；展开是逐条证据与 inject 开关）
+[⑥ Runs / Replay] 局列表（pair 分组 + 状态/结果徽标 + facts）| 选中局 replay
+               （结论头 + Run/Outcome/Manifest/Token/阶段/事件折叠）+ Agent steps
 ```
 
 **诚实规则**：结论头的交付读数只在账本行**确实属于这一局**（seed 一致）时才显示；
@@ -219,17 +219,17 @@ window.Charts = {
 ### 5.4 Compare（`/compare`）：四轴 + 计划区
 
 ```
-[① 选择器]    两个模型 → 配对判定（页首：不用滚）
-[② 计划区]    模型 × 世界 + 封顶 → 服务端预览（几局 / 封顶 / 花费能不能测）
-              → "Preview the plan" → 摘要 KPI + 格子表 → "Launch this plan"（逐格确认）
-              → 队列状态（跑到第几格 / 几格失败）
-[③ 四轴]      每轴一张图（单位不同，各按自身最大值缩放）+ 小表
-[③b 归一化表] 每条线 / 每辆车：交付量与运营利润（均值 + 中位数）
-              单位与四轴（每游戏日）不同 ⇒ **单独一张表**，表头写明
-              "一条线都没建"的局在这四条轴上不可比 ⇒ "—"，不是 0
-              **两种模式**（同一块地方）：`model means`（每个模型一行）与 `per run`
-              （**均值背后的每一局**）—— 两者都读服务端，不在页面重算
-[④ 结局][⑤ 局列表]
+[① 选择器]    两个模型 + 同一问题组（页首）：≥2 个模型时是复选框 + Compare；
+              只有 1 个时明确说缺第二个模型、指向计划区（不再显示灰死的复选框）
+[② 计划区]    模型 × 世界 + 封顶 → 服务端预览 → "Preview the plan" → 摘要 KPI + 格子表
+              → "Launch this plan" → 队列状态（跑到第几格 / 几格失败）
+[③ 四轴]      每轴一张小卡（单位不同，各按自身最大值缩放）：Result/Efficiency/
+              Reliability/Growth；下面紧跟模型汇总行（Runs/Excluded/Outcomes/Growth）
+[③b 归一化表] 每条线 / 每辆车 / 每决策：`model means` 或 `per run`；单位与四轴不同 ⇒
+              **单独一张表**；缺读数是 "—"，不是 0
+[④ 结局说明]  折叠（每类的含义；计数已在汇总行的芯片里）
+[⑤ 配对比较]  **只在有比较时出现**（picked 两个且服务端给了 comparison）
+[⑥ 排除原因]  小表（原因 × 局数）  [⑦ 局列表]
 ```
 
 **计划区的铁律**：页面**不估**任何运行（几局、封顶、花费口径都来自服务端）；

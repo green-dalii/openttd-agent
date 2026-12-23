@@ -62,11 +62,11 @@
 
   /** Token donut: fixed order + colour so two runs are visually comparable. */
   const TOKEN_SLICES = [
-    { label: "Input", key: "input", color: "#5fb3ff" },
-    { label: "Output", key: "output", color: "#7bc96f" },
-    { label: "Reasoning", key: "reasoning", color: "#c3a6ff" },
-    { label: "Cache read", key: "cacheRead", color: "#56d4dd" },
-    { label: "Cache write", key: "cacheWrite", color: "#e5c07b" },
+    { label: "Input", key: "input", color: "#5aa9ff" },
+    { label: "Output", key: "output", color: "#3fb950" },
+    { label: "Reasoning", key: "reasoning", color: "#a371f7" },
+    { label: "Cache read", key: "cacheRead", color: "#39c5cf" },
+    { label: "Cache write", key: "cacheWrite", color: "#d8a13b" },
   ];
 
   /** Status badge metadata; see docs/STARTUP-AND-LIFECYCLE.md §5. */
@@ -812,12 +812,12 @@
             {
               name: U.term("chart.series.deliveredRun", "delivered per run"),
               data: d.comparable,
-              color: "#ff9f0a",
+              color: "#f2a93b",
               ...(measuredComparable < 2 ? { dots: true } : {}),
             },
             // The excluded runs: **dots only, grey** (no line, never the green
             // "good" colour) ⇒ they cannot be read as part of the trend.
-            { name: U.term("chart.series.excluded", "excluded runs"), data: d.excluded, dots: true, muted: true, color: "#9aa4b2" },
+            { name: U.term("chart.series.excluded", "excluded runs"), data: d.excluded, dots: true, muted: true, color: "#7b8b98" },
           ],
         };
       },

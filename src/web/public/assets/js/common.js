@@ -1050,7 +1050,7 @@ function paintSparks(root, perTile) {
 
 /* --------------------------- chart palette --------------------------- */
 /* Mirrors --c1..--c8 in style.css so legends/tables match the chart series. */
-const PALETTE = ["#ffb347", "#5fb3ff", "#7bc96f", "#c3a6ff", "#e06c75", "#e5c07b", "#56d4dd", "#f28fad"];
+const PALETTE = ["#f2a93b", "#5aa9ff", "#3fb950", "#a371f7", "#f85149", "#d8a13b", "#39c5cf", "#e879a6"];
 
 /** Stable per-index series color (negative/NaN-safe). */
 function pickColor(i) {

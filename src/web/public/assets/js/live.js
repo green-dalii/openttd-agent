@@ -540,7 +540,7 @@
             if (!this.$refs.cashChart) return;
             C.line(el, {
               series, labels, format: U.fmtMoney, axisFormat: U.fmtMoneyAxis,
-              area: series.length === 1, height: this.chartHeight(300), // 固定高度
+              area: series.length === 1, height: this.chartHeight(320), // 固定高度
               // 区间读数的单位与标签：x 是**采样序号**，标签是月；读数给日精度，
               // 因为"我现在看的是哪一段"需要比轴标签更细的一层（单位写 points，
               // 不写 days —— 两个采样点可以同一天，叫"天"就是编造单位）。
