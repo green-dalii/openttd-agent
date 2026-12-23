@@ -178,6 +178,10 @@ main { padding: 22px 24px 96px; max-width: 1420px; margin: 0 auto;
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 14px;
   margin-bottom: 12px; flex-wrap: wrap; }
 .panel-head > .dim, .panel-head > span.dim { font-size: 11.5px; color: var(--muted); }
+.panel-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.panel-title .dim { font-size: 11.5px; color: var(--muted); }
+.charts-two { align-items: start; gap: 20px; margin-bottom: 8px; }
+.charts-two .chart-title { margin-top: 0; }
 .panel-head .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
 .panel h3 { margin: 16px 0 6px; font-size: 10.5px; text-transform: uppercase;
   letter-spacing: .08em; color: var(--muted); font-weight: 600; }

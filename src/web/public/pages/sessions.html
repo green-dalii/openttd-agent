@@ -30,12 +30,10 @@
     </div>
   </header>
 
-  <main>
-    <!-- ============================ ① CONCLUSION ============================
-         三段式的第一段：先给结论。四个数全部来自服务端账本（可比局数 / 每日交付 /
-         token 效率 / 花费）；没有可比局时写 not measured，绝不写 0（D60）。
-         为什么在顶部：整页 ~10 屏，"这一版到底怎么样"必须在首屏回答（审计 A9）。 -->
-    <!-- 结论带：与 Live 页同一形态（一条数据带）。原为四张卡片，
+  <main>    <div class="group intro"><h2>History</h2><div class="rule"></div>
+      <span class="dim">every <code>--watch</code> / <code>--agent</code> run is archived here</span></div>
+
+<!-- 结论带：与 Live 页同一形态（一条数据带）。原为四张卡片，
          与下方训练图、记忆判决重复呈现同一批中位数（2026-12-22 第二轮）。 -->
     <section class="headline-strip" id="conclusion" x-show="metrics.length" aria-label="conclusion">
       <template x-for="k in conclusionKpis()" :key="k.k">
@@ -47,40 +45,31 @@
       </template>
     </section>
     <p class="hint" x-show="collisionNote()" x-text="collisionNote()"></p>
-    <!-- 页内**没有第二套导航**（P3-1）：原来这里有一排锚点芯片（结论/训练/局数/记忆），
-         顶部又有一套主导航 ⇒ 一屏两套导航，读者不知道该用哪个。
-         ⇒ 现在只有顶部那套；页内的定位靠**粘性分节标题**（.group 吸顶）——
-         滚到哪一节，标题就停在顶上，不需要再点一次。 -->
 
-    <!-- ===================== Memory（曾是 "Evolution" 页）=====================
-         名字与位置要对得上内容：它管的是**记忆**（lessons / strategies），
-         所以它住在 History 里，而不是一个叫 "Evolution" 的独立页（F9）。 -->
+    <!-- ===================== ① Memory: is it working? =====================
+         判决卡 + 两臂对照表 + （有配对时的）逐轴判决与配对差点图。
+         两个臂的数字不再是八张 KPI 卡片：一张 3 列的表把同一指标的两臂放在同一行，
+         读者横着看差值。 -->
     <section class="memory-section" x-data="evolution">
-    <div class="group" id="memory"><h2 id="memory-heading">Memory</h2><div class="rule"></div>
-      <span class="dim">what the agent remembers across games — the lessons and the strategy candidates</span></div>
+      <div class="group" id="memory"><h2 id="memory-heading">Memory</h2><div class="rule"></div>
+        <span class="dim">what the agent remembers across games — the lessons and the strategy candidates</span></div>
 
-    <p class="notice" x-show="error" x-text="error"></p>
-    <p class="dim" x-show="loading">Loading…</p>
+      <p class="notice" x-show="error" x-text="error"></p>
+      <p class="dim" x-show="loading">Loading…</p>
+      <p class="notice" x-show="empty()">
+        Nothing recorded yet. Finish a game with <code>--agent</code> and its metrics,
+        lessons and strategy candidates will appear here.
+      </p>
 
-    <p class="notice" x-show="empty()">
-      Nothing recorded yet. Finish a game with <code>--agent</code> and its metrics,
-      lessons and strategy candidates will appear here.
-    </p>
+      <section class="panel memory-panel" x-show="!loading && !error && !empty()">
+        <div class="panel-head">
+          <h2>Is it working?</h2>
+          <span class="dim">same seed, with vs without lessons — SPEC §5.2 #3</span>
+        </div>
 
-    <!-- ===================== ① is the memory working? ===================== -->
-    <section class="panel" x-show="!loading && !error && !empty()">
-      <div class="panel-head">
-        <h2>Is it working?</h2>
-        <span class="dim">same seed, with vs without lessons — SPEC §5.2 #3</span>
-      </div>
-      <!-- The verdict comes from the server. Below MIN_LESSON_SAMPLE per arm it
-           says what is missing instead of showing a difference nobody should
-           believe yet (SPEC §5.3 forbids speculative conclusions). -->
-      <!-- 判决卡（the one card, D165–D167）：判决的词 + 读数的四态 + 具名理由。
-           服务端给 id 与结构，页面只按 id 翻 + 照抄数字 ⇒ 不重算、不拼英文。
-           四种状态**形态不同**（实测 / 虚线 / 斜纹 / 红），读者才分得出
-           「测到 0」与「没测到」。 -->
-      <template x-if="armsVerdictCard()">
+        <div class="memory-verdict">
+          <div class="mv-main">
+<template x-if="armsVerdictCard()">
         <div class="vcard">
           <div class="vcard-head">
             <span class="vcard-state" :class="armsVerdictCard().state" x-text="armsVerdictCard().stateWord"></span>
@@ -95,61 +84,80 @@
           <div class="vcard-next" x-show="armsNextStepText()" x-text="armsNextStepText()"></div>
         </div>
       </template>
-      <div class="grid two">
-        <template x-for="a in armCards()" :key="a.label">
-          <div class="panel arm-card">
-            <div class="arm-label" x-text="a.label"></div>
-            <div class="kpis">
-              <div class="kpi"><div class="kpi-k">Runs</div><div class="kpi-v" x-text="a.runs"></div></div>
-              <div class="kpi"><div class="kpi-k">Mean cash</div><div class="kpi-v" x-text="a.money"></div></div>
-              <div class="kpi"><div class="kpi-k">Mean tokens</div><div class="kpi-v" x-text="a.tokens"></div></div>
-              <div class="kpi"><div class="kpi-k">Built</div><div class="kpi-v" x-text="a.built"></div></div>
-            </div>
-            <div class="kpi-hint" x-text="a.hint"></div>
           </div>
-        </template>
-      </div>
+          <div class="mv-arms">
+            <table class="kv arm-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <template x-for="a in armCards()" :key="'ah-' + a.label">
+                    <th class="num" x-text="a.label"></th>
+                  </template>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Runs</td>
+                  <template x-for="a in armCards()" :key="'ar-' + a.label">
+                    <td class="num" x-text="a.runs"></td>
+                  </template>
+                </tr>
+                <tr>
+                  <td>Mean cash</td>
+                  <template x-for="a in armCards()" :key="'am-' + a.label">
+                    <td class="num" x-text="a.money"></td>
+                  </template>
+                </tr>
+                <tr>
+                  <td>Mean tokens</td>
+                  <template x-for="a in armCards()" :key="'at-' + a.label">
+                    <td class="num" x-text="a.tokens"></td>
+                  </template>
+                </tr>
+                <tr>
+                  <td>Built</td>
+                  <template x-for="a in armCards()" :key="'ab-' + a.label">
+                    <td class="num" x-text="a.built"></td>
+                  </template>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-      <!-- 配对对照：同一 seed 的两局配成一对（地图难度被消掉 ⇒ 区间更窄）。
-           数字**全部来自服务端**（逐对差、CI、配对 CV、所需对数）⇒ 页面不重算。
-           「干预没到达」的那一对被**具名作废**，不当成差值 0。 -->
-      <div class="panel-head" x-show="pairedCards().length">
-        <h2>Paired (same map, one pair)</h2>
-        <span class="dim">the statistic the memory question is asked with</span>
-      </div>
-      <!-- 判决的**词**与服务端给的**所需对数**分开渲染：两句合成一句就没法逐句翻
-           （数字在句子里，词表匹配不上）⇒ 两块各自可翻。 -->
-      <p class="verdict dim" x-show="pairedCards().length">
-        <span x-text="pairedVerdictText()"></span>
-        <span x-show="pairedNeedText()" x-text="pairedNeedText()"></span>
-      </p>
-      <div class="grid two">
-        <template x-for="p in pairedCards()" :key="p.key">
-          <div class="panel arm-card">
-            <div class="arm-label" x-text="p.metric"></div>
-            <!-- 哪根轴是**预注册的主轴**（服务端说了算）：换了轴不等于换了结论，
-                 所以每张卡都要说清自己是主轴还是伴随轴。 -->
-            <div class="kpi-hint" x-show="p.primaryWord" x-text="p.primaryWord"></div>
-            <div class="kpis">
-              <div class="kpi"><div class="kpi-k">Pairs</div><div class="kpi-v" x-text="p.pairs"></div></div>
-              <div class="kpi"><div class="kpi-k">Mean difference</div><div class="kpi-v" x-text="p.meanDiff"></div></div>
-              <div class="kpi"><div class="kpi-k">95% CI</div><div class="kpi-v" x-text="p.ciText"></div></div>
-              <div class="kpi"><div class="kpi-k">Paired CV</div><div class="kpi-v" x-text="p.cv"></div></div>
-            </div>
-            <div class="kpi-hint" x-text="p.needText"></div>
-            <!-- 判决卡：判决的词 + 四态（两种分母各一张） -->
-            <div class="vcard">
-              <div class="vcard-head">
-                <span class="vcard-state" :class="p.state" x-text="p.stateWord"></span>
-                <span class="vcard-word" :class="p.tone" x-text="p.word"></span>
-              </div>
-              <!-- 下一步（P3-3）：「不可判定」时，读者要知道**该做什么**。
-                   句子由服务端给的 id + 数字拼成（页面不重算功效算术）⇒ 可翻。 -->
-              <div class="vcard-next" x-show="p.nextStepText" x-text="p.nextStepText"></div>
-            </div>
+        <div class="paired-wrap" x-show="pairedCards().length">
+          <div class="panel-head">
+            <h2>Paired (same map, one pair)</h2>
+            <span class="dim">the statistic the memory question is asked with</span>
           </div>
-        </template>
-      </div>
+          <p class="verdict dim">
+            <span x-text="pairedVerdictText()"></span>
+            <span x-show="pairedNeedText()" x-text="pairedNeedText()"></span>
+          </p>
+          <div class="grid two paired-grid">
+            <template x-for="p in pairedCards()" :key="p.key">
+              <div class="panel arm-card paired-card">
+                <div class="paired-card-head">
+                  <span class="arm-label" x-text="p.metric"></span>
+                  <span class="kpi-hint" x-show="p.primaryWord" x-text="p.primaryWord"></span>
+                </div>
+                <div class="vcard">
+                  <div class="vcard-head">
+                    <span class="vcard-state" :class="p.state" x-text="p.stateWord"></span>
+                    <span class="vcard-word" :class="p.tone" x-text="p.word"></span>
+                  </div>
+                  <div class="vcard-next" x-show="p.nextStepText" x-text="p.nextStepText"></div>
+                </div>
+                <dl class="stat-grid">
+                  <div><dt>Pairs</dt><dd x-text="p.pairs"></dd></div>
+                  <div><dt>Mean difference</dt><dd x-text="p.meanDiff"></dd></div>
+                  <div><dt>95% CI</dt><dd x-text="p.ciText"></dd></div>
+                  <div><dt>Paired CV</dt><dd x-text="p.cv"></dd></div>
+                </dl>
+                <p class="kpi-hint" x-text="p.needText"></p>
+              </div>
+            </template>
+          </div>
       <!-- 配对差的点图：每个 seed 一个点，零线与均值线作参照。
            点与点**不连线**（每一对互相独立）⇒ 连线会画出不存在的连续性。 -->
       <div class="chart-box" x-show="pairedDiffChart().labels.length">
@@ -166,24 +174,78 @@
           </span>
         </p>
       </template>
+        </div>
+      </section>
     </section>
 
-    <!-- ========================= ② across games ========================= -->
+<div class="sec">
+    <section class="panel" id="training">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2 id="training-heading">TRAINING</h2>
+          <span class="dim">is it getting better &mdash; and why a run does not count</span>
+        </div>
+        <span class="dim" x-text="trainingSeries(metrics).verdict">…</span>
+      </div>
+      <!-- 一张全 0 的图传达 0 字节信息，还像是渲染失败（审计 A11）。全 0 时给陈述句。 -->
+      <!-- The training chart is drawn with the site's one chart implementation
+           (uPlot): the excluded runs break the line instead of being jumped
+           over, and the hover says which run it is. -->
+      <div class="training-chart" x-show="!trainingFlat()">
+        <div id="training-chart" x-ref="trainingChart" x-effect="drawTraining()"></div>
+      </div>
+      <p class="empty" x-show="trainingFlat()"
+         x-text="'flat at 0: every comparable run delivered nothing — that is a finding, not a drawing error.'"></p>
+      <!-- 一个点不是趋势。图会画出来（画出来总比空白好），但读者必须同时被告知
+           「样本不足，看不出趋势」—— 否则一个点会被读成一个方向（D61：可比局 < 2
+           时不可判定）。 -->
+      <p class="empty" x-show="trainingTooFewToTrend()"
+         x-text="'too few comparable runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
+      <p class="empty" x-show="!trainingSeries(metrics).runs.length"
+         x-text="'no metrics ledger yet — one line is appended when a run finalizes'"></p>
+      <div class="training-facts" x-show="trainingSeries(metrics).runs.length">
+        <div class="fact"><span class="k">runs</span><span class="v" x-text="trainingSeries(metrics).summary.total"></span></div>
+        <div class="fact"><span class="k">comparable</span><span class="v" x-text="trainingSeries(metrics).summary.comparable"></span></div>
+        <div class="fact" x-show="Object.keys(trainingSeries(metrics).summary.excludedCounts).length">
+          <span class="k">excluded</span>
+          <span class="v">
+            <template x-for="[reason, n] in Object.entries(trainingSeries(metrics).summary.excludedCounts)" :key="reason">
+              <span class="chip" x-text="`${reason}: ${n}`"></span>
+            </template>
+          </span>
+        </div>
+      </div>
+      <p class="dim" id="training-note">deliveredRun = cargo + passengers delivered per run window (game days). Filled points are comparable runs;
+        hollow points are excluded, each with its named reason (a stopped run is not a failed run).</p>
+    </section>
+    </div><!-- /.sec -->
+
+    <!-- ===================== ③ memory & route evidence ===================== -->
+    <section class="memory-section" x-data="evolution">
+      <p class="notice" x-show="error" x-text="error"></p>
+      <p class="dim" x-show="loading">Loading…</p>
+<!-- ========================= ② across games ========================= -->
     <section class="panel" x-show="!loading && !error && metrics().length">
       <div class="panel-head">
         <h2 id="across-games-heading">Across games</h2>
         <span class="dim" x-text="gameRows().length + ' runs recorded'"></span>
       </div>
-      <div class="chart-box"><div id="evo-chart" x-ref="evoChart" x-effect="drawCurve()"></div></div>
+      <div class="grid two charts-two">
+        <div>
+          <div class="chart-box"><div id="evo-chart" x-ref="evoChart" x-effect="drawCurve()"></div></div>
+        </div>
+        <div>
+          <!-- 运营利润/日：**闸的度量**（策略质量）。现金是"公司还剩多少钱"，
+               两者单位不同 ⇒ **各自一张图**（共用一把尺子就是撒谎）。 -->
+          <div class="chart-title dim" id="op-chart-title">Operating profit per game day — the promotion gate's measure</div>
+          <div class="chart-box"><div id="evo-op-chart" x-ref="evoOpChart" x-effect="drawOperating()"></div></div>
+        </div>
+      </div>
       <!-- 一个点不是趋势：这三张图都随**局数**变化 ⇒ 局数太少时读者会把那个点
            读成「在涨 / 在跌」⇒ 必须同时告知「样本不足，看不出趋势」（与训练图
            同一条规则，见 `common.js::tooFewToTrend`）。 -->
       <p class="empty" x-show="acrossGamesTooFewToTrend()"
          x-text="'too few runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
-      <!-- 运营利润/日：**闸的度量**（策略质量）。现金是"公司还剩多少钱"，
-           两者单位不同 ⇒ **各自一张图**（共用一把尺子就是撒谎）。 -->
-      <div class="chart-title dim" id="op-chart-title">Operating profit per game day — the promotion gate's measure</div>
-      <div class="chart-box"><div id="evo-op-chart" x-ref="evoOpChart" x-effect="drawOperating()"></div></div>
       <!-- 能力图：**一条线 / 一辆车**能运多少、能赚多少。
            单位不同的两条轴**一次只画一条**（共用一把尺子就是撒谎）；
            读数来自服务端（`normalizedSeries`）⇒ 页面不重算；
@@ -250,7 +312,7 @@
       </div>
     </section>
 
-    <!-- ==================== 路线特征组（#107 P2） ==================== -->
+<!-- ==================== 路线特征组（#107 P2） ==================== -->
     <!-- 服务端按世界无关键（种类+货种）聚合路线账本；页面只显示（不重算、不排名）。
          未成熟组明说「测到的还太少」；缺读数显示 —，不折成 0。 -->
     <section class="panel" x-show="!loading && !error && metrics().length">
@@ -281,7 +343,7 @@
       </div>
     </section>
 
-    <!-- ========================== ③ lessons ========================== -->
+<!-- ========================== ③ lessons ========================== -->
     <!-- Two kinds, two lists (P2-4): what the agent DID, and how the game ENDED.
          Mixing them made one wall of text in which the reader could not find
          "what did the agent do last time". The kind is the SERVER's call
@@ -337,7 +399,7 @@
       </details>
     </section>
 
-    <!-- ========================= ④ strategies ========================= -->
+<!-- ========================= ④ strategies ========================= -->
     <section class="panel" x-show="!loading && !error && strategies().length">
       <div class="panel-head">
         <h2>Strategy candidates</h2>
@@ -371,55 +433,9 @@
         </template>
       </ol>
     </section>
-  
     </section>
-    <div class="group intro"><h2>History</h2><div class="rule"></div>
-      <span class="dim">every <code>--watch</code> / <code>--agent</code> run is archived here</span></div>
 
-    <!-- 每个分节**自己**包住它的标题与内容（P3-1）：粘性定位的约束范围是
-         **包含块**（父元素的内容盒）⇒ 标题与内容同属一个 .sec 时，标题只在这一节
-         里吸顶，滚过这一节就跟着走 ⇒ 不会几节标题叠在一起。 -->
-    <div class="sec">
-    <div class="group"><h2>Training</h2><div class="rule"></div>
-      <span class="dim">is it getting better &mdash; and why a run does not count</span></div>
-
-    <section class="panel" id="training">
-      <div class="panel-head"><h2 id="training-heading">TRAINING</h2>
-        <span class="dim" x-text="trainingSeries(metrics).verdict">…</span></div>
-      <!-- 一张全 0 的图传达 0 字节信息，还像是渲染失败（审计 A11）。全 0 时给陈述句。 -->
-      <!-- The training chart is drawn with the site's one chart implementation
-           (uPlot): the excluded runs break the line instead of being jumped
-           over, and the hover says which run it is. -->
-      <div class="training-chart" x-show="!trainingFlat()">
-        <div id="training-chart" x-ref="trainingChart" x-effect="drawTraining()"></div>
-      </div>
-      <p class="empty" x-show="trainingFlat()"
-         x-text="'flat at 0: every comparable run delivered nothing — that is a finding, not a drawing error.'"></p>
-      <!-- 一个点不是趋势。图会画出来（画出来总比空白好），但读者必须同时被告知
-           「样本不足，看不出趋势」—— 否则一个点会被读成一个方向（D61：可比局 < 2
-           时不可判定）。 -->
-      <p class="empty" x-show="trainingTooFewToTrend()"
-         x-text="'too few comparable runs to show a trend — one point is not a direction. Run more worlds to compare.'"></p>
-      <p class="empty" x-show="!trainingSeries(metrics).runs.length"
-         x-text="'no metrics ledger yet — one line is appended when a run finalizes'"></p>
-      <div class="training-facts" x-show="trainingSeries(metrics).runs.length">
-        <div class="fact"><span class="k">runs</span><span class="v" x-text="trainingSeries(metrics).summary.total"></span></div>
-        <div class="fact"><span class="k">comparable</span><span class="v" x-text="trainingSeries(metrics).summary.comparable"></span></div>
-        <div class="fact" x-show="Object.keys(trainingSeries(metrics).summary.excludedCounts).length">
-          <span class="k">excluded</span>
-          <span class="v">
-            <template x-for="[reason, n] in Object.entries(trainingSeries(metrics).summary.excludedCounts)" :key="reason">
-              <span class="chip" x-text="`${reason}: ${n}`"></span>
-            </template>
-          </span>
-        </div>
-      </div>
-      <p class="dim" id="training-note">deliveredRun = cargo + passengers delivered per run window (game days). Filled points are comparable runs;
-        hollow points are excluded, each with its named reason (a stopped run is not a failed run).</p>
-    </section>
-    </div><!-- /.sec -->
-
-    <div class="sec">
+<div class="sec">
     <div class="group"><h2>Runs</h2><div class="rule"></div>
       <span class="dim">every game, and the one you are looking at</span></div>
 
@@ -705,7 +721,7 @@
     </section>
     </div><!-- /.sec -->
 
-    <section class="panel" x-show="compareOpen" :hidden="!compareOpen">
+<section class="panel" x-show="compareOpen" :hidden="!compareOpen">
       <div class="panel-head"><h2>Comparison <span class="dim">selected vs. another run</span></h2>
         <div class="actions">
           <div x-ref="comparePick"></div>
