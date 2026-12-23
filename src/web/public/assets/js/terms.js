@@ -270,6 +270,10 @@ window.I18nTerms = {
 	"pair.header": "第 {0} 对 · 种子 {1}",
 	/* 横轴的身份（图例的 x 格在静止时写它，悬停时写这一点是谁） */
 	"chart.x.runs": "局",
+	"result.perGameDay": "{0} / 游戏日",
+	"routeSummary.running": "条线路 · {0} 条在运行",
+	"routeSummary.vehicles": "线路端点 {0} 辆车 ▸",
+	"routeSummary.waiting": "{0} 等待中",
 	"chart.x.pairs": "每一对",
 	"chart.x.gameDay": "游戏日",
 	"chart.x.turn": "轮次",

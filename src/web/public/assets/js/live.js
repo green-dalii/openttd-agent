@@ -486,15 +486,22 @@
          * 不能混进 live-view.js 的判定树（那会让两个成因互相掩盖）。
          */
         controlNote(nowMs) {
-          const base = model.controlNote.call(this, nowMs);
+          // 执行器异常**不拼进**这句：拼进去之后整句就有了动态数字，i18n 的模板
+          // 匹配不上（中文界面会整句回落成英文，2026-12-23 实测）。页面在下面
+          // 单独渲染一条（executorErrorInfo），两句各自可翻、可读。
+          return model.controlNote.call(this, nowMs);
+        },
+
+        /** The executor's own error line: separate from the control note so both translate. */
+        executorErrorInfo() {
           const err = this.executorErrorText();
-          if (!err) return base;
+          if (!err) return { show: false, when: "", text: "" };
           const at = Number(this.executorError && this.executorError.at);
-          // fmtAgo 自带单位与 "ago"（"2 minutes ago"），再拼一次就成了
-          // "2 minutes ago ago"（真机截图里出现过）。
-          const when = Number.isFinite(at) && at > 0 ? " (" + U.fmtAgo(at) + ")" : "";
-          const line = "The executor raised an error" + when + ": " + err;
-          return base ? base + " " + line : line;
+          return {
+            show: true,
+            when: Number.isFinite(at) && at > 0 ? U.fmtAgo(at) : "",
+            text: err,
+          };
         },
 
         /* ----------------------------- drawer ----------------------------- */

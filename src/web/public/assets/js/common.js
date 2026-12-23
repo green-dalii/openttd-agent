@@ -929,7 +929,13 @@ function renderChrome() {
   // 注意：原先 evolution 页的 `.brand` 里有个 `#app-version` 元素，而
   // `window.APP_VERSION` **从来没有任何地方赋值** —— 那段是死代码（版本永远不显示）。
   // 统一页头时删掉，而不是把它复制到另外三页。
-  el.innerHTML = `<h1>openttd-agent <span class="dim">${esc(label)}</span></h1>` + renderNav(active);
+  // The active tab already names the page (with its underline); repeating the
+  // name right after the brand read "openttd-agent Run [Run] Compare ..." on
+  // every page. Only the 404 page keeps a suffix (it has no tab of its own).
+  el.innerHTML =
+    (page === "404"
+      ? `<h1>openttd-agent <span class="dim">${esc(label)}</span></h1>`
+      : `<h1>openttd-agent</h1>`) + renderNav(active);
   renderLangSwitch(el.parentElement || el);
   syncHeaderHeight();
 }

@@ -427,7 +427,10 @@
           {
             k: "Delivered",
             v: scoreFact("delivered"),
-            hint: scoreFact("deliveredPerGameDay") === "—" ? "not measured yet" : `${scoreFact("deliveredPerGameDay")} / game day`,
+            hint:
+              scoreFact("deliveredPerGameDay") === "—"
+                ? "not measured yet"
+                : U.term("result.perGameDay", "{0} / game day").replace("{0}", scoreFact("deliveredPerGameDay")),
           },
         ];
       },

@@ -126,7 +126,7 @@ h1 .dim { font-size: 12px; font-weight: 500; letter-spacing: 0; }
 .pill.idle { background: rgba(255, 255, 255, .05); color: var(--muted); }
 .pill.bad::before { animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .3; } }
-.run-actions { display: inline-flex; gap: 6px; margin-left: 8px; align-items: center; }
+.run-actions { display: inline-flex; gap: 6px; margin-left: 8px; align-items: center; flex-wrap: wrap; }
 
 main { padding: 22px 24px 96px; max-width: 1420px; margin: 0 auto;
   display: flex; flex-direction: column; gap: 18px; }
@@ -159,11 +159,12 @@ main { padding: 22px 24px 96px; max-width: 1420px; margin: 0 auto;
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .sec { position: relative; }
 .group {
-  display: flex; align-items: baseline; gap: 12px; margin: 6px 0 0;
-  position: sticky; top: var(--header-h, 53px); z-index: 20;
-  padding: 10px 0 8px; background: linear-gradient(var(--bg) 70%, rgba(10, 13, 18, 0));
+  display: flex; align-items: baseline; gap: 12px; margin: 10px 0 0;
+  position: static; padding: 4px 0 4px;
 }
-.group.intro { position: static; }
+/* Sticky per-section headers used to collide with each other while scrolling
+   (two 12px rule-lines painted over the content at once). The page is short
+   enough now that plain section headers are clearer. */
 .group h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .11em; color: var(--ink-dim);
   font-weight: 600; white-space: nowrap; }
 .group .rule { flex: 1; height: 1px; background: var(--line); align-self: center; }
@@ -281,6 +282,7 @@ table.routes td { padding-right: 16px; vertical-align: middle; }
 table.routes td.route-idle { color: var(--faint); }
 tr.route-idle td { opacity: .55; }
 .scroll-y { overflow-y: auto; max-height: 420px; }
+.scroll-y.routes-scroll { max-height: 640px; }
 .scroll-y.tall { max-height: 520px; }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
@@ -516,7 +518,8 @@ canvas.kpi-spark { background: none; height: 26px; margin-top: 4px; }
   padding: 0 2px; color: var(--muted); font-size: 11.5px; }
 .run-meta .item { display: inline-flex; align-items: baseline; gap: 6px; }
 .run-meta .val { font-variant-numeric: tabular-nums; font-size: 11.5px; }
-.health { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.health { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) { .health { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .health-tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
   padding: 10px 14px; display: flex; flex-direction: column; gap: 1px; min-width: 0;
   border-top: 2px solid var(--line-strong); }
@@ -537,7 +540,7 @@ canvas.kpi-spark { background: none; height: 26px; margin-top: 4px; }
 .cash-now { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.025em;
   line-height: 1; margin-left: auto; }
 .run-curve .panel-head { align-items: center; margin-bottom: 10px; }
-.run-curve .panel-head h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.run-curve .panel-head h2 { font-size: 13px; color: var(--ink); }
 
 .route-summary { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline;
   font-size: 12px; color: var(--muted); padding: 2px 0 10px; }
@@ -898,7 +901,9 @@ details.panel[open] .oc-summary::after { content: "▾"; }
   main { padding: 14px 14px 64px; gap: 14px; }
   .brand { gap: 12px; }
   .nav { gap: 12px; }
-  .runbar { gap: 4px 10px; margin-left: 0; }
+  .runbar { gap: 6px 10px; margin-left: 0; }
+  .runbar .item { flex-wrap: wrap; }
+  .run-actions { margin-left: 0; }
   .headline-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hl-item { padding: 10px 12px 10px 0; }
   .hl-item:nth-child(2n) { border-right: 0; }
@@ -939,3 +944,23 @@ details.panel[open] .oc-summary::after { content: "▾"; }
   .cfg-grid { grid-template-columns: 1fr; }
   .cfg-side { position: static; }
 }
+
+.health-action-err { border-left-color: var(--neg); display: flex; flex-wrap: wrap; gap: 4px 8px;
+  align-items: baseline; color: var(--ink-dim); }
+.health-action-err strong { color: var(--ink); font-weight: 600; }
+.health-action-err .dim { font-size: 11px; }
+
+/* Keep the Now rail the same height as the chart beside it (the row's empty
+   gap under the chart was 60px before 2026-12-23). */
+.now-panel .panel-head { margin-bottom: 8px; }
+.now-panel .now-grid { gap: 8px 12px; margin-bottom: 8px; }
+.now-panel .now-intent { gap: 8px; }
+.now-panel .now-text { max-height: 92px; font-size: 11.5px; padding: 7px 9px; }
+
+/* collapsible panels (lessons / strategies / outcomes) */
+details.panel > summary.details-head { cursor: pointer; list-style: none; display: flex; align-items: baseline;
+  justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 0; }
+details.panel > summary.details-head::-webkit-details-marker { display: none; }
+details.panel > summary.details-head::after { content: "▸"; color: var(--muted); font-size: 11px; margin-left: auto; }
+details.panel[open] > summary.details-head { margin-bottom: 12px; }
+details.panel[open] > summary.details-head::after { content: "▾"; }

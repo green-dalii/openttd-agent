@@ -149,6 +149,11 @@
         </div>
       </template>
       <div class="health-action" x-show="runHealth().action" x-text="runHealth().action"></div>
+      <div class="health-action health-action-err" x-show="executorErrorInfo().show">
+        <strong>The executor raised an error</strong>
+        <span class="dim" x-show="executorErrorInfo().when" x-text="executorErrorInfo().when"></span>
+        <span x-text="executorErrorInfo().text"></span>
+      </div>
     </section>
     <!-- ================== ① THE CURVE ==================
          这一局在变好还是变差：**这是 Run 页的主角**（审计 P0-2）。
@@ -259,19 +264,19 @@
         </span>
       </div>
       <div class="route-summary">
-        <span><strong x-text="$fmt.int(routesSummary().count)"></strong> <span x-text="'routes · ' + routesSummary().running + ' running'"></span></span>
+        <span><strong x-text="$fmt.int(routesSummary().count)"></strong> <span x-text="$ui.term('routeSummary.running', 'routes · {0} running').replace('{0}', routesSummary().running)"></span></span>
         <span class="dot-sep">·</span>
         <button type="button" class="linklike" @click="openDrawer('fleet')"
-                x-text="$fmt.int(routesSummary().vehicles) + ' vehicles at line ends ▸'"></button>
+                x-text="$ui.term('routeSummary.vehicles', '{0} vehicles at line ends ▸').replace('{0}', $fmt.int(routesSummary().vehicles))"></button>
         <span class="dot-sep">·</span>
-        <span x-text="$fmt.int(routesSummary().waiting) + ' waiting'"></span>
+        <span x-text="$ui.term('routeSummary.waiting', '{0} waiting').replace('{0}', $fmt.int(routesSummary().waiting))"></span>
         <span class="dim" x-show="routesSummary().vehiclesDeduplicated">distinct vehicles at line ends — buses between stops are not counted</span>
         <span class="dim" x-show="!routesSummary().vehiclesDeduplicated">from the GS route readout (not de-duplicated: this GS reports no vehicle ids)</span>
         <span class="dot-sep">·</span>
         <span>road only</span>
       </div>
       <p class="empty" x-show="routesNote()" x-text="routesNote()"></p>
-      <div class="scroll-y" x-show="!routesNote()">
+      <div class="scroll-y routes-scroll" x-show="!routesNote()">
         <table class="routes">
           <thead>
             <tr>

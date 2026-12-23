@@ -348,11 +348,11 @@
          Mixing them made one wall of text in which the reader could not find
          "what did the agent do last time". The kind is the SERVER's call
          (`lessonKindId`), so the page only groups by the id it was given. -->
-    <section class="panel" x-show="!loading && !error && lessons().length">
-      <div class="panel-head">
-        <h2>Lessons</h2>
+    <details class="panel" x-show="!loading && !error && lessons().length">
+      <summary class="panel-head details-head">
+        <h2>Lessons <span class="dim" x-text="'(' + (actionLessons().length + resultLessons().length) + ')'"></span></h2>
         <span class="dim">distilled from finished games; injected when confirmed</span>
-      </div>
+      </summary>
       <details class="evidence" x-show="actionLessons().length" :open="actionLessons().length">
         <summary>
           <span x-text="$ui.term('lesson.group.action', 'Actions — what the agent did ({0})').replace('{0}', actionLessons().length)"></span>
@@ -397,14 +397,14 @@
           </template>
         </ol>
       </details>
-    </section>
+    </details>
 
 <!-- ========================= ④ strategies ========================= -->
-    <section class="panel" x-show="!loading && !error && strategies().length">
-      <div class="panel-head">
+    <details class="panel" x-show="!loading && !error && strategies().length">
+      <summary class="panel-head details-head">
         <h2>Strategy candidates</h2>
         <span class="dim" x-text="injectableCount() + ' injectable'"></span>
-      </div>
+      </summary>
       <p class="dim">
         <strong>Both</strong> gates must pass: the evidence gate
         (measured <strong>operating profit</strong> above threshold, in ≥ 2 games) and human confirmation.
@@ -432,7 +432,7 @@
           </li>
         </template>
       </ol>
-    </section>
+    </details>
     </section>
 
 <div class="sec">

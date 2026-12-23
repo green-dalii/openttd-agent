@@ -79,6 +79,8 @@
          * "哪条更高"变成单位换算的假象。缺读数是 null（图上是断点），不是 0。
          */
         drawOperating() {
+          // 语言切换要重画：x 轴标题（run / 局）是 U.term 在绘制时查的。
+          void this.localeTick;
           const series = this.operatingSeries();
           const labels = this.operatingLabels();
           const el = this.$refs.evoOpChart;
@@ -110,6 +112,8 @@
          * they change. One axis at a time - the units differ.
          */
         drawCapability() {
+          // 语言切换要重画：x 轴标题（run / 局）是 U.term 在绘制时查的。
+          void this.localeTick;
           const series = this.capabilitySeries(this.capabilityMetric, this.capabilityDenom);
           const labels = this.capabilityLabels();
           const el = this.$refs.evoCapChart;
@@ -147,6 +151,8 @@
          * was ahead in each map.
          */
         drawPairedDiff() {
+          // 语言切换要重画：x 轴标题（run / 局）是 U.term 在绘制时查的。
+          void this.localeTick;
           const chart = this.pairedDiffChart();
           const el = this.$refs.pairedDiff;
           if (!el) return;
@@ -173,6 +179,8 @@
         },
 
         drawCurve() {
+          // 语言切换要重画：x 轴标题（run / 局）是 U.term 在绘制时查的。
+          void this.localeTick;
           // Read the reactive data BEFORE the async boundary, or Alpine cannot see
           // the dependency and the effect never re-runs (MEMORY.md B3).
           const series = this.moneySeries();
