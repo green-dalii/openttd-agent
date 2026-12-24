@@ -13,6 +13,7 @@
  */
 
 import type { DecisionTrigger } from "./decision-context.js";
+import { DEFAULT_DECISION_BUDGET } from "./scaffold-knobs.js";
 
 export interface SchedulerOptions {
 	/** Minimum wall-clock gap between two decisions (default 5s). */
@@ -60,7 +61,7 @@ const DEFAULT_INTERVAL_DAYS = 30;
  * 12 = the ROADMAP's decision for the action budget; it pairs with the tool
  * budget (24 calls per decision) to bound "how much the agent did" per run.
  */
-export const DEFAULT_MAX_DECISIONS = 12;
+export const DEFAULT_MAX_DECISIONS = DEFAULT_DECISION_BUDGET;
 
 /** Triggers ordered by how much they deserve to interrupt (higher wins). */
 const PRIORITY: Record<DecisionTrigger, number> = {

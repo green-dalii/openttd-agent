@@ -130,10 +130,11 @@ window.Charts = {
 [页头]    brand（只有 openttd-agent；激活页签已标明当前页）+ nav | Connection · Run(+start/pause/stop)
 [冷启动]  三步引导：① 选模型 → ② 设上限 → ③ 开跑（无读数时**只有这一块**）
 [页内元数据] Data · Session · Elapsed
-[health]  4 瓦片（World · Agent · Game date · Decision；4 列铺满）+ 1–2 条独立告警
-          （动作预算用完 / 执行器异常——各自一行，整句可翻）
+[health]  4 瓦片（World · Agent · Game date · Decisions；4 列铺满）+ 1–2 条独立告警
+          （决策预算用完 / 执行器异常——各自一行，整句可翻）
+          Decisions 瓦片 = 答案数 / 决策预算（如 12 / 12），**不是** LLM 轮次
 [hero]    两栏（约 2:1）：Cash history（主角；y=钱/贷款/收入，轴按金额紧凑格式化；
-          决策点为竖虚线；300px 高） | Now（Brain/Last decision/Turns/Actions/Phase
+          决策点为竖虚线；320px 高） | Now（Brain/Last decision/Turns/Tool calls/Phase
           + Current goal / Last action）
 [result]  单行数据带 6 项：现金/年收入/估值/贷款/车队/交付（标签 + 大数字 + 变化；
           **没有火花图**——那曾把主图同一曲线画两遍）
@@ -183,8 +184,10 @@ window.Charts = {
 [两栏工作区]（左 1fr / 右 420px，右栏 sticky）
   左 · Model selection：模式 segmented（内置/自定义端点）→ Provider → 凭据（key 在前，
        存 key 的按钮与原因；API key 框是只写的）→ Model（key 先于 model）→ Save / Clear
-  左 · Run settings（2 列旋钮 + Preview / Start + 不可启动原因）
-  右 · Next run（服务端解析的 manifest 同名同义字段；随左栏实时刷新）
+  左 · Run settings（2 列旋钮 + Preview / Start + 不可启动原因；旋钮含 Tool budget
+       与 Decision budget——后者就是 Run 页 `12 / 12` 的分母，留空 = 服务端默认）
+  右 · Next run（服务端解析的 manifest 同名同义字段，含 Tool budget 与 Decision
+       budget；随左栏实时刷新）
   右 · Credentials（Where this is stored 折叠 + Ready providers）
 ```
 

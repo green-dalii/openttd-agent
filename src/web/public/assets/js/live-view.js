@@ -37,7 +37,7 @@
   }
 
   /**
-   * The action budget line: "5 / 12" plus the failed calls (D137/D148).
+   * The decision budget line: "5 / 12" plus the failed calls (D137/D148).
    *
    * 没测到就写"没测到"（backend 不报就说没报），不写 0。
    */
@@ -1089,11 +1089,11 @@
         const answers = Number(action.answers);
         const failures = Number(action.failures);
 
-        // ① 动作预算用完：框架不会再问模型了。
+        // ① 决策预算用完：框架不会再问模型了。
         if (Number.isFinite(budget) && budget > 0 && answers >= budget) {
           return (
-            `The action budget is spent (${answers}/${budget} actions) — the framework will not ask the model again, ` +
-            "so waiting longer cannot produce another action. Next: Stop this run, or start a new one with a bigger budget."
+            `The decision budget is spent (${answers}/${budget} decisions) — the framework will not ask the model again, ` +
+            "so waiting longer cannot produce another decision. Next: Stop this run, or start a new one with a larger Decision budget (Configure → Run settings)."
           );
         }
 
@@ -1425,7 +1425,11 @@
         const rate = this.worldRate(now);
         const lastAgent = this.lastAgentActivityAt();
         const agentIdleMin = Number.isFinite(lastAgent) ? Math.max(0, Math.round((now - lastAgent) / 60000)) : null;
-        const turns = (this.telemetry && this.telemetry.turns) || 0;
+        const action = (this.telemetry && this.telemetry.action) || null;
+        const answers = action ? Number(action.answers) : NaN;
+        const budget = action ? Number(action.budget) : NaN;
+        const budgetSpent =
+          Number.isFinite(budget) && budget > 0 && Number.isFinite(answers) && answers >= budget;
         const date = this.date;
         const dateText = date ? `${date.year}-${String(date.month || 1).padStart(2, "0")}-${String(date.day || 1).padStart(2, "0")}` : "—";
         const tiles = [
@@ -1451,10 +1455,18 @@
           },
           { k: "Game date", v: dateText, state: rate.advancing ? "ok" : "bad", hint: "world calendar" },
           {
-            k: "Decision",
-            v: `${turns}`,
-            state: rate.advancing && (agentIdleMin === null || agentIdleMin <= 10) ? "ok" : "warn",
-            hint: "decisions made in this run",
+            // The budget's unit is the model's **answer** (D137/D148), not the
+            // LLM turn (one decision can span several tool-call turns). The old
+            // label said "decisions" but showed `turns` (72 vs 12 on the same
+            // run, user report 2026-12-23).
+            k: "Decisions",
+            v: actionText(action),
+            state: budgetSpent
+              ? "warn"
+              : rate.advancing && (agentIdleMin === null || agentIdleMin <= 10)
+                ? "ok"
+                : "warn",
+            hint: "answers the model gave, out of the decision budget",
           },
         ];
         // 状态与"下一步"复用 controlNote 的分因（同一判据，不写两套）。
@@ -2405,12 +2417,9 @@
             ? `${lastTool.tool || "tool"}${lastTool.ok === false ? " (failed)" : ""} — ${lastTool.summary || ""}`
             : "—",
           turns: `${U.fmtInt(t.activeTurn || 0)} active / ${U.fmtInt(t.turns || 0)} total`,
-          /**
-           * The action budget (D137/D148): how many actions the model has
-           * produced, out of the budget, plus the calls that failed (a failure
-           * is **not** an action, but it must be visible).
-           */
-          actions: actionText(t.action),
+          /** Tool calls the model actually made (the decision budget lives in the health tile). */
+          toolCalls:
+            t.totals && Number.isFinite(Number(t.totals.toolCalls)) ? U.fmtInt(t.totals.toolCalls) : "—",
         };
       },
 

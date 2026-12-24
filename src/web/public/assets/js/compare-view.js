@@ -721,11 +721,11 @@
     rows.push({ label: "Backend", text: plan.backend ? String(plan.backend) : "—", known: !!plan.backend });
     rows.push({ label: "Thinking level", text: plan.thinkingLevel ? String(plan.thinkingLevel) : "—", known: !!plan.thinkingLevel });
     rows.push({ label: "Tool budget", text: num(plan.toolBudget, 0), known: typeof plan.toolBudget === "number" });
-    // The action budget and the cadence are part of the promise: the cells must
-    // act the same number of times and decide on the same game days, otherwise
+    // The decision budget and the cadence are part of the promise: the cells
+    // must decide the same number of times and on the same game days, otherwise
     // they are not the experiment the plan described (D152/D137).
     rows.push({
-      label: "Action budget",
+      label: "Decision budget",
       text: num(plan.decisionBudget, 0),
       known: typeof plan.decisionBudget === "number",
     });

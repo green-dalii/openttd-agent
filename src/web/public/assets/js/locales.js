@@ -178,8 +178,9 @@ window.I18nMessages = {
     "is the company winning?": "公司在赢吗",
     /* D148：agent 沉默的**两个真实原因**（预算用完 / provider 限流）。
        旧文案只会说"再等等"，而这两件事都不是等一等能解决的。 */
-    "The action budget is spent ({0} actions) — the framework will not ask the model again, so waiting longer cannot produce another action. Next: Stop this run, or start a new one with a bigger budget.":
-      "动作预算已用完（{0} 个动作）—— 框架不会再问模型了，再等也不会有下一个动作。下一步：停掉这一局，或者用更大的预算重开一局。",
+    "The decision budget is spent ({0} decisions) — the framework will not ask the model again, so waiting longer cannot produce another decision. Next: Stop this run, or start a new one with a larger Decision budget (Configure → Run settings).":
+      "决策预算已用完（{0} 个决策）—— 框架不会再问模型了，再等也不会有下一个决策。下一步：停掉这一局，或者到 Configure → Run settings 调大 Decision budget 后重开一局。",
+    "answers the model gave, out of the decision budget": "模型给出的回答数（已用 / 决策预算）",
     "The provider refused the last model call ({0} min ago): {1} — the framework backs off and retries, so the agent resumes by itself once the provider answers again. Next: wait a little; if it keeps failing ({2} so far), Stop and check the provider's quota.":
       "provider 拒绝了上一次模型调用（{0} 分钟前）：{1} —— 框架会退避后重试，provider 恢复后 agent 会自己继续。下一步：稍等；若一直失败（已失败 {2} 次），停掉并检查 provider 的配额。",
     "Cash": "现金",
@@ -243,7 +244,8 @@ window.I18nMessages = {
     "Thinking": "思考",
     "Cost cap": "花费上限",
     "Decision cadence (game days)": "决策节拍（游戏日）",
-    "Action budget": "动作预算",
+    "Decision budget": "决策预算",
+    "model answers per run": "每局能问模型的次数",
     "Preview": "预览",
     "Start with these settings": "用这些设置开跑",
     "blank = the server's seed": "留空 = 用服务端默认的种子",
@@ -561,7 +563,6 @@ window.I18nMessages = {
     "world calendar": "世界日历",
     "Agent": "agent",
     "Decision": "决策",
-    "decisions made in this run": "这一局里做出的决策数",
     "time since the last assistant message or tool call": "距离上一次助手消息或工具调用过去的时间",
     "no new game date in the last 90s": "最近 90 秒没有新的游戏日期",
     "game days per wall-clock minute (from date events)": "每墙钟分钟推进的游戏日数（按日期事件算）",

@@ -717,7 +717,7 @@ describe("compare-view: 归一化表的逐局模式", () => {
 });
 
 describe("the plan's promise is visible (D152/D137)", () => {
-	it("the summary shows the action budget and the decision cadence", () => {
+	it("the summary shows the decision budget and the decision cadence", () => {
 		const rows = load().planSummary({
 			runCount: 2,
 			gameDays: 400,
@@ -734,7 +734,7 @@ describe("the plan's promise is visible (D152/D137)", () => {
 		const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.text]));
 		// Without these two rows the user cannot see that the cells will act the
 		// same number of times and decide on the same game days.
-		expect(byLabel["Action budget"]).toBe("6");
+		expect(byLabel["Decision budget"]).toBe("6");
 		expect(byLabel["Decision cadence (game days)"]).toBe("30");
 	});
 });

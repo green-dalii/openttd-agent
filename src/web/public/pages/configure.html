@@ -195,12 +195,12 @@
           </template>
           <template x-if="!f.options">
             <input :id="'knob-' + f.key" type="text" x-model="knobs[f.key]"
-                   @input="schedulePreview()" :placeholder="f.hint || ''" spellcheck="false" />
+                   @input="schedulePreview()" spellcheck="false" />
           </template>
-          <!-- The hint is shown once: a text field carries it in its placeholder,
-               so the line below would repeat the same words twice. A select has
-               no placeholder, so it keeps the line. -->
-          <p class="hint" x-show="f.hint && f.options" x-text="f.hint"></p>
+          <!-- The hint is a real text line (not a placeholder): placeholders
+               cannot be translated by the runtime i18n observer, disappear
+               while typing, and were English in the Chinese interface. -->
+          <p class="hint" x-show="f.hint" x-text="f.hint"></p>
         </div>
       </template>
       </div>

@@ -23,6 +23,10 @@
     { key: "memoryArm", label: "Memory arm", options: ["treatment", "control"] },
     { key: "thinkingLevel", label: "Thinking", options: ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
     { key: "toolBudget", label: "Tool budget", hint: "tool calls per decision" },
+    // The action budget (D137): how many times the framework may ask the model
+    // in one run. It was missing from this form, so the Run page's "12 / 12"
+    // could not be changed from the dashboard at all (user report 2026-12-23).
+    { key: "decisionBudget", label: "Decision budget", hint: "model answers per run" },
     { key: "tokenLimit", label: "Token cap", hint: "blank = no cap" },
     { key: "costLimit", label: "Cost cap", hint: "blank = no cap (USD)" },
     { key: "backend", label: "Backend", options: ["agent", "harness"] },
@@ -69,6 +73,7 @@
         memoryArm: "",
         thinkingLevel: "",
         toolBudget: "",
+        decisionBudget: "",
         tokenLimit: "",
         costLimit: "",
         backend: "",
@@ -177,6 +182,7 @@
           ["Memory arm", this.knobOptionLabel("memoryArm", p.memoryArm) || "—"],
           ["Thinking", this.knobOptionLabel("thinkingLevel", p.thinkingLevel) || "—"],
           ["Tool budget", U.fmtInt(p.toolBudget)],
+          ["Decision budget", typeof p.decisionBudget === "number" ? U.fmtInt(p.decisionBudget) : "—"],
           ["Token cap", p.tokenLimit === null || p.tokenLimit === undefined ? "no cap" : U.fmtInt(p.tokenLimit)],
           ["Cost cap", p.costLimit === null || p.costLimit === undefined ? "no cap" : `$${p.costLimit}`],
           ["Backend", p.backend || "—"],

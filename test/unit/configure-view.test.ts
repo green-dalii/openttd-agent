@@ -132,10 +132,21 @@ describe("ConfigureView: the knob form", () => {
 			"memoryArm",
 			"thinkingLevel",
 			"toolBudget",
+			"decisionBudget",
 			"tokenLimit",
 			"costLimit",
 			"backend",
 		]);
+	});
+
+	it("exposes the decision budget (the cap that stopped the Run page's '12/12')", () => {
+		const { model } = load();
+		const f = model.knobFields().find((x) => x.key === "decisionBudget");
+		expect(f).toBeTruthy();
+		expect(f!.label).toBe("Decision budget");
+		expect(f!.hint).toMatch(/per run/i);
+		model.knobs.decisionBudget = "30";
+		expect(model.knobBody().knobs).toEqual({ decisionBudget: "30" });
 	});
 
 	it("sends the values as typed (the page does not normalize them)", () => {
@@ -173,6 +184,7 @@ describe("ConfigureView: the next-run preview", () => {
 			memoryArm: "control",
 			thinkingLevel: "high",
 			toolBudget: 5,
+			decisionBudget: 12,
 			tokenLimit: 120000,
 			costLimit: null,
 			backend: "agent",
@@ -183,6 +195,7 @@ describe("ConfigureView: the next-run preview", () => {
 		expect(rows["API"]).toBe("anthropic-messages");
 		// An unpriced model must read as "unknown", not "$0.00" (D77/MEMORY D60).
 		expect(rows["Price"]).toContain("unknown");
+		expect(rows["Decision budget"]).toBe("12");
 		expect(rows["Token cap"]).toBe("120000");
 		expect(rows["Cost cap"]).toBe("no cap");
 		expect(rows["Scaffold"]).toBe("7956ab6d");

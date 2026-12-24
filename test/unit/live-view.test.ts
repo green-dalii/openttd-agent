@@ -260,8 +260,9 @@ interface LiveModel {
 	drawerShowsRoutes(): boolean;
 	drawerRouteRows(): RouteRow[];
 	controlNote(nowMs?: number): string;
+	silenceReason(): string | null;
 	stalled(nowMs?: number): boolean;
-	nowSummary(): { state: string; brain: string; lastDecision: string; intent: string; action: string };
+	nowSummary(): { state: string; brain: string; lastDecision: string; intent: string; action: string; toolCalls: string };
 	memory: unknown;
 	memoryInEffect(): {
 		active: boolean;
@@ -1836,7 +1837,26 @@ describe("live-view: 可视化的数据源（health / 世界速率 / 车队构�
 		const h = model.runHealth(NOW);
 		expect(h.state).toBe("blocked");
 		expect(h.action).toMatch(/resume/i);
-		expect(h.tiles.map((t) => t.k)).toEqual(["World", "Agent", "Game date", "Decision"]);
+		expect(h.tiles.map((t) => t.k)).toEqual(["World", "Agent", "Game date", "Decisions"]);
+	});
+
+	it("runHealthTiles: 决策瓦片显示答案 / 预算，不是 LLM 轮次（12/12 不是 72）", () => {
+		const { model } = load();
+		model.run = { state: "running" };
+		model.control = { pausedByAgent: false, agentPausedAt: null };
+		model.telemetry = {
+			...TELEMETRY,
+			turns: 72,
+			totals: { decisions: 12, toolCalls: 376, toolFailures: 0 },
+			action: { budget: 12, answers: 12, failures: 0 },
+		};
+		model.recent = [{ kind: "date", ts: NOW - 15_000, payload: { raw: 100 } }];
+		const h = model.runHealth(NOW);
+		const tile = h.tiles.find((t) => t.k === "Decisions")!;
+		expect(tile).toBeTruthy();
+		expect(tile.v).toBe("12 / 12");
+		expect(tile.v).not.toContain("72");
+		expect(tile.state).toBe("warn");
 	});
 
 	it("runHealthTiles: 正常在跑 → state=ok，且没有行动建议", () => {
@@ -1851,6 +1871,23 @@ describe("live-view: 可视化的数据源（health / 世界速率 / 车队构�
 		const h = model.runHealth(NOW);
 		expect(h.state).toBe("ok");
 		expect(h.action).toBe("");
+	});
+});
+
+describe("decision budget wording + tool calls in Now", () => {
+	it("the spent sentence names the decision budget and where to change it", () => {
+		const { model } = load();
+		model.telemetry = { ...TELEMETRY, action: { budget: 12, answers: 12, failures: 0 } };
+		const note = model.silenceReason();
+		expect(note).toMatch(/decision budget/i);
+		expect(note).toMatch(/Configure/);
+		expect(note).not.toMatch(/action budget/i);
+	});
+
+	it("nowSummary reports tool calls (the decision budget is in the health tile)", () => {
+		const { model } = load();
+		model.telemetry = { ...TELEMETRY, totals: { decisions: 12, toolCalls: 376, toolFailures: 0 } };
+		expect(model.nowSummary().toolCalls).toBe("376");
 	});
 });
 
