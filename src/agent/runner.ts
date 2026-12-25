@@ -68,11 +68,10 @@ import {
 	loadMemory,
 	makeLessonProvider,
 	memoryCounts,
-	recallLessons,
-	renderRecallHit,
+	recallMemory,
 	type LoadedMemory,
 } from "../evolution/memory.js";
-import { routeFactsProviderFor } from "../evolution/route-facts.js";
+import { routeFeatureProviderFor } from "../evolution/route-features.js";
 import { pastRunScores, renderScoreHistory } from "../evolution/score-history.js";
 import { readMetrics } from "../evolution/store.js";
 import { joinRoutesWithLedger, routeWireFacts, fleetDecomposition } from "./route-stats.js";
@@ -251,7 +250,7 @@ async function runEpisode(
 	if (reconciled.length) {
 		console.log(`[agent] reconciled ${reconciled.length} abandoned session(s) -> interrupted`);
 	}
-	const _world = new WorldState();
+	const _world = new WorldState({ fromSavegame: Boolean(cfg.savegame) });
 	let client: AdminClient | null = null;
 	let stopRequested = false;
 	/** True once `teardown` has done its work (so it runs exactly once). */
@@ -1000,20 +999,20 @@ async function runEpisode(
 	//   ② `--no-memory` 时必须**缺席**（工具据此具名拒绝）——否则控制臂会"有记忆但不注入"，
 	//      两臂之差就不再干净（D4：每个注入通道都要被开关控制并在判据里披露）。
 	if (opts.injectMemory !== false) {
-		deps.recall = (q) => recallLessons(memory, q).map((l) => ({ id: l.id, line: renderRecallHit(l) }));
+		deps.recall = (q) => recallMemory(memory, q);
 	}
 	deps.onRecall = (r) =>
 		session.appendAudit({ type: "recall", ts: Date.now(), query: r.query, hits: r.hits, ids: r.ids });
 	// Gated by the same switch as lessons: `--no-memory` must mean NO memory
 	// of either kind, or the control arm is not a control (m3f).
-	const routeFactsProvider = routeFactsProviderFor(cfg.dataDir, opts.injectMemory !== false);
+	// Inject world-independent structured route features rather than raw map IDs (#123 / #107).
+	const routeFeaturesProvider = routeFeatureProviderFor(cfg.dataDir, opts.injectMemory !== false);
 	const injected = memoryCounts(memory);
 	// Publish it for the dashboard (per-game truth: what THIS game was told).
 	runMemory = memory;
-	// C-1: the route-facts snapshot counts toward the injected-memory total so
+	// C-1: the route-feature snapshot counts toward the injected-memory total so
 	// the A/B arm split (compareArms) classifies facts-only runs as treatment.
-	// The m3e run mis-split them as controls (injected-but-unaccounted).
-	injected.routeFactsInjected = routeFactsProvider().length;
+	injected.routeFactsInjected = routeFeaturesProvider().length;
 	session.setMemoryInjected(injected);
 	if (injected.lessonsInjected || injected.strategiesInjected || injected.routeFactsInjected) {
 		console.log(
@@ -1078,16 +1077,19 @@ async function runEpisode(
 		// 存在性事实（ADR §10.74 决策 4）：注入的是"选中的那几条"，而库里可能还有更多。
 		// 不说出来，模型就不知道自己还能查——`recall` 会永远不被调用，
 		// 而"记忆有没有被用"这个问题就永远没有答案（SPEC §10.89）。
-		lessonsProvider: () => [
-			...memoryProvider(),
-			...routeFactsProvider(),
-			...(memory.lessons.length > injected.lessonsInjected
-				? [
-						`${memory.lessons.length - injected.lessonsInjected} more recorded observation(s) from ` +
-							"earlier games are not shown here and can be listed or searched with recall().",
-					]
-				: []),
-		],
+		lessonsProvider: () => {
+			const totalLessons = (memory.allLessons ?? memory.lessons).length;
+			return [
+				...memoryProvider(),
+				...routeFeaturesProvider(),
+				...(totalLessons > injected.lessonsInjected
+					? [
+							`${totalLessons - injected.lessonsInjected} more recorded observation(s) from ` +
+								"earlier games are not shown here and can be listed or searched with recall().",
+						]
+					: []),
+			];
+		},
 		// S5: the agent's own measured scores in earlier comparable games.
 		// Facts (numbers + the conditions they were measured under), never a
 		// verdict. OFF in the control arm like every other cross-game memory:

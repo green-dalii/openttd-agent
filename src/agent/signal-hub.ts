@@ -660,16 +660,41 @@ export function makeSignalHub(refs: SignalHubRefs): SignalHub {
 					// 分开，而不是把产业塞进城镇字段（那会变成 `null/null`，而它
 					// **还进模型上下文**）。
 					if (p.kind === "ack" && p.cmd === "build_bus_route") {
+						const fromTown = Number(p.townA);
+						const toTown = Number(p.townB);
+						const snap = refs.world.snapshot();
+						const tA = (snap?.towns ?? []).find((t) => t.id === fromTown);
+						const tB = (snap?.towns ?? []).find((t) => t.id === toTown);
+						const rawDist = Number(p.distance);
+						const distanceTiles =
+							Number.isFinite(rawDist) && rawDist >= 0
+								? rawDist
+								: tA && tB
+									? Math.abs(tA.x - tB.x) + Math.abs(tA.y - tB.y)
+									: undefined;
+						const popA = Number.isFinite(Number(p.popA)) ? Number(p.popA) : (tA?.population ?? null);
+						const popB = Number.isFinite(Number(p.popB)) ? Number(p.popB) : (tB?.population ?? null);
+						const popSum = popA !== null && popB !== null ? popA + popB : null;
+						const populationTier =
+							popSum === null
+								? undefined
+								: popSum < 800
+									? "small"
+									: popSum <= 2000
+										? "medium"
+										: "large";
 						refs.routeLedger.record({
 							kind: "passenger",
 							job: Number(p.job),
-							fromTown: Number(p.townA),
-							toTown: Number(p.townB),
+							fromTown,
+							toTown,
 							decision: refs.getDecisionCount(),
 							orderedAt: Date.now(),
 							// D3a/S4: the GS assigns the job id, so the ack is the
 							// only place that knows which command this job is.
 							command: String(p.cmd),
+							...(distanceTiles !== undefined ? { distanceTiles } : {}),
+							...(populationTier !== undefined ? { populationTier } : {}),
 						});
 					}
 					if (p.kind === "ack" && p.cmd === "build_freight_route") {
@@ -683,6 +708,26 @@ export function makeSignalHub(refs: SignalHubRefs): SignalHub {
 							Number.isInteger(toIndustry) &&
 							cargo !== ""
 						) {
+							const snap = refs.world.snapshot();
+							const sA = (snap?.industrySites ?? []).find((s) => s.id === fromIndustry);
+							const sB = (snap?.industrySites ?? []).find((s) => s.id === toIndustry);
+							const rawDist = Number(p.distance);
+							const distanceTiles =
+								Number.isFinite(rawDist) && rawDist >= 0
+									? rawDist
+									: sA && sB
+										? Math.abs(sA.x - sB.x) + Math.abs(sA.y - sB.y)
+										: undefined;
+							const ind = (snap?.industries ?? []).find((i) => i.id === fromIndustry && i.cargo === cargo);
+							const prod = ind?.produced ?? null;
+							const productionTier =
+								prod === null
+									? undefined
+									: prod < 80
+										? "low"
+										: prod <= 180
+											? "medium"
+											: "high";
 							refs.routeLedger.record({
 								kind: "freight",
 								job,
@@ -692,6 +737,8 @@ export function makeSignalHub(refs: SignalHubRefs): SignalHub {
 								decision: refs.getDecisionCount(),
 								orderedAt: Date.now(),
 								command: String(p.cmd),
+								...(distanceTiles !== undefined ? { distanceTiles } : {}),
+								...(productionTier !== undefined ? { productionTier } : {}),
 							});
 						}
 					}

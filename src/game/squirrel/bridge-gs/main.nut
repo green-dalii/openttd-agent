@@ -93,6 +93,128 @@ class ExecCore {
         this._gs.ReportExec({ kind = "exec", job = job, stage = "retire_req" });
     }
 
+    /* 导出可序列化快照供 BridgeV1.Save() 持久进存档（#123）。
+     * 仅含纯表/数组/标量（无类实例/GSList）。进行中的施工任务回插队列头，读档后无缝续建。 */
+    function ExportState() {
+        local qCopy = [];
+        if (this._job >= 0 && this._stage != "done") {
+            local sA = (this._slotA != null && this._slotA.bp != null) ? this._slotA.bp[0] : -1;
+            local fA = (this._slotA != null && this._slotA.bp != null) ? this._slotA.bp[1] : -1;
+            local sB = (this._slotB != null && this._slotB.bp != null) ? this._slotB.bp[0] : -1;
+            local fB = (this._slotB != null && this._slotB.bp != null) ? this._slotB.bp[1] : -1;
+            qCopy.append({
+                company = this._company, job = this._job,
+                siteA = sA, fA = fA, siteB = sB, fB = fB,
+                fleet = this._fleetApplied, cargo = this._cargo,
+                indA = this._indA, indB = this._indB,
+            });
+        }
+        foreach (q in this._queue) {
+            if (q.job == this._job && this._stage != "done") continue;
+            qCopy.append({
+                company = q.company, job = q.job,
+                siteA = q.siteA, fA = q.fA, siteB = q.siteB, fB = q.fB,
+                fleet = q.fleet, cargo = q.cargo, indA = q.indA, indB = q.indB,
+            });
+        }
+        local doneCopy = [];
+        foreach (dj in this._doneJobs) { doneCopy.append(dj); }
+        local retiredList = [];
+        foreach (rj, _ in this._retiredJobs) { retiredList.append(rj); }
+        local routesList = [];
+        foreach (rk, rv in this._routes) {
+            local vehCopy = [];
+            if (rv.rawin("vehicles") && rv.vehicles != null) {
+                foreach (vid in rv.vehicles) { vehCopy.append(vid); }
+            }
+            routesList.append({
+                job = rk,
+                vehicles = vehCopy,
+                lead = rv.rawin("lead") ? rv.lead : -1,
+                depot = rv.rawin("depot") ? rv.depot : -1,
+                retired = rv.rawin("retired") ? rv.retired : false,
+                applied = rv.rawin("applied") ? rv.applied : -1,
+                stA = rv.rawin("stA") ? rv.stA : -1,
+                stB = rv.rawin("stB") ? rv.stB : -1,
+                endA = rv.rawin("endA") ? rv.endA : null,
+                endB = rv.rawin("endB") ? rv.endB : null,
+                cargo = rv.rawin("cargo") ? rv.cargo : -1,
+                engine = rv.rawin("engine") ? rv.engine : -1,
+                lineCargo = rv.rawin("lineCargo") ? rv.lineCargo : -1,
+            });
+        }
+        local fReqs = [];
+        foreach (fr in this._fleetReqs) { fReqs.append({ job = fr.job, want = fr.want }); }
+        local rReqs = [];
+        foreach (rr in this._retireReqs) { rReqs.append(rr); }
+        local fSell = [];
+        foreach (sv in this._fleetSell) { fSell.append(sv); }
+        return {
+            company = this._company,
+            doneJobs = doneCopy,
+            retiredJobs = retiredList,
+            routes = routesList,
+            queue = qCopy,
+            fleetReqs = fReqs,
+            retireReqs = rReqs,
+            fleetSell = fSell,
+        };
+    }
+
+    /* 从 BridgeV1.Load() 快照恢复执行器状态（读档后可管理前缀线路、job 不撞车，#123）。 */
+    function ImportState(st) {
+        if (st == null) return;
+        if (st.rawin("company")) this._company = st.company;
+        if (st.rawin("doneJobs") && st.doneJobs != null) {
+            this._doneJobs = [];
+            foreach (dj in st.doneJobs) { this._doneJobs.append(dj); }
+        }
+        if (st.rawin("retiredJobs") && st.retiredJobs != null) {
+            this._retiredJobs = {};
+            foreach (rj in st.retiredJobs) { this._retiredJobs.rawset(rj, true); }
+        }
+        if (st.rawin("routes") && st.routes != null) {
+            this._routes = {};
+            foreach (rt in st.routes) {
+                local vehs = [];
+                if (rt.rawin("vehicles") && rt.vehicles != null) {
+                    foreach (vid in rt.vehicles) { vehs.append(vid); }
+                }
+                local rec = {
+                    vehicles = vehs,
+                    lead = rt.rawin("lead") ? rt.lead : -1,
+                    depot = rt.rawin("depot") ? rt.depot : -1,
+                    retired = rt.rawin("retired") ? rt.retired : false,
+                    applied = rt.rawin("applied") ? rt.applied : -1,
+                    stA = rt.rawin("stA") ? rt.stA : -1,
+                    stB = rt.rawin("stB") ? rt.stB : -1,
+                    endA = rt.rawin("endA") ? rt.endA : null,
+                    endB = rt.rawin("endB") ? rt.endB : null,
+                    cargo = rt.rawin("cargo") ? rt.cargo : -1,
+                    engine = rt.rawin("engine") ? rt.engine : -1,
+                    lineCargo = rt.rawin("lineCargo") ? rt.lineCargo : -1,
+                };
+                this._routes.rawset(rt.job, rec);
+            }
+        }
+        if (st.rawin("queue") && st.queue != null) {
+            this._queue = [];
+            foreach (q in st.queue) { this._queue.append(q); }
+        }
+        if (st.rawin("fleetReqs") && st.fleetReqs != null) {
+            this._fleetReqs = [];
+            foreach (fr in st.fleetReqs) { this._fleetReqs.append(fr); }
+        }
+        if (st.rawin("retireReqs") && st.retireReqs != null) {
+            this._retireReqs = [];
+            foreach (rr in st.retireReqs) { this._retireReqs.append(rr); }
+        }
+        if (st.rawin("fleetSell") && st.fleetSell != null) {
+            this._fleetSell = [];
+            foreach (sv in st.fleetSell) { this._fleetSell.append(sv); }
+        }
+    }
+
     /* ---- 上报出口（唯一）：错误**全文**，31 字符分块协议就此退役 ---- */
     function Report(ev) { this._gs.ReportExec(ev); }
     function Ph(p, hold = null) {
@@ -1790,6 +1912,7 @@ class BridgeV1 extends GSController {
     // 同一个假设），命令到达后以命令里的为准。
     _exec_company = 0;
     _core = null;   // ExecCore（P1-1a：施工状态机，标牌邮箱已废）
+    _loaded = null; // 存档恢复快照（Load() 早于 Start() 运行，#123）
 
 
     /**
@@ -3127,8 +3250,92 @@ class BridgeV1 extends GSController {
         try { GSAdmin.Send(ev); } catch (e) {}
     }
 
+    /* OpenTTD GameScript 存档钩子（#123）：保存路线注册表、job 计数器、货运监控累计与执行器状态。 */
+    function Save() {
+        local routesArr = [];
+        if (this._routes != null) {
+            foreach (k, v in this._routes) {
+                routesArr.append({
+                    key = k,
+                    tA = v.rawin("tA") ? v.tA : -1,
+                    tB = v.rawin("tB") ? v.tB : -1,
+                    fromIndustry = v.rawin("fromIndustry") ? v.fromIndustry : -1,
+                    toIndustry = v.rawin("toIndustry") ? v.toIndustry : -1,
+                });
+            }
+        }
+        local totalsArr = [];
+        if (this._own_totals != null) {
+            foreach (t in this._own_totals) {
+                totalsArr.append({ label = t.label, amount = t.amount });
+            }
+        }
+        local byIndArr = [];
+        if (this._own_by_industry != null) {
+            foreach (r in this._own_by_industry) {
+                byIndArr.append({ label = r.label, industry = r.industry, amount = r.amount });
+            }
+        }
+        return {
+            v = 1,
+            route_seq = this._route_seq,
+            freight_seq = this._freight_seq,
+            lastJob = this._lastJob,
+            exec_company = this._exec_company,
+            routes = routesArr,
+            own_totals = totalsArr,
+            own_by_industry = byIndArr,
+            own_lost = this._own_lost,
+            core = (this._core != null ? this._core.ExportState() : null),
+        };
+    }
+
+    /* OpenTTD GameScript 读档钩子（早于 Start() 执行）：暂存数据待 Start() 初始化 _core 后恢复。 */
+    function Load(version, data) {
+        this._loaded = data;
+    }
+
+    /* 在 Start() 中把 Load() 暂存的状态水合到 BridgeV1 与 ExecCore（#123）。 */
+    function ApplyLoadedState() {
+        local st = this._loaded;
+        this._loaded = null;
+        if (st == null) return;
+        if (st.rawin("route_seq")) this._route_seq = st.route_seq;
+        if (st.rawin("freight_seq")) this._freight_seq = st.freight_seq;
+        if (st.rawin("lastJob")) this._lastJob = st.lastJob;
+        if (st.rawin("exec_company")) this._exec_company = st.exec_company;
+        if (st.rawin("own_lost")) this._own_lost = st.own_lost;
+        if (st.rawin("routes") && st.routes != null) {
+            this._routes = {};
+            foreach (r in st.routes) {
+                local rec = {};
+                rec.rawset("tA", r.rawin("tA") ? r.tA : -1);
+                rec.rawset("tB", r.rawin("tB") ? r.tB : -1);
+                if (r.rawin("fromIndustry") && r.fromIndustry >= 0) rec.rawset("fromIndustry", r.fromIndustry);
+                if (r.rawin("toIndustry") && r.toIndustry >= 0) rec.rawset("toIndustry", r.toIndustry);
+                this._routes.rawset(r.key, rec);
+            }
+        }
+        if (st.rawin("own_totals") && st.own_totals != null) {
+            this._own_totals = [];
+            foreach (t in st.own_totals) {
+                this._own_totals.append({ label = t.label, amount = t.amount });
+            }
+        }
+        if (st.rawin("own_by_industry") && st.own_by_industry != null) {
+            this._own_by_industry = [];
+            foreach (r in st.own_by_industry) {
+                this._own_by_industry.append({ label = r.label, industry = r.industry, amount = r.amount });
+            }
+        }
+        if (st.rawin("core") && st.core != null && this._core != null) {
+            this._core.ImportState(st.core);
+        }
+    }
+
     function Start() {
         if (this._core == null) this._core = ExecCore(this, 0);
+        this.ApplyLoadedState();
         while (true) {
             this.HandleEvents();
             if (this._core != null) this._core.Tick();
@@ -3866,6 +4073,7 @@ class BridgeV1 extends GSController {
         GSAdmin.Send({ kind = "ack", cmd = "build_bus_route", job = job,
                        townA = townA, townB = townB, popA = GSTown.GetPopulation(townA),
                        popB = GSTown.GetPopulation(townB),
+                       distance = GSMap.DistanceManhattan(tA, tB),
                        tileA = tA, frontA = fA, tileB = tB, frontB = fB,
                        depot = (siteD == null ? -1 : siteD[0]),
                        company = exec, queued = 1 });
@@ -4077,6 +4285,7 @@ class BridgeV1 extends GSController {
         GSAdmin.Send({ kind = "ack", cmd = "build_freight_route", job = job,
                        cargo = GSCargo.GetCargoLabel(cargo),
                        producer = producer, consumer = consumer,
+                       distance = GSMap.DistanceManhattan(siteA[0], siteB[0]),
                        tileA = siteA[0], tileB = siteB[0], company = exec, queued = 1 });
     }
 

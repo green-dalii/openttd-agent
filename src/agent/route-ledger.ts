@@ -37,6 +37,10 @@ export interface RouteOrder {
 	 * joined back to the agent's action.
 	 */
 	command?: string;
+	/** Manhattan tile distance between route endpoints (world-independent feature, #123). */
+	distanceTiles?: number;
+	/** Coarse combined endpoint population bucket ("small" | "medium" | "large", #123). */
+	populationTier?: "small" | "medium" | "large";
 }
 
 /**
@@ -59,6 +63,10 @@ export interface FreightRouteOrder {
 	orderedAt: number;
 	/** The command that ordered this job. */
 	command?: string;
+	/** Manhattan tile distance between route endpoints (world-independent feature, #123). */
+	distanceTiles?: number;
+	/** Coarse producer output tier ("low" | "medium" | "high", #123). */
+	productionTier?: "low" | "medium" | "high";
 }
 
 /** Either kind of route order. */

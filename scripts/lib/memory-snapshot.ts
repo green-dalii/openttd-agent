@@ -19,8 +19,15 @@
  * 禁止: 不用这个去"清理"别人的实验目录；它只服务于**同一格的重跑**。
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+function writeFileAtomic(file: string, content: string): void {
+	const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+	writeFileSync(tmp, content, "utf8");
+	renameSync(tmp, file);
+}
 
 /**
  * The three ledgers that become **injected memory**.
@@ -73,8 +80,68 @@ export function restoreMemoryLedger(dataDir: string, snapshot: MemoryLedgerSnaps
 			continue;
 		}
 		mkdirSync(join(dataDir, "evolution"), { recursive: true });
-		writeFileSync(path, content);
+		writeFileAtomic(path, content);
 	}
+}
+
+/** Deterministic SHA-256 content digest across all three memory ledger files (#123). */
+export function snapshotDigest(snapshot: MemoryLedgerSnapshot): string {
+	const hash = createHash("sha256");
+	for (const name of MEMORY_LEDGER_FILES) {
+		const content = snapshot.files[name];
+		hash.update(name);
+		hash.update("\0");
+		if (content === null || content === undefined) {
+			hash.update("NULL\0");
+		} else {
+			hash.update("DATA:");
+			hash.update(String(Buffer.byteLength(content, "utf8")));
+			hash.update(":");
+			hash.update(content);
+			hash.update("\0");
+		}
+	}
+	return hash.digest("hex");
+}
+
+/**
+ * Persist an immutable, content-hashed dose snapshot to a durable directory
+ * (e.g. under `var/experiments/` instead of volatile `/tmp`, #123).
+ */
+export function saveImmutableDoseSnapshot(
+	targetDir: string,
+	snapshot: MemoryLedgerSnapshot,
+): { dir: string; digest: string } {
+	mkdirSync(targetDir, { recursive: true });
+	for (const name of MEMORY_LEDGER_FILES) {
+		const file = join(targetDir, name);
+		const content = snapshot.files[name];
+		if (content === null || content === undefined) {
+			if (existsSync(file)) rmSync(file, { force: true });
+		} else {
+			writeFileAtomic(file, content);
+		}
+	}
+	const digest = snapshotDigest(snapshot);
+	writeFileAtomic(
+		join(targetDir, "manifest.json"),
+		JSON.stringify({ digest, files: MEMORY_LEDGER_FILES, savedAt: Date.now() }, null, 2) + "\n",
+	);
+	return { dir: targetDir, digest };
+}
+
+/** Verify a saved immutable dose snapshot against an expected SHA-256 digest (#123). */
+export function verifyDoseSnapshot(
+	targetDir: string,
+	expectedDigest: string,
+): { ok: boolean; actualDigest: string } {
+	const files: Record<string, LedgerContent> = {};
+	for (const name of MEMORY_LEDGER_FILES) {
+		const file = join(targetDir, name);
+		files[name] = existsSync(file) ? readFileSync(file, "utf8") : null;
+	}
+	const actualDigest = snapshotDigest({ files });
+	return { ok: actualDigest === expectedDigest, actualDigest };
 }
 
 /**

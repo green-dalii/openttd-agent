@@ -26,17 +26,29 @@
  *   `bootstrapMeanCi`（同一 LCG 纪律，<3 样本返回 null）。
  */
 import { bootstrapMeanCi } from "./metrics.js";
-import type { RouteFact } from "./route-facts.js";
+import {
+	distanceBandOf,
+	loadRouteFacts,
+	type DistanceBand,
+	type RouteFact,
+} from "./route-facts.js";
 
 /** 一组至少要有这么多条**测到利润**的事实才算 mature（否则 CI 不给、排名不依据它）。 */
 export const ROUTE_FEATURE_MATURE_MIN_MEASURED = 3;
 
 /**
- * 世界无关键：只由 kind(+cargo) 决定。两条事实即使两端城镇/产业全不同，
- * 只要 kind/cargo 相同就是同一个特征组（键的构造本身保证不含 id）。
+ * 世界无关键：由 kind(+cargo) 与可选 distanceBand 决定（#107 / #123）。
+ * 两条事实即使两端城镇/产业全不同，只要 kind/cargo/distanceBand 相同就是同一个特征组
+ * （键的构造本身保证不含任何地图 id 或数字）。
  */
 export function routeFeatureKey(fact: RouteFact): string {
-	return fact.kind === "freight" ? `freight:${fact.cargo ?? "?"}` : "passenger";
+	const base = fact.kind === "freight" ? `freight:${fact.cargo ?? "?"}` : "passenger";
+	const band =
+		fact.distanceBand ??
+		(typeof fact.distanceTiles === "number" && Number.isFinite(fact.distanceTiles)
+			? distanceBandOf(fact.distanceTiles)
+			: null);
+	return band ? `${base}:${band}` : base;
 }
 
 export interface RouteFeatureGroup {
@@ -45,6 +57,8 @@ export interface RouteFeatureGroup {
 	kind: "passenger" | "freight";
 	/** 货种（`kind === "freight"` 时有）。 */
 	cargo: string | null;
+	/** 距离带（若事实含 distanceTiles/distanceBand；旧事实为 null）。 */
+	distanceBand: DistanceBand | null;
 	/** 组内事实总数。 */
 	facts: number;
 	/** 有利润读数的事实数（缺读数只计 facts，不折 0）。 */
@@ -92,10 +106,16 @@ export function summarizeRouteFeatures(facts: RouteFact[]): RouteFeatureGroup[] 
 		const vehicles = list.filter((f) => f.vehicles !== undefined).map((f) => f.vehicles!);
 		const deliveredVals = list.filter((f) => typeof f.delivered === "number").map((f) => f.delivered as number);
 		const completed = list.filter((f) => f.completed).length;
+		const band =
+			first.distanceBand ??
+			(typeof first.distanceTiles === "number" && Number.isFinite(first.distanceTiles)
+				? distanceBandOf(first.distanceTiles)
+				: null);
 		groups.push({
 			key,
 			kind: first.kind,
 			cargo: first.kind === "freight" ? (first.cargo ?? null) : null,
+			distanceBand: band,
 			facts: list.length,
 			measured: profits.length,
 			mature: profits.length >= ROUTE_FEATURE_MATURE_MIN_MEASURED,
@@ -129,4 +149,30 @@ export function formatRouteFeatureSummary(groups: RouteFeatureGroup[]): string[]
 				: `delivered attributed on ${g.deliveredMeasured} fact(s) (mean ${Math.round(g.meanDelivered!)}), ${g.deliveredUnattributed} unattributed`;
 		return `${g.key}: ${g.facts} fact(s), ${g.measured} measured; ${profitPart}; completed ${Math.round(g.completedRate * 100)}%; ${deliveredPart}`;
 	});
+}
+
+/**
+ * 启动时快照的世界无关特征摘要 provider（#123）：
+ * 取代跨地图注入原始城镇/产业 id 的 `makeRouteFactsProvider`。
+ * 按 measured 降序、key 升序截取最多 `maxGroups` 组（默认 12）。
+ */
+export function makeRouteFeatureProvider(
+	dataDir: string,
+	opts: { maxGroups?: number } = {},
+): () => string[] {
+	const limit = Math.max(1, opts.maxGroups ?? 12);
+	const groups = summarizeRouteFeatures(loadRouteFacts(dataDir))
+		.sort((a, b) => (b.measured !== a.measured ? b.measured - a.measured : a.key.localeCompare(b.key)))
+		.slice(0, limit);
+	const lines = formatRouteFeatureSummary(groups);
+	return () => [...lines];
+}
+
+/** 门控版世界无关特征 provider：`--no-memory` 时必须返回空（控制臂零注入）。 */
+export function routeFeatureProviderFor(
+	dataDir: string,
+	enabled: boolean,
+	opts: { maxGroups?: number } = {},
+): () => string[] {
+	return enabled ? makeRouteFeatureProvider(dataDir, opts) : () => [];
 }

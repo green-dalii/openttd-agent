@@ -19,9 +19,16 @@
  *   - 没有度量行就不写快照（不制造空文件冒充"这一对跑过"）。
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { toGameMetric } from "../../src/evolution/metrics.js";
+
+function writeFileAtomic(file: string, content: string): void {
+	const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+	writeFileSync(tmp, content, "utf8");
+	renameSync(tmp, file);
+}
 
 /** The snapshots live beside the pair directories, in their own namespace. */
 export const LEDGER_SNAPSHOT_DIR = "ledger-snapshots";
@@ -142,7 +149,7 @@ export function rebuildPairLedgerFromMetas(root: string, pairDir: string): numbe
 	if (added === 0) return 0;
 	const body = [...byId.values()].map((r) => JSON.stringify(r)).join("\n") + "\n";
 	mkdirSync(join(pairDir, "evolution"), { recursive: true });
-	writeFileSync(live, body, "utf8");
+	writeFileAtomic(live, body);
 	return added;
 }
 
@@ -179,6 +186,6 @@ export function restorePairLedger(root: string, pairDir: string): number {
 	if (restored === 0) return 0;
 	const body = [...byId.values()].map((r) => JSON.stringify(r)).join("\n") + "\n";
 	mkdirSync(join(pairDir, "evolution"), { recursive: true });
-	writeFileSync(live, body, "utf8");
+	writeFileAtomic(live, body);
 	return restored;
 }

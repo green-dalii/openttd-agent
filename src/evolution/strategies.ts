@@ -184,7 +184,12 @@ function isValidSample(s: unknown): s is StrategySample {
 	if (!s || typeof s !== "object") return false;
 	const v = s as StrategySample;
 	if (strategyIdentityProblem(v.action) !== null) return false;
-	if (!Number.isFinite(Number(v.profitPerDay))) return false;
+	// Explicitly non-finite profitPerDay (e.g. NaN) is invalid; omitted profitPerDay
+	// is allowed when operatingProfitPerDay (the promotion gate's metric) is finite (#123).
+	if (v.profitPerDay !== undefined && !Number.isFinite(Number(v.profitPerDay))) return false;
+	const hasCash = v.profitPerDay !== undefined && Number.isFinite(Number(v.profitPerDay));
+	const hasOp = v.operatingProfitPerDay !== undefined && Number.isFinite(Number(v.operatingProfitPerDay));
+	if (!hasCash && !hasOp) return false;
 	if (typeof v.sessionId !== "string" || !v.sessionId) return false;
 	if (cleanList(v.evidence).length === 0) return false;
 	return true;
@@ -335,13 +340,15 @@ export function mergeStrategySamples(
 		const prev = byId.get(id);
 		const evidence = cleanList(s.evidence);
 		// 同一局再记一次同一模式 ⇒ 覆盖该局的读数，不新增一局。
-		readingsOf(id).set(s.sessionId, Number(s.profitPerDay));
+		if (s.profitPerDay !== undefined && Number.isFinite(Number(s.profitPerDay))) {
+			readingsOf(id).set(s.sessionId, Number(s.profitPerDay));
+		}
 		// 运营利润读数**缺失就不写**（不是 0）：“没测到”不能变成“测到 0”。
-		if (Number.isFinite(Number(s.operatingProfitPerDay))) {
+		if (s.operatingProfitPerDay !== undefined && Number.isFinite(Number(s.operatingProfitPerDay))) {
 			operatingOf(id).set(s.sessionId, Number(s.operatingProfitPerDay));
 		}
 		// 每决策读数**缺失就不写**（不是 0）："没测到"不能变成"测到 0"。
-		if (Number.isFinite(Number(s.operatingProfitPerDecision))) {
+		if (s.operatingProfitPerDecision !== undefined && Number.isFinite(Number(s.operatingProfitPerDecision))) {
 			operatingDecisionOf(id).set(s.sessionId, Number(s.operatingProfitPerDecision));
 		}
 		if (!prev) {
@@ -376,12 +383,24 @@ export function mergeStrategySamples(
 	// `verifiedReadings` 取 min(长度, 局数) 的保守做法仍然成立。
 	for (const [id, card] of byId) {
 		const m = readings.get(id);
-		if (!m || m.size === 0) continue;
-		const sessions = [...m.keys()].sort();
-		card.sourceSessionIds = sessions;
-		card.profitPerDayPerRun = sessions.map((s) => m.get(s)!);
-
 		const om = operatingById.get(id);
+		const odm = operatingDecisionById.get(id);
+		const allSessions = new Set<string>([
+			...(m ? m.keys() : []),
+			...(om ? om.keys() : []),
+			...(odm ? odm.keys() : []),
+		]);
+		if (allSessions.size === 0) continue;
+
+		if (m && m.size > 0) {
+			const cashSessions = [...m.keys()].sort();
+			card.sourceSessionIds = cashSessions;
+			card.profitPerDayPerRun = cashSessions.map((s) => m.get(s)!);
+		} else {
+			card.sourceSessionIds = [...allSessions].sort();
+			delete card.profitPerDayPerRun;
+		}
+
 		if (om && om.size > 0) {
 			const opSessions = [...om.keys()].sort();
 			card.operatingProfitPerDayPerRun = opSessions.map((s) => om.get(s)!);
@@ -392,7 +411,6 @@ export function mergeStrategySamples(
 			delete card.operatingProfitSessionIds;
 		}
 
-		const odm = operatingDecisionById.get(id);
 		if (odm && odm.size > 0) {
 			const odSessions = [...odm.keys()].sort();
 			card.operatingProfitPerDecisionPerRun = odSessions.map((s) => odm.get(s)!);
@@ -586,6 +604,11 @@ export function promoteStrategies(
 
 export interface SelectStrategyOptions {
 	limit?: number;
+	/**
+	 * Allow automated experiment runs to select cards that passed `evaluatePromotion`
+	 * without waiting for manual UI `enabled: true`. Default `false` (SPEC §5.3).
+	 */
+	autoPromoted?: boolean;
 }
 
 /**
@@ -600,7 +623,8 @@ export interface SelectStrategyOptions {
  *    this check here would make the pool itself injectable, which is the bug this
  *    guard exists to prevent.
  * 2. **The human `enabled` flag** - SPEC §5.3 says the engine only advises and
- *    nothing changes globally until a human confirms it. Default is off.
+ *    nothing changes globally until a human confirms it. Default is off (unless
+ *    a controlled automated experiment opts in via `autoPromoted: true`).
  *
  * Ranked by mean payoff, then id for stability.
  */
@@ -612,7 +636,7 @@ export function selectStrategies(
 		? Number(opts.limit)
 		: MAX_STRATEGIES_INJECTED;
 	return (Array.isArray(list) ? list : [])
-		.filter((c) => c && c.enabled === true)
+		.filter((c) => Boolean(c && (opts.autoPromoted === true || c.enabled === true)))
 		.filter((c) => evaluatePromotion(c).promoted)
 		.map((c) => ({ card: c, value: evaluatePromotion(c).value }))
 		.sort((a, b) => {

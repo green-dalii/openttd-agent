@@ -368,6 +368,11 @@ export interface TownInfo {
 export interface WorldStateOptions {
 	/** Max events retained in `recent`. Default 500. */
 	recentLimit?: number;
+	/**
+	 * True when loaded from a savegame (fork / resume): baselines the profit
+	 * meter's `money - loan` at the first post-load observation (#123).
+	 */
+	fromSavegame?: boolean;
 }
 
 const DEFAULT_RECENT_LIMIT = 500;
@@ -430,9 +435,11 @@ export class WorldState {
 	 */
 	private eventSeq = 0;
 	private recentLimit: number;
+	private fromSavegame: boolean;
 
 	constructor(opts: WorldStateOptions = {}) {
 		this.recentLimit = opts.recentLimit ?? DEFAULT_RECENT_LIMIT;
+		this.fromSavegame = opts.fromSavegame === true;
 	}
 
 	/**
@@ -514,7 +521,7 @@ export class WorldState {
 				// 没有日期就不喂（分段需要日期；净现金流是 `money − loan` 的绝对值，
 				// 不依赖首条读数 ⇒ 跳过早期读数不会把净额读错）。
 				if (this.date) {
-					const pm = this.profitMeters.get(p.id) ?? createProfitMeter();
+					const pm = this.profitMeters.get(p.id) ?? createProfitMeter({ fromSavegame: this.fromSavegame });
 					this.profitMeters.set(p.id, pm);
 					pm.observe({ rawDate: this.date.raw, money: p.money, loan: p.loan, income: p.income });
 					c.profit = pm.reading();

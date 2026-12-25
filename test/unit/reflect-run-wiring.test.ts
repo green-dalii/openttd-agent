@@ -225,7 +225,7 @@ describe("M4a：recall 的接线与开关", () => {
 	const src = readFileSync("src/agent/runner.ts", "utf8");
 
 	it("runner 把本局记忆快照接到 deps.recall（同一份快照）", () => {
-		expect(src).toMatch(/deps\.recall = \(q\) => recallLessons\(memory, q\)/);
+		expect(src).toMatch(/deps\.recall = \(q\) => recall(?:Lessons|Memory)\(memory, q\)/);
 	});
 
 	it("deps.recall 受 --no-memory 控制（控制臂不得有检索）", () => {

@@ -14,10 +14,26 @@
 import { formatForInjection, selectLessons, type Lesson } from "./lessons.js";
 import { formatStrategiesForInjection, selectStrategies, type StrategyCard } from "./strategies.js";
 import { readLessonsReport, readStrategies } from "./store.js";
+import { loadRouteFacts } from "./route-facts.js";
+import {
+	formatRouteFeatureSummary,
+	summarizeRouteFeatures,
+	type RouteFeatureGroup,
+} from "./route-features.js";
 
 /** What this run will be told about previous games. */
 export interface LoadedMemory {
 	lessons: Lesson[];
+	/**
+	 * Full deduplicated, non-superseded valid lesson corpus available for on-demand
+	 * `recall()` — NOT truncated to the opening injection cap (#123).
+	 */
+	allLessons?: Lesson[];
+	/**
+	 * World-independent route feature summaries aggregated from `route-facts.jsonl`,
+	 * available for both opening injection and on-demand `recall()` (#123 / #107).
+	 */
+	routeFeatures?: RouteFeatureGroup[];
 	strategies: StrategyCard[];
 	/** Ready-to-inject lines (lessons first, then strategy cards). */
 	lines: string[];
@@ -29,6 +45,11 @@ export interface LoadMemoryOptions {
 	limit?: number;
 	/** Max strategy cards to inject. Defaults to MAX_STRATEGIES_INJECTED. */
 	strategyLimit?: number;
+	/**
+	 * Allow strategies that pass the automated promotion gate (`evaluatePromotion`)
+	 * without manual UI confirmation (`enabled: true`). Default `false` (SPEC §5.3).
+	 */
+	autoPromoted?: boolean;
 	/**
 	 * Put the library into the agent's context. DEFAULT TRUE.
 	 *
@@ -60,9 +81,13 @@ export function loadMemory(dataDir: string, opts: LoadMemoryOptions = {}): Loade
 	// Nothing is injected unless explicitly asked for. Returning early (rather
 	// than reading and then discarding) also keeps `lessonsInjected: 0` honest:
 	// the count must describe what the agent actually received.
-	if (opts.inject === false) return { lessons: [], strategies: [], lines: [] };
+	if (opts.inject === false) {
+		return { lessons: [], allLessons: [], routeFeatures: [], strategies: [], lines: [] };
+	}
 	const now = opts.now ?? Date.now();
 	let lessons: Lesson[] = [];
+	let allLessons: Lesson[] = [];
+	let routeFeatures: RouteFeatureGroup[] = [];
 	let strategies: StrategyCard[] = [];
 	try {
 		// R2：读取时报告被排除的旧形状条目（祈使句，没有实测读数）。
@@ -75,17 +100,22 @@ export function loadMemory(dataDir: string, opts: LoadMemoryOptions = {}): Loade
 					"reading, which R2 no longer counts as experience (SPEC §10.76)",
 			);
 		}
+		allLessons = lib.lessons.filter((l) => !l.supersededBy);
 		lessons = selectLessons(lib.lessons, { now, limit: opts.limit });
-		strategies = selectStrategies(readStrategies(dataDir), { limit: opts.strategyLimit });
+		routeFeatures = summarizeRouteFeatures(loadRouteFacts(dataDir));
+		strategies = selectStrategies(readStrategies(dataDir), {
+			limit: opts.strategyLimit,
+			autoPromoted: opts.autoPromoted,
+		});
 	} catch {
 		// A broken library must not stop a game from starting.
-		return { lessons: [], strategies: [], lines: [] };
+		return { lessons: [], allLessons: [], routeFeatures: [], strategies: [], lines: [] };
 	}
 	const lines = [
 		...formatForInjection(lessons),
 		...formatStrategiesForInjection(strategies),
 	];
-	return { lessons, strategies, lines };
+	return { lessons, allLessons, routeFeatures, strategies, lines };
 }
 
 /**
@@ -109,7 +139,9 @@ export function recallLessons(
 	mem: LoadedMemory | null | undefined,
 	opts: { query?: string; limit?: number } = {},
 ): Lesson[] {
-	const all = mem?.lessons ?? [];
+	// Search the full non-superseded corpus (`allLessons`), falling back to `lessons`
+	// for callers/tests that construct a minimal LoadedMemory (#123).
+	const all = mem?.allLessons ?? mem?.lessons ?? [];
 	const limit = Math.max(1, Math.min(opts.limit ?? 5, 20));
 	const q = (opts.query ?? "").trim();
 	if (!q) return all.slice(-limit).reverse(); // 最近的在前
@@ -131,7 +163,9 @@ export function recallLessons(
 
 	const scored = all
 		.map((l) => {
-			const hay = String(l.text ?? "").toLowerCase();
+			const ev = Array.isArray(l.evidence) ? l.evidence.join(" ") : String(l.evidence ?? "");
+			const metric = l.outcome?.metric ?? "";
+			const hay = `${String(l.text ?? "")} ${ev} ${metric}`.toLowerCase();
 			let score = 0;
 			for (const w of new Set(words)) if (hay.includes(w)) score++;
 			return { l, score };
@@ -145,6 +179,63 @@ export function recallLessons(
 	return scored;
 }
 
+/**
+ * Full-corpus on-demand recall across BOTH `allLessons` and world-independent
+ * `routeFeatures` (#123). Returns deterministic ranked `{ id, line }` hits.
+ */
+export function recallMemory(
+	mem: LoadedMemory | null | undefined,
+	opts: { query?: string; limit?: number } = {},
+): { id: string; line: string }[] {
+	if (!mem) return [];
+	const limit = Math.max(1, Math.min(opts.limit ?? 5, 20));
+	const q = (opts.query ?? "").trim();
+	const features = mem.routeFeatures ?? [];
+	const lessonHits = recallLessons(mem, { query: q, limit });
+
+	if (!q) {
+		const out = lessonHits.map((l) => ({ id: l.id, line: renderRecallHit(l) }));
+		if (out.length < limit && features.length > 0) {
+			const topFeats = [...features]
+				.sort((a, b) => (b.measured !== a.measured ? b.measured - a.measured : a.key.localeCompare(b.key)))
+				.slice(0, limit - out.length);
+			const lines = formatRouteFeatureSummary(topFeats);
+			for (let i = 0; i < topFeats.length; i++) {
+				out.push({ id: `feat:${topFeats[i]!.key}`, line: lines[i]! });
+			}
+		}
+		return out.slice(0, limit);
+	}
+
+	const words = q
+		.toLowerCase()
+		.split(/[^a-z0-9]+/)
+		.filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+	if (words.length === 0) return [];
+	const uniq = [...new Set(words)];
+
+	const scored: { id: string; line: string; score: number }[] = [];
+	for (const l of lessonHits) {
+		const ev = Array.isArray(l.evidence) ? l.evidence.join(" ") : String(l.evidence ?? "");
+		const hay = `${String(l.text ?? "")} ${ev} ${l.outcome?.metric ?? ""}`.toLowerCase();
+		let score = 0;
+		for (const w of uniq) if (hay.includes(w)) score++;
+		scored.push({ id: l.id, line: renderRecallHit(l), score });
+	}
+	const featLines = formatRouteFeatureSummary(features);
+	for (let i = 0; i < features.length; i++) {
+		const g = features[i]!;
+		const hay = `${g.key} ${g.kind} ${g.cargo ?? ""} ${g.distanceBand ?? ""} ${featLines[i]!}`.toLowerCase();
+		let score = 0;
+		for (const w of uniq) if (hay.includes(w)) score++;
+		if (score > 0) scored.push({ id: `feat:${g.key}`, line: featLines[i]!, score });
+	}
+	return scored
+		.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+		.slice(0, limit)
+		.map(({ id, line }) => ({ id, line }));
+}
+
 /** 不参与匹配的常见词：它们出现在几乎每条记录里，命中等同噪声。 */
 const STOP_WORDS = new Set([
 	"the", "and", "was", "were", "for", "with", "that", "this", "from", "are", "not", "but",
@@ -156,7 +247,12 @@ const STOP_WORDS = new Set([
 export function renderRecallHit(l: Lesson): string {
 	const o = l.outcome;
 	const reading = o ? `${o.metric} ${o.before} -> ${o.after}` : "no reading";
-	return `[${l.id}] ${l.text} (${reading}; evidence: ${l.evidence ?? "none"})`;
+	const ev = Array.isArray(l.evidence)
+		? l.evidence.length > 0
+			? l.evidence.join("; ")
+			: "none"
+		: (l.evidence ?? "none");
+	return `[${l.id}] ${l.text} (${reading}; evidence: ${ev})`;
 }
 
 export function makeLessonProvider(mem: LoadedMemory): () => string[] {

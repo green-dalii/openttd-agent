@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- **Phase 1 (#123, #107): GS `Save()/Load()` for counterfactual forks, world-independent feature memory, and full-corpus `recall()`.** Implement `BridgeV1.Save()/Load()` and `ExecCore.ExportState()/ImportState()` so loaded savegames preserve route registries, job counters, build/fleet/retire queues, and cargo monitor totals without job-ID collisions; wire `WorldState({ fromSavegame })` profit baselining; capture Manhattan `distanceTiles`/`distanceBand` and endpoint tiers into `RouteLedger` → `RouteFact` → `routeFeatureKey`; switch cross-game opening injection from raw map-ID `route-facts` to world-independent `routeFeatureProviderFor`; keep full non-superseded `allLessons` + `routeFeatures` in `LoadedMemory` for on-demand `recallMemory()` and fix the overflow prompt hint and freight waiting unit; allow `operatingProfitPerDay`-only `StrategySample`s and opt-in `autoPromoted` selection; add atomic writes and SHA-256 immutable dose snapshot/verify helpers in `scripts/lib/memory-snapshot.ts`.
 - **Phase 0b (#122): fix MDP feedback loop, reflection toolResult drop, GS execution bugs, and metering/stats accuracy.** Preserve `sinceLastDecision.actions` across decisions with aligned post-decision baselines, clear stale `waitCondition`/`waitUntil`, bound `extractPlanFromMessages` at the current decision's `user` prompt, use per-route fleet counts in `set_route_vehicles`, retain `toolResult` in reflection `convertToLlm`, render operating profit & net cash flow in reflection prompts and enforce `isSpeculative()`, fix GS `TryBuildStation` giveup deadlock / true FIFO queue / `Trim()` ASCII check / `RetireRoute` & `ProcessFleetRefits` state bugs, reset `FrameStreamParser` and waiter timers in `AdminClient`, parse `old_economy[0].delivered_cargo` and eliminate quarter-rollover double-counting, preserve Jan 1+ profit & recycled `VehicleID`s in `operating-profit.ts`, add `fromSavegame` baseline to `profit-meter.ts`, fix the 2x paired power formula error (`requiredPairedSampleSize`), add tie correction to `mannWhitneyTwoSided`, align `normalized`/`scorecard`/`bench-stats` to `actionAnswers`, and use unique temp paths in `store.ts`.
 - **Phase 0a (#121): security hardening, lifecycle cleanup, and frontend fixes.** Redact `llm.apiKey`/`llmProvided.apiKey` in `--dry-run`, randomize default `OPENTTD_ADMIN_PASSWORD`, enforce loopback `Host`/`Origin`/`Sec-Fetch-Site`/CSRF/CSWSH checks + WS backpressure/heartbeat/`maxPayload` + `POST /api/llm/catalog/:id/refresh` + `PUBLIC_DIR + path.sep` traversal guard + `413`/`400` error codes in `WebServer`, globally serialize `FileCredentialStore` writes with unique temp files, clean up signal listeners/timers/`planQueue` in `runner.ts` and `serve.ts`, fix `live.html` `brainIsReal()` call, and scope `i18n.js` MutationObserver to mutated subtrees without re-entrancy.
 
@@ -18,14 +19,8 @@
 - **Dashboard round 2 (2026-12-22): cards → strips, lines → dots.** Live's result cards duplicated the cash chart (same curves as sparklines) and History's across-games charts connected independent games into fake trends; both are now one headline strip and dot plots (`dots:true`, never an area across independent runs). History leads with the memory verdict, Compare merges its two picker panels and folds outcome explanations into a collapsed block, Configure's summary is a strip and its knobs are two columns.
 - **Configure page: one fact, one place.** The "How the agent will run" panel restated the resolved model/API/context rows that the Next-run preview already shows; it is now a Credentials panel (storage, precedence, ready providers). KPI values wrap at natural break points instead of mid-token, and the two-column panels no longer stretch to match heights. The cash chart header now carries the current value as a large endpoint label.
 - **Pause/resume now confirm delivery; the page can no longer claim "paused" over a running world.** Three defects stacked (2026-12-22 live incident: Pause did nothing, Resume did nothing, the page sat frozen on a dead run): the runner's pause hook was fire-and-forget, so the supervisor set `paused` on assumption; during the startup window the hook was not wired yet and "no hook" counted as delivered, so an early click showed paused with zero rcon lines in the log (reproduced live); and a provider-failure stop left only an exit code with the error cleared, so the frozen last session plus the watchdog text read as "stuck" instead of "ended". Fixes: hooks return whether the rcon command was delivered and the supervisor only transitions on success (no hook yet = explicit 409 "not available yet"; re-pressing Pause re-delivers instead of early-returning); telemetry publishes the provider-retry state (attempt n of max, next attempt time, last error) and the Live page shows it while backing off; the supervisor derives an `endReason` (rate_limited / provider_failed) from the exit code and the page names it with the next step. The dead `setSessionId` is finally wired: the runner reports its session id through `onReady`.
-
-
 - **The Sessions page shows the route feature groups.** A read-only ROUTE FEATURES panel lists each world-independent group (kind+cargo) with fact and measured counts, mean year-to-date profit with its bootstrap interval, completion share, and delivered attributed/unattributed counts. The server aggregates from the union of the ledger dirs' route facts, deduped by the ledger's own fact key (a dose fact restored into many arms counts once); immature groups are labelled as such and carry no interval. Verified in a real browser against a real run's facts, and by `dashboard:smoke`.
-
-
 - **Feature layer step 1 (Issue #107 P2): world-independent route features over the existing ledger.** `src/evolution/route-features.ts` groups route facts by kind+cargo only (town/industry ids never enter a key), integrates each group deterministically (counts, completion rate, mean profit with a bootstrap CI, delivered three-state counts), and judges maturity in code: groups with too few measured facts are named immature rather than ranked, and missing readings are counted, never folded to zero. No second ledger - the input is the existing `route-facts.jsonl`. Distance band is not yet derivable (the ledger does not persist the executor's tile count); the module header records the plumbing it needs.
-
-
 - **The fork collection finished: a +20% benefit is ruled out.** Fourteen
   usable fork pairs (seeds 2001-2015, only 2003 voided by name) met the
   re-estimated requirement and stopped. On the pre-registered axis the mean
@@ -36,8 +31,6 @@
   (the D179 pattern), so later pairs received route facts only (dose 30, not
   38). Each cohort alone also rules out +20%, so the verdict does not depend
   on the drift.
-
-
 - **The fork probe now passes an explicit wall-clock safety cap with margin.**
   Its runs relied on the CLI default, and one arm was trimmed three game days
   short of its horizon (277 of 280), voiding the pair. Each segment now gets
@@ -45,8 +38,6 @@
   collection is pre-registered in `ROADMAP.md` (owner-confirmed 2026-12-17):
   seeds 2005+ in order, fixed dose snapshot, re-estimation at 12 and 20
   cumulative pairs, hard cap 44.
-
-
 - **The fork probe measured its variance: paired CV 26% on three usable pairs,
   against 42% for pairs started from scratch.** A shared 120-day prefix is
   saved, copied byte-for-byte into both arms, and continued with memory as the
@@ -55,8 +46,6 @@
   the wall-clock safety cap trimmed it). n=3 makes the CV a point estimate
   only; whether a full fork collection is worth its ~28 pairs is the owner's
   call, with re-estimation checkpoints if approved.
-
-
 - **The N2 memory experiment stopped at its first pre-registered checkpoint,
   and the answer is "not determinable".** Collection ran seeds 1001-1017 (10
   usable pairs, 7 voided by name: a frozen world, a network outage, a quota

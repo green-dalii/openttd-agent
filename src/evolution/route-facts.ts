@@ -15,6 +15,16 @@ import { mkdirSync, existsSync, appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RouteStats } from "../types.js";
 
+/** Coarse world-independent Manhattan distance bucket (#123 / #107). */
+export type DistanceBand = "short" | "medium" | "long";
+
+/** Deterministic distance band from Manhattan tiles: <=30 short, 31..75 medium, >75 long. */
+export function distanceBandOf(tiles: number): DistanceBand {
+	if (tiles <= 30) return "short";
+	if (tiles <= 75) return "medium";
+	return "long";
+}
+
 export interface RouteFact {
 	/**
 	 * Which kind of route this is (货运 F4 / A5).
@@ -39,6 +49,14 @@ export interface RouteFact {
 	doneDate?: string;
 	/** Wall-clock ms when the fact was saved. */
 	savedAt: number;
+	/** Manhattan tile distance between endpoints (world-independent feature, #123). */
+	distanceTiles?: number;
+	/** Derived coarse distance bucket for world-independent aggregation (#123). */
+	distanceBand?: DistanceBand;
+	/** Combined endpoint population bucket for passenger routes (#123). */
+	populationTier?: "small" | "medium" | "large";
+	/** Producer output bucket for freight routes (#123). */
+	productionTier?: "low" | "medium" | "high";
 	/**
 	 * N2-3: the OUTCOME of the line, not just whether it was ordered. Without
 	 * these the memory can only recall "did I build it", never "was it worth
@@ -78,6 +96,8 @@ export interface LedgerLine {
 				toTown: number;
 				decision: number;
 				orderedAt: number;
+				distanceTiles?: number;
+				populationTier?: "small" | "medium" | "large";
 		  }
 		| {
 				kind: "freight";
@@ -87,6 +107,8 @@ export interface LedgerLine {
 				cargo: string;
 				decision: number;
 				orderedAt: number;
+				distanceTiles?: number;
+				productionTier?: "low" | "medium" | "high";
 		  };
 	outcome: { completed: boolean; doneDate?: string; observed?: { kind: string; vehicle: number | null; date?: string }[] };
 }
@@ -116,9 +138,15 @@ export function routeFactsFromLedger(
 			base.fromIndustry = l.order.fromIndustry;
 			base.toIndustry = l.order.toIndustry;
 			base.cargo = l.order.cargo;
+			if (l.order.productionTier) base.productionTier = l.order.productionTier;
 		} else {
 			base.from = l.order.fromTown;
 			base.to = l.order.toTown;
+			if (l.order.populationTier) base.populationTier = l.order.populationTier;
+		}
+		if (typeof l.order.distanceTiles === "number" && Number.isFinite(l.order.distanceTiles)) {
+			base.distanceTiles = l.order.distanceTiles;
+			base.distanceBand = distanceBandOf(l.order.distanceTiles);
 		}
 		if (l.outcome.doneDate) base.doneDate = l.outcome.doneDate;
 		if (l.outcome.observed && l.outcome.observed.length) base.observed = l.outcome.observed;
@@ -238,7 +266,8 @@ export function formatRouteFactsForInjection(facts: RouteFact[]): string[] {
 		if (f.vehicles === undefined || f.waiting === undefined || f.profit === undefined) {
 			return `${head}${delivered}`;
 		}
-		return `${head}${delivered}; at session end it had ${f.vehicles} vehicles, ${f.waiting} passengers waiting and ${f.profit} year-to-date profit`;
+		const waitUnit = freight ? "cargo waiting" : "passengers waiting";
+		return `${head}${delivered}; at session end it had ${f.vehicles} vehicles, ${f.waiting} ${waitUnit} and ${f.profit} year-to-date profit`;
 	});
 }
 

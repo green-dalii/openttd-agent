@@ -119,7 +119,7 @@ export function createReflectionTools(sink: ReflectionSink, ctx: ReflectionConte
 		label: "Record Strategy",
 		description:
 			"Record ONE parameterised pattern that this game provides a sample for " +
-			"(used by the promotion gate). Needs a measured `value` and evidence.",
+			"(used by the promotion gate). Needs evidence; profit readings are stamped by the harness from the run record.",
 		parameters: StrategyParams,
 		execute: async (_id, params) => {
 			const action = typeof params.action === "string" ? params.action.trim() : "";

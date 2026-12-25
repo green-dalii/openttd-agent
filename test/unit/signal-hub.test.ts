@@ -220,6 +220,8 @@ describe("signal-hub —— B-3 单元契约（golden from /tmp/calA3.log）", (
 			// D3a/S4: the GS assigns the job id, so the ack is the only place
 			// that knows which command this job is.
 			command: "build_bus_route",
+			// #123: world-independent population tier derived from popA+popB (2300 > 2000).
+			populationTier: "large",
 		});
 		expect(hub.getLastRoute()).toEqual(ack);
 	});
