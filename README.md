@@ -25,9 +25,10 @@ OpenTTD is a continuous simulation (tick-driven); an LLM is slow, discrete reaso
 
 - **The model gets tools, not puppet strings.** It observes, estimates, orders a line,
   manages the fleet — through tools whose results it can read back.
-- **An in-game AI is the hands.** The Admin Port can pause, save and start scripts; it
-  cannot lay track. So a Bridge Game Script and an Executor AI live inside the game, and
-  the harness drives them over the Admin Port.
+- **An in-game Game Script is the hands.** The Admin Port can pause, save and start
+  scripts; it cannot lay roads or buy vehicles. So a Bridge Game Script (`ExecCore` via
+  `GSCompanyMode`) lives inside the game and executes commands directly over the Admin Port,
+  while a minimal `ExecutorV1` AI shell creates and holds company 0.
 - **The world keeps running while the model thinks.** Instead of freezing the game, each
   decision receives a snapshot plus a report of everything that changed since the last
   one, so the model can see the effects of its own actions.
@@ -38,19 +39,18 @@ OpenTTD is a continuous simulation (tick-driven); an LLM is slow, discrete reaso
 flowchart TB
 	subgraph H["Harness — one Node/TypeScript process"]
 		DL["Decision loop<br/>snapshot + sinceLastDecision"]
-		TL["Tools<br/>observe · estimate_route · inspect_route<br/>build_bus_route · add_vehicles · set_pause"]
+		TL["Tools (17)<br/>observe · inspect_* · estimate/diagnose_route<br/>build_*_route · set_route_* · retire_route · set_pause"]
 		AC["AdminClient<br/>Admin Port TCP"]
 		TE["Telemetry · audit · session store"]
-		UI["Dashboard<br/>Live · Providers · Sessions · Evolution"]
+		UI["Dashboard<br/>Run · Compare · History · Configure"]
 		DL --> TL --> AC
 		AC --> TE --> UI
 	end
 
 	subgraph G["OpenTTD 15 dedicated server (headless)"]
-		GS["Bridge GS<br/>typed event channel"] 
-		EX["Executor AI<br/>builds, owns the vehicles"]
-		GS -->|"blueprint signs (job S/E/D)"| EX
-		EX -->|"construction progress"| GS
+		GS["Bridge GS (ExecCore)<br/>GSCompanyMode builder + typed events"]
+		EX["ExecutorV1 AI<br/>minimal company 0 shell"]
+		GS -->|"acts as company 0"| EX
 	end
 
 	AC <-->|"JSON commands ⇄ typed events"| GS
@@ -60,10 +60,9 @@ Two facts worth remembering before reading the code (details in `SPEC.md` §10):
 
 1. **RCON cannot play the game.** It does server-level work only — pause, save, `say`,
    `start_ai`. Building roads, stations and vehicles needs the in-game Squirrel APIs,
-   which is why the Executor AI exists.
-2. **Every decision is queued, not assumed.** Commands travel model → harness → GS →
-   Executor, and the Executor applies them in submission order (FIFO). A slow decision
-   therefore delays work; it never silently loses it.
+   executed inside Bridge GS via `GSCompanyMode` (see `docs/EXECUTOR-ARCHITECTURE.md`).
+2. **Every decision is queued, not assumed.** Commands travel model → harness → Bridge GS
+   `ExecCore`, which executes construction jobs asynchronously and reports typed events back.
 
 ## What works today
 
@@ -71,10 +70,10 @@ Two facts worth remembering before reading the code (details in `SPEC.md` §10):
 |---|---|
 | Observation | Admin Port events + Game-Script rich state (towns, economy, route economics) |
 | Decision loop | Snapshot → model → tools → queued commands → events back; deadline and decision caps enforced |
-| Typed GS channel | Contract-checked events (`gs-events.ts`) instead of string parsing |
+| Typed GS channel | Structured JSON events from Bridge GS (`signal-hub.ts` / `world-state.ts`) |
 | Route economics | Per-route vehicles, waiting cargo and passengers, year-to-date profit, surfaced to the model |
 | Memory | Deterministic route facts + reflective lessons, persisted across runs; `--no-memory` for the control arm |
-| Dashboard | Live run view, provider catalogue, session history, evolution view |
+| Dashboard | Run (live view), Compare (4-axis scorecard), History (sessions & memory), Configure (providers & knobs) |
 | Experiment harness | One command runs an A/B matrix and refuses to conclude when the arms are not comparable |
 | Savegames | Every run saves itself; open the result in the OpenTTD client and watch it |
 
@@ -128,13 +127,17 @@ pnpm run cli --serve --web-port 8187
 | `--v02` | no | Ctrl-C only | Scripted blueprint demo — useful to test the plumbing without a model |
 | `--probe` | no | — | Minimal Admin Port probe, prints normalized events and exits |
 
+Episode length: `--game-days N` is the **measurement definition** (how many **game days**
+advance, identical across runs); `--demo-seconds S` is only the **wall-clock safety cap**,
+so machine load or a pause never silently shortens an episode.
+
 Useful flags: `--no-memory` (start from zero, i.e. the control arm), `--freeze`
 (pause the world while the model thinks — measured to cost throughput, see `SPEC.md`
 §10.61), `--add-vehicles N` (v02 baseline probe).
 
 ### Configure the model
 
-Either use the dashboard's **Providers** page (it writes `<OPENTTD_DATA_DIR>/llm.json`),
+Either use the dashboard's **Configure** page (it writes `<OPENTTD_DATA_DIR>/llm.json`),
 or set environment variables — explicit environment wins over the file:
 
 | Variable | Default | Meaning |

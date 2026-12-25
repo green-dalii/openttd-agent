@@ -110,10 +110,10 @@ score: {
 
 ### 2.3 动作面（Action）
 
-11 个工具（5 读 / 6 写），登记表在 `ACTION_EFFECTS`：
+17 个工具（10 读 / 7 写），唯一权威列表在 `src/agent/tools/index.ts` 与 `ACTION_EFFECTS`（`src/agent/tools/catalog.ts`）：
 
-- 读：`observe` `estimate_route` `inspect_route` `recall` `capabilities`
-- 写：`build_bus_route` `set_route_vehicles` `set_route_cargo` `set_route_engine` `retire_route` `set_pause`
+- 读：`observe` `inspect_vehicle` `inspect_town` `estimate_route` `inspect_route` `diagnose_route` `get_industries` `get_cargo` `recall` `capabilities`
+- 写：`build_bus_route` `build_freight_route` `set_route_vehicles` `set_route_cargo` `set_route_engine` `retire_route` `set_pause`
 
 **动作铁律**
 
@@ -262,8 +262,7 @@ OpenTTD 的年度分类账 + 事件时间线提供了全部原料，缺的是 ha
 
 ## 6. pi-agent-core 的利用路线（成熟度杠杆）
 
-仓库当前只用 pi-agent-core 的**裸 `Agent`**（`src/agent/runtime.ts`），
-`harness/` 子系统（0.85.1）**一行未用**。它能直接补掉上面多项：
+`harness/` 子系统（0.85.1）已通过 D6a/D6b 接入（`src/agent/harness-runtime.ts`，默认关 `AGENT_HARNESS=0`，详见 `docs/HARNESS-MIGRATION.md` 与 `SPEC.md` §10.115），计划在补齐取消/重试/缓存等缺口后收敛为默认唯一后端（`#125`）。它能直接覆盖以下能力：
 
 | 能力 | 坐标 | 补哪个缺口 |
 |---|---|---|

@@ -5,9 +5,8 @@
 > **不收录**：进度/待办（→ `ROADMAP.md`）、版本历史（→ `CHANGELOG.md`）、
 > 过程教训（→ `MEMORY.md`）、怎么用（→ `README.md`）。
 
-> 状态: **v0.2 — 用户已拍板（D1-D10）+ 已固化两轮可行性调研 + M0/M1 实测闭环**
-> 版本: 2026-09-08
-> 作者: Pi (pi-shift-router SMART tier)
+> 状态: **v0.6+ — GS-only 执行器 + 阶段 D 脚手架/评测面落地（架构演进与最新审查见 `docs/CODESIGN-AUDIT-2026-12-25.md`）**
+> 更新: 2026-12-25
 
 ---
 
@@ -57,11 +56,7 @@ OpenTTD 有**两个动作面**，能力完全不同：
 | **RCON / console** (Admin Port TCP) | 服务器级 | `pause/unpause` `save/load` `newgame` `say` `money` `start_ai/stop_ai` `exec .scr` `set` `reset_engines` `give` `reload_ai` `rescan_ai`… |
 | **Squirrel AI / GS API** (游戏内) | 完整 DoCommand | `AIRail.BuildRail` `AIStation.BuildStation` `AIRoad.BuildRoad` `AIVehicle.BuildVehicle` `AIOrder.*` `AIDepot` `AITile` + 完整 Pathfinder 库 |
 
-**关键结论**: RCON **无法**铺铁轨/建站/买车/设订单。真正「玩」必须有一个**游戏内伴生 AI**（executor）充当 LLM 的「手」；LLM 是「脑」，通过管理端口下发**高层动作指令**，由 executor 用完整 AI API 落地。
-
-**三方独立先例**（调研记录见 `MEMORY.md`）：`jplattel/openttd-llm`（外部进程写
-`commands.nut` ⇒ Squirrel AI 执行）、`walter-grace/agent-openttd-arena`（Admin↔GS 双向
-JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port）⇒ 模式成立。
+**关键结论**: RCON **无法**铺铁轨/建站/买车/设订单。真正「玩」必须在游戏内通过 Squirrel API 施工；已实测（§10.25 / §10.107，`docs/EXECUTOR-ARCHITECTURE.md`）**Bridge GS 在 `GSCompanyMode(0)` 下即可直接代表公司施工并扣公司钱**，因此施工核心（`ExecCore`）运行在 Bridge GS 内，`ExecutorV1` AI 仅保留 22 行公司外壳以创建并维持 company 0。
 
 ---
 
@@ -94,10 +89,9 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 - **GS → Admin**: `GSAdmin.Send(table)` → JSON → `SERVER_GAMESCRIPT` 包
 - GS 只能有一个（`one GS per game`）→ 我方 bridge GS 是唯一 GS，负责: 状态推送 + admin 命令分发 + 蓝图落地为标牌
 
-### 2.4 AI executor 与 GS 的「标牌邮箱」
-- GS 放 `GSSign` 标牌（`NUTZ:bp:<job>:S/E/W/D:...`），AI 用 `AISignList()` 轮询读到 → 按蓝图执行
-- 反向 (AI 状态→外部): **AILog 在 macOS .app 被丢弃** → arena 用「公司名编码」`SetPhase()` (`"Nutz <phase> j<job> r<routes>"`) + admin 轮询 COMPANY_INFO 读回；或用 GS 转发
-- AI 不能直接收 admin 消息 → 一切外部命令先到 GS，GS 转标牌/事件给 executor
+### 2.4 游戏内执行通道（GS-only，已取代早期标牌邮箱）
+- 早期 v0.2 曾采用 `GSSign` 标牌邮箱 + 31 字符公司名编码中继给 Executor AI；P1-1a（§10.107，`docs/EXECUTOR-ARCHITECTURE.md`）已将施工状态机 `ExecCore` 搬入 Bridge GS，在 `GSCompanyMode(0)` 下直接执行并经 `GSAdmin.Send` 回传结构化 JSON。
+- `ExecutorV1` AI 仅保留 22 行外壳（创建并维持 company 0，因为 OpenTTD 无 `GSCompany.CreateCompany`）。标牌邮箱与公司名正则均已退役（§10.46 / §10.107）。
 
 ### 2.5 公司沙箱/API
 - AI 每公司一个，`Start() { while(true){ ...; Sleep(n);} }` 循环
@@ -135,10 +129,9 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 └─────────┼────────────────────────────────────────────────────────┘
           │ TCP Admin Port :3977 (双向)                     D1=A(直接协议)
 ┌─────────▼────────────────────────────────────────────────────────┐
-│ OpenTTD 15.0 dedicated server (headless, 本机)                    │
-│  · Company [0..n) — 我方 agent 占一家                            │
-│  · Bridge GS (唯一 GS)  — 状态推送/命令分发/蓝图→标牌            │
-│  · Executor AI (agent 公司) — 消费蓝图标牌, 用 AI API 施工       │
+│ OpenTTD 15.x dedicated server (headless, 本机)                    │
+│  · Company 0 — 由极简 ExecutorV1 AI 外壳创建并维持                │
+│  · Bridge GS (唯一 GS) — 状态推送 / 命令分发 / ExecCore 施工      │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
@@ -149,8 +142,8 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 | **OpenTTDProcessManager** | 启动/停止/守护 dedicated server；`-c` 指向独立配置目录；seed/存档管理；崩溃自愈；干净退出 | 修改用户默认 `~/Documents/OpenTTD` 配置 |
 | **AdminClient** | TS 手写 Admin Port 协议编解码；连接/认证/重连；双工事件 | 引入任何 Python 库 |
 | **GameEnvAdapter** | 把 admin/GS/AI 原始事件 → 规范 `GameEvent`；把 LLM 高层动作 → GS JSON 命令 | 不在本层做 LLM 推理 |
-| **Executor AI (Squirrel)** | 游戏内施工：读蓝图标牌 → `AI*` DoCommand 顺序执行 → 结果经 GS 汇报 | 不做决策；单动作失败可回滚 |
-| **Bridge GS (Squirrel)** | 唯一 GS：周期 `GSAdmin.Send` rich state；收 admin JSON 命令；`GSSign` 放蓝图；转发事件/错误 | 不做决策；不碰其他公司 |
+| **ExecutorV1 AI (Squirrel)** | 极简公司外壳（22 行）：创建并维持 company 0（`GSCompany` 无建司 API） | 不施工、不做决策 |
+| **Bridge GS (Squirrel)** | 唯一 GS：周期 `GSAdmin.Send` 富状态；收 admin JSON 命令；`ExecCore` 在 `GSCompanyMode` 下施工并回报结构化事件 | 不做策略决策；不碰其他公司 |
 | **Pi Agent 实例** | LLM 决策循环：tools(动作), custom AgentMessage, hooks | 不直接碰 TCP/游戏细节 |
 | **Memory Layer** | 跨局 lessons + 当局短期记忆注入（`transformContext`） | — |
 | **Evolution Engine** | 局结束反思 → 蒸馏 lessons/策略；`metrics` 落盘 | 不做运行时主循环决策 |
@@ -246,7 +239,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 ### 6.2 技术
 - HTTP(静态) + WS(@fastify/websocket 或原生 node:http + ws 包最小依赖)
 - 前端原生 JS + Canvas：无框架、无打包；数据驱动渲染
-- 一张 index.html + 少量 js/css
+- 四张页面（`live`/`compare`/`sessions`/`configure`）+ 原生 JS/CSS + vendored Alpine/uPlot，无构建链
 
 ---
 
@@ -254,7 +247,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 
 | # | 决策 | 结论 |
 |---|---|---|
-| D1 | OpenTTD 通信 | **A. 纯 TS 手写 Admin Port TCP + 游戏内 bridge GS / executor AI（标牌邮箱）**；不引入 Python |
+| D1 | OpenTTD 通信 | **A. 纯 TS 手写 Admin Port TCP + 游戏内 Bridge GS（`GSCompanyMode` 执行）+ 极简公司外壳 AI**；不引入 Python |
 | D2 | 项目结构 | **A. 单 TS 包 + 清晰模块边界**（上 3.3） |
 | D3 | Web UI | **A. 原生 HTML+Canvas+WS**，无构建链 |
 | D4 | 进化粒度 | **C. 多机制并存**（lessons+strategy+metrics）§5 |
@@ -280,7 +273,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 4. **状态权威单一**: Runner 内存权威，避免双写竞态；事件带单调 seq
 5. **审计**: 动作/结果/LLM 决策全落 JSONL（结构化，可 grep/回放）
 6. **配置/测试/类型/模块边界** 的准则见 `AGENTS.md` §2 与 §4–§5（本文件不复制条文）：
-   单 zod schema、隔离 data dir、unit→integration→e2e 三层、strict TS、共享类型单一事实源、
+   `typebox` 工具 schema 与集中配置校验、隔离 data dir、unit→integration→e2e 三层、strict TS、共享类型单一事实源、
    每模块写明职责与禁止项。
 
 ---
@@ -318,7 +311,7 @@ JSON + GSSign 标牌邮箱）、`OpenTTDLab`（受控 Squirrel AI + admin port�
 | **C 决策循环与运行时** | 10.16 v0.2.1 实现: Pi Ag… · 10.18 v0.5.0 实现: 启动门禁 … · 10.19 v0.6.0 实现: 决策循环对… · 10.20 `add_vehicles` 的… · 10.21 两个 runner 的事件转发契… · 10.30 `seconds` 从未限制运行… · 10.35 心跳被当成「变化」—— 决策循环… · 10.36 新闻门：phase 按阶段门控，… · 10.37 新闻门之后的第一次校准跑 · 10.38 校准跑 #2：session h… · 10.47 Phase B-3：signal… · 10.48 Phase B-4a：决策循环纯… · 10.49 Phase B-4b：决策循环体… · 10.50 Phase C：结构化记忆 + … · 10.60 已验证的冻结：重新引入暂停，但这… · 10.61 冻结 vs 不冻结：机制成立，但… · 10.68 测量单元本身不可比：墙钟预算 →（含两臂同一条窗口规则）… · 10.69 G1 落地：局以模拟时间结束 · 10.74 与 pi-agent-core … · 10.75 R1 实施结果：执行顺序 / 工… · 10.83 单次请求峰值 5–7k tokens ⇒ 短跑无需压缩（长跑不成立）… · 10.93 `--serve` 的 Star… · 10.101 僵尸局取证：用户看到的那句告警，… · 10.102 世界时钟：一个事实、一个写者、一… · 10.115 决策运行时双后端（harness/裸 Agent，请求逐字相同） · 10.116 模型目录是快照，实时列表要另取 · 10.127 决策节拍：两次决策之间固定游戏日 + 模型思考时冻结… | 27 |
 | **D 观测面与测量** | 10.128 运行面的读数形式：条形 + 图例读数，缺读数与真实零各有形态 · 10.1 动作面 · 10.53 NEXT-2 N2-1：线路经济… · 10.55 NEXT-2 N2-4：主指标换… · 10.59 工具必须能观测自己的效果：rco… · 10.65 流量指标的测量缺陷：`deliv… · 10.67 校准 #2：仪器缺陷不是方差来源… · 10.71 G2 落地：把"决定结局的那个过… · 10.72 S0 oracle 梯度：杠杆存… · 10.73 S1/G4 落地：预建场景 · 10.98 城镇与存档：两条"数据一直在、只… · 10.100 P1+P2 实测：产业/货种/公… · 10.105 车队数必须跨线路去重：同屏两个"… · 10.114 D1a：模型看得见自己这局的分 · 10.126 货运：计量（F2）、动作（F3）与归因的地基… | 14 |
 | **E 记忆与进化** | 10.22 RL Harness 范围 · 10.31 M3 对照实验结果 · 10.34 M3 第二次 A/B：把决策权交… · 10.41 决策→结果账本接入反思 · 10.42 M3 A/B 第三次重跑：手眼账… · 10.43 为什么记忆无收益：全链路审计 · 10.76 R2 实施结果：经验 = 带实测… · 10.77 R2b 实施结果：反思改走 Ag… · 10.78 M1：反思产出率变成可诊断、可重… · 10.79 M2：把计分规则作为事实写进提示… · 10.80 M3 能力盘点：环境到底允许 a… · 10.82 第一性原理复检：能力面、空缺与协… · 10.84 M3-1b：车队杠杆真正的两处缺… · 10.85 第一性原理复审：离"自主 + 自… · 10.86 M3-2a：每线路登记表 + 退… · 10.87 M3-2b：披露粘滞——让事件相… · 10.88 M3-2c：车队请求对已登记的旧… · 10.89 M4a：`recall` 按需检… · 10.91 AB-1：`capabiliti…| 19 |
-| **F 实验方法与统计** | 10.32 第一性原理：M3 测不出差异，是… · 10.33 把决策权交还 agent：城镇对… · 10.52 每局存档+ M3 第五/六次重跑 · 10.56 N2-5 首轮 A/B 判废：臂… · 10.57 N2-5 有效轮次与两个结论 · 10.58 N2-5 oracle 探测：任… · 10.62 NEXT-2 收尾：首个干净判据… · 10.63 校准轮：窗口是方差的主因，实验设… · 10.64 顺序检验 block #1：CI… · 10.70 G3 落地：车队请求的静默无效变… · 10.81 M3-1 真机结果：车队杠杆被阶… · 10.112 P2-3：统计预登记 · 10.113 P2-1/P2-2 代码侧：实验… | 13 |
+| **F 实验方法与统计** | 10.32 第一性原理：M3 测不出差异，是… · 10.33 把决策权交还 agent：城镇对… · 10.52 每局存档+ M3 第五/六次重跑 · 10.56 N2-5 首轮 A/B 判废：臂… · 10.57 N2-5 有效轮次与两个结论 · 10.58 N2-5 oracle 探测：任… · 10.62 NEXT-2 收尾：首个干净判据… · 10.63 校准轮：窗口是方差的主因，实验设… · 10.64 顺序检验 block #1：CI… · 10.70 G3 落地：车队请求的静默无效变… · 10.81 M3-1 真机结果：车队杠杆被阶… · 10.112 P2-3：统计预登记 · 10.113 P2-1/P2-2 代码侧：实验… · 10.129 2026-12-25 审查确认的底层事实 | 14 |
 | **G 产品面与前端** | 10.17 v0.3.0 实现: Dashb… · 10.94 Live 页面运行期的滚动失控与… · 10.95 图表渲染路径：三个真因与"图表健… · 10.96 长跑实测 · 10.97 uPlot 1.6.32 的交互… · 10.104 图表手势、区间读数与列表索引 · 10.117 一份运行配置真值 + 一个解析器 · 10.119 页面起一局：旋钮、预览与“预览即承诺”… · 10.120 因果时间线：一次决策一行，四段证据由 job 连接… · 10.121 Compare 视图是投影：四轴/判定/排除都不是页面算的… · 10.122 结局词表封闭，错误的 hint 只有一份… · 10.123 一局能自证：manifest 全字段 + 分组键来自账本… · 10.124 模型看不见的事实：投影是最后一道闸… | 13 |
 | **H 里程碑与实施流水** | 10.6 M0 实测结果 | 1 |
 
@@ -1006,8 +999,7 @@ road seg1 d54 → … → road_stuck:ERR_AREA_NOT_CLEAR → done`——具名失
 IsBuildable + GetName + GetMaxSpeed，四个 API 均实测存在）——agent 要看得见选项才可能学选择。
 `route-stats` 带 `cargoApplied`（标签）/`engineApplied`（引擎 id），缺失 = 未改装（字段缺席）。
 - **恒等式**（`src/agent/route-stats.ts` `fleetDecomposition`，纯函数 + 单测）： `owned + unattributed === companyTotal`（跨线路按 id 去重）；`owned = onRoad + inDepot`（在途/在库，GS 报 `fleetDepot`）。
-  任何一项不可得 = `null`（显示 `—`），**不是 0**（D60）；差额**具名**（"Unattributed — named gap, not dropped"）。
-  （"Unattributed — named gap, not dropped"），不再有两个各自为政的车队数字。
+  任何一项不可得 = `null`（显示 `—`），**不是 0**（D60）；差额**具名**（"Unattributed — named gap, not dropped"），不再有两个各自为政的车队数字。
 - **数据**：`route-stats` 增 `fleetDepot`（登记车辆中 `IsStoppedInDepot` 的 id）；分解在**服务端**算好下发（wire `fleet` 字段），页面只渲染（`fleetAttributionRows`，永不为 null 的数组，D45 模板守卫）。
 - **真机页面实证**（demo seed 11，CDP 全级别控制台）：`Company total 3 · Owned by routes 3 · — on the road 3 · — in depot 0 · Unattributed 0`；恒等式 3+0=3 对上，0 控制台条目。**未做截图**（CDP captureScreenshot 在本机 headless 持续超时）——布局正确性由 DOM 文本断言 + smoke 的元素检查兜底，如实披露。
 ### 10.112 P2-3：统计预登记（2026-10-08，跑前拒绝）
@@ -1026,88 +1018,21 @@ IsBuildable + GetName + GetMaxSpeed，四个 API 均实测存在）——agent �
 `!! UNDERPOWERED: detecting +20% at CV 100% needs 400 run(s)/arm; this comparison has 3` + 拒绝；
 `--n 64 --effect 0.5` → 放行开跑。缺 CV/效应量 → `detectable: null`（不可判 ≠ 放行）。**provider 失败与窗口形状（2026-12-01，D148/D149）**：① **失败不是动作** —— 动作预算数的是**答案**，失败单独计数（否则限流直接改变两臂的动作量）；② **失败要留下 provider 的原话**（step + audit + 页面）—— 429（限流）与 400（形状坏了）必须能分开；③ **窗口切点只能落在 user 消息上**（一次决策的开头）—— Anthropic 的形状要求第一条消息是 user，且 `tool_use`/`tool_result` 必须成对（切在中间 ⇒ provider 拒绝整个请求 ⇒ 那一轮白跑）；④ **上下文预算削的是"历史"，削不动"当前决策"** —— 当前决策的大小由**工具预算**决定。**分母也要预登记（2026-11-30，D137）**：`operatingProfitPerDay` 的分母是"环境走了多少天" ⇒ 它把「动作了多少」混进来 ⇒ 同一对 seed 在 `/日` 上 +19.12、在 `/决策` 上 **−3.22**（符号翻转）⇒ ⇒ 读数有**两个分母**（`/日` = 公司口径、`/决策` = 质量口径），**都要报**；且一局的**动作预算固定**（`--decision-budget N`，默认 12，进 manifest）⇒ 两臂的动作量可比 ⇒ 动作预算不同的两局**不可比**。
 
-### 10.113 P2-1/P2-2 代码侧：实验 runner 默认 + 学习曲线分析核（2026-10-08）
+### 10.113 P2-1/P2-2 代码侧：实验 runner 默认 + 配对/分叉实测（2026-10-08，2026-12 收敛）
 
-- 事实（2026-11-11/12 真机）：**同一存档读两次 ⇒ 同一资金轨迹**（引擎侧可复现，反事实 fork
-  的前提成立）；但**脚本自身的状态不随存档存取**（GS 与 ExecutorV1 都没有 `Save()`/`Load()`）
-  ⇒ **读档那一轮不是原那一轮的续跑** ⇒ fork 的两臂必须**都从存档起步**；判据用**资金档位**
-  而不是"逐日的钱"（采样相位会让同一天差出一个施工事件的金额 ⇒ 逐日比较会把相位误判成分叉），
-  且判据要能说"**没测到**"与"**没有鉴别力**"。细节 → `docs/HARNESS-MIGRATION.md`。
+- **存档确定性与脚手架边界**（2026-11-12 真机）：同一存档读两次 ⇒ 资金档位集合与顺序完全相同（引擎侧可复现）；但 `BridgeV1`/`ExecCore` 尚未实现 `Save()`/`Load()`，读档后脚本内部路线/队列/累加器清零 ⇒ fork 两臂必须都从存档起步（见 `docs/HARNESS-MIGRATION.md`）。
+- **实验默认与目录范围**：`run-experiment.ts` 默认 `--scenario prebuilt`、`--game-days 300`；`--mode sequential` 接受不可判定（N≤10）；每对独立目录 `pair-<idx>-seed<seed>`（`src/evolution/pair-layout.ts::ledgerDirs` 统一管台账、会话索引与反思统计读盘）；墙钟上限随视界推导（`wall-clock.ts`：每天 4s + 300s 余量）；配额限流返回退出码 `3`（`EXIT_RATE_LIMITED`）并恢复记忆快照后重跑。
+- **配对统计与实测结论**：`src/evolution/paired-arms.ts` 统一计算逐对差、CI、配对 CV 与所需对数，并接 History 页与 `verdict.ts`（id + 服务端措辞 + 四态）；历史实测——N2（16 对停收，交付量 CI [−340.75, +368.63] 不可判定）与 fork（14 对停收，交付量 CI [−111.29, +100.79]，后段因 `/tmp` 清理丢失 `lessons.jsonl` 仅剩 `seed77` route-facts）均未测出记忆收益。
+- **成本与缓存实测**：固定前缀（系统提示 + 工具目录 ~2.4k token）命中缓存时有效成本仅约标称 1/5，按请求裁剪工具目录会击穿缓存净亏；单局大头在 thinking 重发与历史重发；固定制度（400 日/预算 3/节拍 30 日）可大幅压缩脚手架方差。
 
-**P2-1 预登记默认**（`scripts/run-experiment.ts`）：`--scenario` 默认 **prebuilt**（方差更小；
-两臂同场景是可比性前提）；`--game-days` 默认 **300**（≥ G7 的 180 天可比线）；A/B 模式保留
-P2-3 功效闸门（不够 n 拒绝开跑），**sequential 模式不受该闸**（它的预注册设计**接受**
-「该设计下不可判定」为正当结论，N 上限 10）。
+### 10.129 2026-12-25 源码审查确认的底层事实（测量/协议/执行边界）
 
-**M5 学习曲线 / M4b 经验成绩分布**（两个跨局分析核）→ `docs/EVOLUTION.md` §6。
+> 完整审查证据与整改方案见 `docs/CODESIGN-AUDIT-2026-12-25.md`；追踪见 Issues `#121`–`#126`。
 
-**runner 新模式**：`--mode sequential --sessions N`（同 dataDir/seed/预建场景/固定
-horizon，记忆随局累积；判决打印学习曲线）。m3-verdict 同步打印 M5 曲线 + M4b 分布
-+ P2-3 功效行。空态自证：n=0 → "only 0 run(s) - a trend needs >= 3"。
-
-**配对的形状（2026-12-03，D158）**——「一对」必须真的是一对：
-- **每一对有自己的 data dir**（`scripts/lib/pair-plan.ts`）⇒ 记忆剂量**不跨对**：共用一个
-  目录时第 i 对的 treatment 臂注入的是第 1..i-1 对攒下的教训（台账里 `lessonsInjected`
-  逐对变大就是证据）⇒「记忆有用」与「剂量更大」**不可分**。
-- **每一对自己的 seed**（`--seeds 11,22,33`）⇒ 配对键是**真的**（同一张地图的两局）； 同一个 seed 跑 n 对是**一张地图的 n 次重复**，方差里混着「这张地图难不难」。
-- **臂序**：记忆 A/B 的 treatment 臂剂量来自**本对上一局** ⇒ 它**必须第二个跑** ⇒ 记忆轮
-  的 `trt-first` 在**跑之前被具名拒绝**（那一对会静默地什么都没测，D136）；冻结轮允许
-  交替（它的干预不依赖臂序）。
-- **配对统计是产品代码**（`src/evolution/paired-arms.ts`）：逐对差、bootstrap 95% CI、
-  **配对 CV**（逐对差的标准差 ÷ control 臂均值读数；基线非正 ⇒ CV 与所需 n 为 **null**）、
-  检出预登记效应所需的**对数**；三条硬规则：干预没到达 ⇒ 那一对**具名作废**（不是差值 0）、
-  没测到 ≠ 0、CI 含 0 ⇒ **不可判定 + 所需 n**。服务端对**每根已注册轴**各算一份（`pairedArmAxes` / `pairedByAxis`，含运营利润/日、运营利润/决策、交付量/局、交付量/决策），并标明产品默认主轴（`operatingProfitPerDay`，N1 预注册）；页面与实验 runner 共用同一份数。**N2（2026-12-15 预注册、2026-12-17 停收）**：该实验另行预登记交付量/局为主轴（声明 +20% 不变）、31 对目标/60 对封顶/16 与 31 对两处方差复估；累计 16 对时 CV 42%、需 73 对 > 封顶 ⇒ 按规则停收，CI [−340.75, +368.63] 既含 0 又未低于 +20% 门槛（360.4）⇒ 不可判定。产品默认主轴标记不随单次实验变（改它等于改写 N1 的预注册）。**fork（2026-12-17 探针 → 2026-12-18 收集）**：共享前缀（120 日）存档复制两臂、只差记忆 ⇒ 探针 3 对 CV 点估计 26%（从零配对同轴 42%）；正式收集累计 14 对停收（复估需 14），交付量轴均值 +2.29、CI [−111.29, +100.79]、control 均值 1118.2（+20% = 223.6）⇒ **≥+20% 收益被排除**（四轴皆然）。2003 一臂因墙钟少 3 日未达视界被具名排除；剂量源 lessons 文件收集途中遭仓库外删除（D196）⇒ 后段剂量只有 route-facts，分 cohort 单独亦排除。**特征层（#107 P2 第一步，2026-12-18）**：`route-features.ts` 纯函数在既有 route-facts 上按 kind+cargo 世界无关键聚合（整合 + bootstrap CI + maturity 门槛），不落第二条账本；distance band 因账本未存格数暂缺。
-- **配对报告已接到 History 页的 Memory 面板**（2026-12-03；2026-12-15 扩到每根轴）：`/api/evolution` 返回 `paired`、`pairedPerDecision` 与 `pairedByAxis`（每根轴一份判决 + 主轴标记）⇒ 页面**每根轴一张卡**（逐对差、95% CI、配对 CV、所需 n）+ **服务端
-  判决**（`detected` / `not determinable`，原样）+ **具名排除**。**措辞归服务端**（B5）：读数
-  目录（`PAIRED_ARM_READINGS`）与排除原因各带 **id** ⇒ 前端**按 id 翻**（`terms.js` 的
-  `pairedMetric.*` / `paired.exclusion.*`），服务端措辞回落 ⇒ 前端不抄第二份。页面**一个数都
-  不重算**（与 §10.121 的 Compare 投影同规则）。
-- **服务端给的 id 必须配一句措辞，且本地化值随语言重算**（2026-12-05）：排除原因与结局类都是「id + 服务端措辞」（`METRIC_EXCLUSION_IDS` 闭集 / 账本行的 `outcomeLabel`）⇒ 页面**按 id 翻**，服务端措辞只作回退 ⇒ **回落文案永远不是 id**（屏幕上是代码不是事实）；页面的本地化查表**读一个共享的语言计数器** ⇒ 任何显示本地化词汇的表达式在切换语言时重算（Alpine 只重算「读了响应式依赖」的表达式）。
-- **墙钟只是「安全上限」⇒ 它不能把「声明的视界」截断在途中**（2026-12-03，D160）：`--demo-seconds`
-  是**安全上限**，测量单位是**模拟游戏日**（§10.68/§10.69）⇒ 上限**跟着视界走**
-  （`src/agent/wall-clock.ts`：每天 4 秒 + 余量 300 秒；真机 400 日视界 / 3 决策 /
-  30 日节拍实测 1057–1466 秒），显式给了 `--demo-seconds` 则**听用户的**。旧默认
-  （runner 900 秒、CLI 180 秒）**为短局定** ⇒ 真机一局 400 日视界在**第 77 个游戏日**
-  被截断 ⇒ 该局 `reachedHorizon=false` ⇒ **不可比** ⇒ 整对作废 ⇒ 一整局配额白花。
-  ⇒ **被截断是「不可比」（具名排除），不是「数据不好」**；且披露必须说**真的原因**
-  （provider 故障结束的局**不是**「撞了墙钟」）。
-- **「按请求裁剪工具目录」是净亏（2026-12-03 评估，结论：不做）**：工具目录 = 9,641 字符
-  ≈ **2,410 token**，**每次模型调用都带**（真机一局 3 次决策 = **32 次调用** ⇒ 一局 ≈ 77k token
-  的目录）。看着像大头，**其实不是**：provider 的**缓存前缀**（系统提示 + 工具 schema + 对话前缀）
-  命中时，**输入的 68–83% 是 cacheRead**（真机三局：input 290k/189k/81k vs cacheRead
-  1,438k/879k/175k）⇒ 目录的**有效**成本只有它标称的**约五分之一**。⇒ **按请求裁剪 = 让缓存前缀
-  每次都变** ⇒ 前缀（含不断变长的对话）**整段不再命中** ⇒ 一次改动就可能多付**几万 token 的
-  未缓存输入** ⇒ **远大于**裁剪省下的 ≤2.4k。⇒ **固定成本便宜，是因为它稳定且被缓存**；
-  真正的大头仍是**重发的对话历史**（§10.83 / D140 的上下文预算），不是工具目录。
-- **一局的成本在「模型自己的思考」上，不在工具上**（2026-12-03，seed 11 control 实测）： 输入侧 **778,838 token / 20 次模型调用**（峰值 81,130），输出侧 155,865（其中
-  **reasoning 75,731 = 94%**）⇒ **thinking 块被反复重发**（pi-ai 把 thinking 连同签名传回
-  provider，这是 Anthropic 形状的契约）⇒ 成本随**决策内的调用次数**平方增长。
-  工具结果只占输入侧的 **23%**（`observe` 占其中一半多，且与决策提示里的世界事实重复）；
-  固定前缀命中缓存时只占有效成本的约五分之一。⇒ **可动的三个杠杆（工具预算 / thinking 等级 /
-  丢掉 thinking 块）全都改脚手架** ⇒ 没有一个是免费优化 ⇒ **成本只能如实记账**。
-- **配对的离散度被脚手架固定压下来了**（2026-12-04 真机，前 2 对可用配对）： 旧 N1 数据（2026-11-16，节拍/预算/视界都未固定）的**配对 CV = 112%** ⇒ 检出 +20% 需
-  **~500 对**；现在的制度（400 日视界 + 3 次决策 + 30 日节拍 + 每对独立 data dir）下，
-  前两对给出 **CV = 14%** ⇒ 所需 **8 对**（`requiredSampleSize = ceil(16·(CV/效应)²)`）。
-  ⇒ **可比性先修好，样本量才降得下来**：方差的大头是脚手架的漂移，不是地图难度。
-  ⚠ 两对估出来的 CV 本身很噪 ⇒ 只能当**数量级**看，不是承诺。
-- **一个 data dir 的台账 = 它自己 + 它下面每一对目录**（2026-12-03）：实验 runner 给
-  **每一对**一个自己的 data dir（D137：剂量不跨对）⇒ 一个实验的度量行**散在那些子目录里**
-  ⇒ 只读根目录会读到 **0 局、0 对** ⇒ Dashboard 指着实验根目录时「配对面板」永远是空的。
-  ⇒ 目录命名规则（`pair-<序号>-seed<种子>`）只有**一份**
-  （`src/evolution/pair-layout.ts`，runner 与服务端共用）。
-- **同一份范围规则管两种读盘：台账与**会话索引**（2026-12-04 真机）**：实验的**局**也在
-  `pair-*/sessions/` 里 ⇒ 只读根目录的会话索引会答「**0 局**」⇒ History 的局列表与回放面板
-  全空，而同屏的台账读数说「6 局」⇒ **同一屏两个真相**（根因：两个数据源读不同的范围，
-  不是漏了一个目录）⇒ 现在两者都走 `ledgerDirs`（同 id 只列一次；局可从任何持有它的目录读出、
-  回放、诊断、找存档）⇒ **规则：新增读盘路径必须与别的读盘路径同范围**。
-- **被配额打断的一格是「缺样本」，要等配额恢复后重跑**（2026-12-03）： ① **退出码说出「批次该怎么办」**：限流 ⇒ `EXIT_RATE_LIMITED`（3）⇒ 重跑这一格； 其它 provider 故障 ⇒ 1（重试没有意义 ⇒ 坏样本）；其余收场 ⇒ 0（止损不是失败）； ② **被排除的那次尝试不占用配对对象**（配对按「走位」，不按下标）⇒ 重跑成功的那次仍能配上；
-  ③ **一次失败的尝试不留记忆**（重跑前把 `evolution/{lessons,strategies,route-facts}.jsonl`
-  还原到这一格开始前）⇒ 重跑的**剂量 = 计划承诺的剂量**。
-  故障类别由 provider 的**原话**判定（`isRateLimited`）；旧记录没有该字段 ⇒ 按坏样本处理。
-- **图表图例是「轴的名字」**（2026-12-03）：i18n 的**模式词条**（`{0}` 占位）匹配**任何以它
-  字面量开头的字符串** ⇒ 源文本已删的遗留模式会把图例 `"Delivered / line"` 误译成
-  `"交付 / line"`（**误译比不译更糟**）⇒ **每个图例有自己的词条**；模式词条的源文本删了就删
-  词条；守卫钉住**误译**（没有自己词条的轴名不许被任何模式吞掉）。
+- **Admin 包已有精确上季交付量**：OpenTTD `SERVER_COMPANY_ECONOMY` 线格式自带 `old_economy[0].delivered_cargo`（已结算上一季精确值）；此前 `payload-parsers.ts` 将其丢弃、改用异步 `Date` 轮询触发季度切换，导致 `delivery-meter.ts` 存在跨季双计风险。
+- **配对功效的因子 2 事实**：`pairedCv = sd(T - C) / baseline` 已内置差分方差的因子 2（独立时 $\sigma_D^2 = 2\sigma^2$），单样本配对检验所需对数应为 $\approx 8(\text{CV}_{\text{paired}}/\delta)^2 + 2$，而非两独立样本公式 $\lceil 16(\text{CV}/\delta)^2 \rceil$。
+- **OpenTTD `VehicleID` 会被引擎回收复用**：退休车辆利润不能以 `VehicleID` 作 `Map` 键（会被后续复用 ID 覆盖），必须累加到标量总和。
+- **macOS `/tmp` 非持久存储**：`/private/tmp` 存在仓库外按文件年龄清理机制（D179/D187/D196 失文件的根因）；实验账本与剂量快照必须落盘于持久化目录。
 
 ### 10.115 决策运行时双后端 + 运行溯源（2026-10-24）
 

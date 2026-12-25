@@ -19,7 +19,7 @@
 
 | 位置 | 内容 |
 |------|------|
-| `src/agent/tools/index.ts` | 工具定义 + zod schema（模型看到的那份契约） |
+| `src/agent/tools/index.ts` | 工具定义 + typebox schema（模型看到的那份契约） |
 | `src/types.ts` | 命令类型 |
 | `src/game/squirrel/bridge-gs/main.nut` | `Dispatch(obj)` 的 **if/else 分支** |
 | 标牌语法 | `NUTZ:bp:<job>:<type>:k=v` —— **Executor 是另一个 Squirrel VM**，只能靠标牌通信 |
@@ -93,7 +93,7 @@ Executor AI 在物理上并非必需，NEXT-4（GS-only）已证实可行。
 由代码里的一张 `ACTIONS` 表生成：
 
 ```ts
-{ op: "build_road", lane: "gs", params: <zod>, lifecycle: "oneshot",
+{ op: "build_road", lane: "gs", params: <typebox>, lifecycle: "oneshot",
   effect: "engine_truth",          // I1：怎么观测效果
   macro: ["build_bus_route"] }
 ```

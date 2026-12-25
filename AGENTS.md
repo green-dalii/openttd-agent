@@ -26,7 +26,7 @@ TypeScript/Node (ESM, `type: module`) 单体框架：外部进程通过 **Admin 
   而最近一轮的返工源于"没读 ROADMAP 就继续"，故把它放在第一位。**
 - **进度快查**: 当前开发阶段/验证状态/下一步见 `ROADMAP.md` 的「当前阶段」+「待办」；
   真机实测事实（含 OpenTTD Squirrel 字符串坑、标牌可见性）见 `SPEC.md` §10 索引；
-  Squirrel 可复用 helper（Split/ToInt/SetPhase）的规范实现以 `src/game/squirrel/executor-ai/main.nut` 为准。
+  Squirrel 可复用 helper 的规范实现以 `src/game/squirrel/bridge-gs/main.nut` 为准（`executor-ai/main.nut` 仅保留公司外壳）。
 
 ## 2. 铁律（不可违反）
 
@@ -55,7 +55,7 @@ src/
   web/         # HTTP/WS + public/ 静态前端
   cli/         # 入口装配 (run.ts)
   util/        # 纯工具
-  config.ts    # 配置 schema (zod)
+  config.ts    # 配置解析与校验（手动校验；工具 schema 用 typebox）
   types.ts     # 共享类型
 test/
   unit/        # 纯单测 (vitest)
@@ -80,7 +80,7 @@ scripts/       # dev 辅助 (loop-health, run-experiment, dashboard-smoke, sync/
 ## 4. 技术栈/风格
 
 - Node >= 22.19, TS strict, ESM。
-- 运行时依赖**最小化**：`pi-agent-core`/`pi-ai`/`ws`/`zod` 级别；能用 node 内置就不用包。
+- 运行时依赖**最小化**：`pi-agent-core`/`pi-ai`/`typebox`/`ws` 级别；能用 node 内置就不用包。
 - 前端**无构建链**：原生 HTML/JS/CSS + WS。
 - 命名：文件 kebab-case；类 PascalCase；函数 camelCase；常量 UPPER_SNAKE。事件类型名 `*Event`。
 - 类型优先：禁止 `any` 泄漏（协议层可用窄化 `unknown`）。

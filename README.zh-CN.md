@@ -23,8 +23,9 @@ OpenTTD 是**连续仿真**（tick 驱动），LLM 是**慢速离散推理**（�
 
 - **给模型工具，而不是提线绳。** 它观察、估算、下单建线、管理车队——通过能**回读结果**
   的工具完成。
-- **游戏内 AI 是它的手。** Admin Port 只能暂停/存档/启脚本，**不能铺路**；所以游戏内常驻
-  一个 Bridge Game Script 与一个 Executor AI，由框架通过 Admin Port 驱动。
+- **游戏内 Game Script 是它的手。** Admin Port 只能暂停/存档/启脚本，**不能铺路**；所以游戏内
+  常驻 Bridge Game Script（在 `GSCompanyMode` 下经 `ExecCore` 直接施工）并通过 Admin Port 与框架全双工通信，
+  另保留极简 `ExecutorV1` AI 外壳以创建并维持 company 0。
 - **模型思考时世界继续运行。** 不冻结游戏，而是在每个决策点给出**快照 + 自上次决策
   以来全部变化**，让模型能看见自己动作的效果。
 
@@ -34,19 +35,18 @@ OpenTTD 是**连续仿真**（tick 驱动），LLM 是**慢速离散推理**（�
 flowchart TB
 	subgraph H["Harness — 单个 Node/TypeScript 进程"]
 		DL["决策循环<br/>快照 + sinceLastDecision"]
-		TL["工具<br/>observe · estimate_route · inspect_route<br/>build_bus_route · add_vehicles · set_pause"]
+		TL["工具 (17)<br/>observe · inspect_* · estimate/diagnose_route<br/>build_*_route · set_route_* · retire_route · set_pause"]
 		AC["AdminClient<br/>Admin Port TCP"]
 		TE["遥测 · 审计 · session 存储"]
-		UI["仪表盘<br/>Live · Providers · Sessions · Evolution"]
+		UI["仪表盘<br/>Run · Compare · History · Configure"]
 		DL --> TL --> AC
 		AC --> TE --> UI
 	end
 
 	subgraph G["OpenTTD 15 dedicated server（headless）"]
-		GS["Bridge GS<br/>类型化事件通道"]
-		EX["Executor AI<br/>施工 + 持有车辆"]
-		GS -->|"蓝图标牌（job S/E/D）"| EX
-		EX -->|"施工进度"| GS
+		GS["Bridge GS（ExecCore）<br/>GSCompanyMode 施工 + 类型化事件"]
+		EX["ExecutorV1 AI<br/>极简 company 0 外壳"]
+		GS -->|"以公司 0 身份施工"| EX
 	end
 
 	AC <-->|"JSON 命令 ⇄ 类型化事件"| GS
@@ -55,9 +55,9 @@ flowchart TB
 读代码前值得记住的两条事实（细节见 `SPEC.md` §10）：
 
 1. **RCON 玩不了游戏。** 它只做服务器级操作——暂停、存档、`say`、`start_ai`。铺路、
-   建站、买车必须用游戏内 Squirrel API，Executor AI 因此存在。
-2. **每个命令都是排队执行，而不是"假定成功"。** 命令走 模型 → 框架 → GS → Executor，
-   Executor 按**提交顺序（FIFO）**执行。决策慢只会让施工延后，**不会静默丢失**。
+   建站、买车必须用游戏内 Squirrel API，由 Bridge GS 在 `GSCompanyMode` 下直接执行（见 `docs/EXECUTOR-ARCHITECTURE.md`）。
+2. **每个命令都是排队执行，而不是"假定成功"。** 命令走 模型 → 框架 → Bridge GS `ExecCore`，
+   异步施工并回传类型化事件。
 
 ## 目前可用
 
@@ -65,10 +65,10 @@ flowchart TB
 |---|---|
 | 观测 | Admin Port 事件 + GS 富状态（城镇、经济、线路经济）|
 | 决策循环 | 快照 → 模型 → 工具 → 排队命令 → 事件回灌；带截止与决策上限 |
-| 类型化 GS 通道 | 契约校验的事件（`gs-events.ts`），替代字符串解析 |
+| 类型化 GS 通道 | Bridge GS 结构化 JSON 事件（`signal-hub.ts` / `world-state.ts`） |
 | 线路经济 | 每条线的车辆数、等待的货物与乘客、当年利润，并送达模型 |
 | 记忆 | 确定性线路事实 + 反思 lessons，跨局持久化；`--no-memory` 供对照 |
-| 仪表盘 | Live 实时视图、provider 目录、历史局、evolution 视图 |
+| 仪表盘 | Run（实时运行）、Compare（四轴分数卡）、History（历史局与记忆）、Configure（配置与旋钮） |
 | 实验脚手架 | 一条命令跑 A/B 矩阵；两臂不可比时**拒绝下结论** |
 | 每局存档 | 每局自动存档，可用 OpenTTD 客户端载入回看 |
 
@@ -128,7 +128,7 @@ pnpm run cli --serve --web-port 8187
 
 ### 配置模型
 
-用面板 **Providers** 页（写入 `<OPENTTD_DATA_DIR>/llm.json`），或设环境变量——
+用面板 **Configure** 页（写入 `<OPENTTD_DATA_DIR>/llm.json`），或设环境变量——
 **显式环境变量覆盖文件**：
 
 | 变量 | 默认 | 含义 |

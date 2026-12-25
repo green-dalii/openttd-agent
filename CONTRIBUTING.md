@@ -69,18 +69,18 @@ src/
     calendar.ts             # **唯一时间模型** (引擎日历; 换算只此一处)
     profit-meter.ts         # 本局净现金流读数 (money − loan) + 分年对账
     runner.ts               # 长驻观测循环 (--watch 模式)
-    gs-events.ts            # GS→harness 事件契约 (typebox, Phase A)
-    executor-status.ts      # 执行器相位语义 (stage/描述; detail 重建)
+    gs-events.ts            # (遗留待删，见 #126) 早期 GS 事件契约
+    executor-status.ts      # 执行器相位语义解码 (遗留正则层，待退役 #126)
     ai-registry.ts          # AI 可用性探测
-    blueprint.ts            # 高层动作 → GS 蓝图 JSON (校验)
+    blueprint.ts            # (遗留待删，见 #126) 早期标牌蓝图校验
     process-manager.ts      # 服务器生命周期 (generate-then-patch 配置)
     minimap.ts              # 小地图截图
     wire-snapshot.ts        # dashboard 线上快照
     squirrel/
-      bridge-gs/main.nut    # Bridge GS: 命令分发 + 标牌 + 事件中继 (A2)
-      executor-ai/main.nut  # Executor AI: FIFO 队列施工状态机
+      bridge-gs/main.nut    # Bridge GS: 命令分发 + GSCompanyMode 执行器(ExecCore) + 富状态上报
+      executor-ai/main.nut  # ExecutorV1: 22 行公司外壳（仅创建并维持 company 0）
   agent/
-    runner.ts               # runAgent 装配 + 进程生命周期 (Phase B 后 650 行)
+    runner.ts               # runAgent 装配 + 进程生命周期
     signal-hub.ts           # 信号消费: GS 事件→新闻门/账本/boot 缓冲
     decision-loop.ts        # 决策节拍: scheduler→runDecision→因果窗口
     reflect-run.ts          # 局终结算 + 反思 + metrics 上报
@@ -94,7 +94,7 @@ src/
     decision-context.ts     # 因果窗口数据结构 (tracker)
     scheduler.ts            # 决策调度 (start/phase/event/wait)
     context.ts              # transformContext: 剪枝 + lessons 注入
-    tools/index.ts          # LLM 工具 (observe/observe_towns/build_bus_route/…)
+    tools/index.ts          # 17 个 LLM 工具 (10 读 / 7 写，权威列表见 SPEC §4.3)
     serve.ts / runtime.ts / preflight.ts / telemetry.ts / audit.ts
   evolution/
     memory.ts               # 记忆加载 + lesson 注入 provider
