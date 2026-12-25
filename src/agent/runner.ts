@@ -256,16 +256,53 @@ async function runEpisode(
 	let stopRequested = false;
 	/** True once `teardown` has done its work (so it runs exactly once). */
 	let tornDown = false;
-	// `stopRequested` alone is enough now that the decision loop checks it every
-	// tick and owns the run length. There used to be a `resolveStop` promise here
-	// purely to break a `Promise.race` that sat AFTER the loop - i.e. a wait that
-	// could never start before the loop had already finished (SPEC §10.30).
+	let obsTimer: ReturnType<typeof setInterval> | null = null;
+	let fleetTimerRef: ReturnType<typeof setInterval> | null = null;
+	let heartbeatTimerRef: ReturnType<typeof setInterval> | null = null;
+	let telemetryTimerRef: ReturnType<typeof setInterval> | null = null;
+	let closeBrainRef: (() => Promise<void>) | null = null;
+	let onCrashRef: ((err: unknown) => void) | null = null;
+
+	// Fail fast before spawning OpenTTD if no LLM is configured in non-demo mode.
+	if (!isLlmConfigured(cfg.llm) && !opts.offlineDemo) {
+		throw new Error(
+			"no LLM configured: refusing to run a simulated game. " +
+				"Configure a provider (Configure page, or LLM_PROVIDER/LLM_MODEL), " +
+				"or pass --offline-demo to run the scripted demo explicitly.",
+		);
+	}
 	const requestStop = () => {
 		if (stopRequested) return;
 		stopRequested = true;
 	};
 	process.once("SIGINT", requestStop);
 	process.once("SIGTERM", requestStop);
+	const detachListenersAndTimers = () => {
+		if (obsTimer) {
+			clearInterval(obsTimer);
+			obsTimer = null;
+		}
+		if (fleetTimerRef) {
+			clearInterval(fleetTimerRef);
+			fleetTimerRef = null;
+		}
+		if (heartbeatTimerRef) {
+			clearInterval(heartbeatTimerRef);
+			heartbeatTimerRef = null;
+		}
+		if (telemetryTimerRef) {
+			clearInterval(telemetryTimerRef);
+			telemetryTimerRef = null;
+		}
+		process.off("SIGINT", requestStop);
+		process.off("SIGTERM", requestStop);
+		process.off("SIGHUP", requestStop);
+		if (onCrashRef) {
+			process.off("uncaughtException", onCrashRef);
+			process.off("unhandledRejection", onCrashRef);
+			onCrashRef = null;
+		}
+	};
 	mgr.onExit = (code) => {
 		if (!stopRequested && code !== 0) console.error(`[agent] server exited unexpectedly code=${code}`);
 	};
@@ -601,6 +638,7 @@ async function runEpisode(
 	session.heartbeat();
 	const heartbeatTimer = setInterval(() => session.heartbeat(), HEARTBEAT_MS);
 	heartbeatTimer.unref();
+	heartbeatTimerRef = heartbeatTimer;
 
 	// Last-resort finalization: an uncaught error or a hard signal must not leave
 	// the session claiming to be running.
@@ -619,6 +657,7 @@ async function runEpisode(
 		console.error(`[agent] fatal: ${msg}`);
 		emergencyFinalize("error", msg.slice(0, 300));
 	};
+	onCrashRef = onCrash;
 	process.once("uncaughtException", onCrash);
 	process.once("unhandledRejection", onCrash);
 	process.once("SIGHUP", requestStop);
@@ -873,6 +912,7 @@ async function runEpisode(
 	 */
 	const telemetryTimer = setInterval(saveTelemetryNow, TELEMETRY_SAVE_MS);
 	telemetryTimer.unref?.();
+	telemetryTimerRef = telemetryTimer;
 	telemetry.onStep = (step) => {
 		const { ts: stepTs, ...rest } = step;
 		session.appendAudit({ type: "step", ts: stepTs, ...rest });
@@ -1086,7 +1126,6 @@ async function runEpisode(
 	// "second projection" trap (D74) one layer up - add a digest field there and
 	// this annotation would silently drop it.
 	let getPayloadDigest: PayloadDigest | null = null;
-	let closeBrain: (() => Promise<void>) | null = null;
 
 	tools = createTools(deps);
 
@@ -1107,7 +1146,7 @@ async function runEpisode(
 		decisionAgent = laneDecisionAgent(hr.lane, hr.context);
 		getBudgetBlocks = hr.getBudgetBlocks;
 		getPayloadDigest = hr.getPayloadDigest;
-		closeBrain = hr.close;
+		closeBrainRef = hr.close;
 		console.log(`[agent] brain backend: harness (lane=${HARNESS_LANE_NAME} session=${session.id})`);
 	} else {
 		const runtime = createAgent({
@@ -1154,6 +1193,7 @@ async function runEpisode(
 			/* closed */
 		}
 	}, 700);
+	obsTimer = obs;
 
 	// 公司级**运营利润**（Phase D）：**按需**问 GS 要车队读数（周期载荷不变，
 	// SPEC §10.126）⇒ 累计在 TS 侧（跨年、卖车都要连续 ⇒ `operating-profit.ts`）。
@@ -1162,7 +1202,10 @@ async function runEpisode(
 	// 利润**冻住**（卖车不得清零）。第一条读数是**基线**（本局开始时车已经
 	// 赚了多少不算本局的）。
 	const operatingProfitLedger = createOperatingProfitLedger();
+	let fleetSampling = false;
 	const sampleFleet = async (): Promise<void> => {
+		if (fleetSampling) return;
+		fleetSampling = true;
 		try {
 			const answer = await client?.gameScriptAwait?.(JSON.stringify({ cmd: "company_fleet", company: 0 }), 5000);
 			if (!answer || answer.ok !== true) return;
@@ -1175,6 +1218,8 @@ async function runEpisode(
 			operatingProfitLedger.observe({ rawDate: data.date, vehicles });
 		} catch {
 			/* 通道坏了：没采到就不是 0（缺失不折零） */
+		} finally {
+			fleetSampling = false;
 		}
 	};
 	await sampleFleet();
@@ -1182,6 +1227,7 @@ async function runEpisode(
 		if (stopRequested) return;
 		void sampleFleet();
 	}, 20_000);
+	fleetTimerRef = fleetTimer;
 
 	// --- decision loop (continuous, not once) ---
 	// v0.5.0 and earlier ran exactly one decision (`maxTurns ?? 1`), so the model
@@ -1328,7 +1374,19 @@ async function runEpisode(
 	onNotableEvent = (summary: string) => loop.handleNotable(summary);
 	scheduler.request("start");
 
-	await loop.run();
+	try {
+		await loop.run();
+	} finally {
+		if (closeBrainRef) {
+			try {
+				await closeBrainRef();
+			} catch {
+				/* best-effort */
+			}
+			closeBrainRef = null;
+		}
+		detachListenersAndTimers();
+	}
 
 	// D6b: the payload fingerprint is only meaningful after at least one request
 	// left, so it is reported at the end (and recorded in the manifest).
@@ -1343,17 +1401,6 @@ async function runEpisode(
 		);
 	}
 
-	// D6a: flush the harness transcript and release the session. Done after the
-	// loop (no more decisions) and before finalize so the on-disk transcript is
-	// complete when the metric row is written.
-	if (closeBrain) await closeBrain();
-
-	clearInterval(obs);
-	clearInterval(fleetTimer);
-	clearInterval(heartbeatTimer);
-	clearInterval(telemetryTimer);
-	process.off("uncaughtException", onCrash);
-	process.off("unhandledRejection", onCrash);
 	finalized = true;
 	// Proof that the freeze (if requested) really happened: an A/B comparing frozen
 	// decisions is meaningless unless the runs can show how often the pause was
@@ -1467,6 +1514,7 @@ async function runEpisode(
 		if (tornDown) return;
 		tornDown = true;
 		stopRequested = true;
+		detachListenersAndTimers();
 		try {
 			client?.rcon("pause");
 		} catch {
@@ -1481,6 +1529,14 @@ async function runEpisode(
 			await sleep(2500);
 		} catch {
 			/* best-effort: a missing save must not break teardown */
+		}
+		if (closeBrainRef) {
+			try {
+				await closeBrainRef();
+			} catch {
+				/* best-effort */
+			}
+			closeBrainRef = null;
 		}
 		await sleep(300);
 		client?.close();

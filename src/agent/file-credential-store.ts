@@ -10,6 +10,7 @@
  * 禁止: 记录/打印明文密钥；写失败抛出（best-effort 持久化，内存视图照常服务）。
  */
 
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type {
@@ -35,7 +36,7 @@ function isCredential(v: unknown): v is Credential {
 export class FileCredentialStore implements CredentialStore {
 	readonly file: string;
 	private cache: FileShape | null = null;
-	private chains = new Map<string, Promise<unknown>>();
+	private writeChain: Promise<unknown> = Promise.resolve();
 
 	constructor(file: string) {
 		this.file = file;
@@ -99,15 +100,11 @@ export class FileCredentialStore implements CredentialStore {
 		return Boolean(this.load()[providerId]);
 	}
 
-	/** Serialize tasks per provider id (mirrors pi-ai's store contract). */
-	private enqueue<T>(providerId: string, task: () => Promise<T>): Promise<T> {
-		const prev = this.chains.get(providerId) ?? Promise.resolve();
-		const next = prev.then(task, task);
+	/** Serialize all mutations globally so atomic persists never race across providers. */
+	private enqueue<T>(_providerId: string, task: () => Promise<T>): Promise<T> {
+		const next = this.writeChain.then(task, task);
 		// Keep the chain alive but never let a rejection poison later writes.
-		this.chains.set(
-			providerId,
-			next.catch(() => undefined),
-		);
+		this.writeChain = next.catch(() => undefined);
 		return next;
 	}
 
@@ -129,11 +126,11 @@ export class FileCredentialStore implements CredentialStore {
 		return this.cache;
 	}
 
-	/** Best-effort atomic write; failures leave the in-memory view intact. */
+	/** Best-effort atomic write with unique temp path; failures leave the in-memory view intact. */
 	private persist(data: FileShape): void {
 		try {
 			mkdirSync(path.dirname(this.file), { recursive: true });
-			const tmp = `${this.file}.tmp`;
+			const tmp = `${this.file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
 			writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
 			renameSync(tmp, this.file);
 		} catch {

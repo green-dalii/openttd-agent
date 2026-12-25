@@ -456,7 +456,7 @@ describe("WebServer REST", () => {
 
 	/* ---- B5: the reasons are structured, and the status says whose fault it is ---- */
 
-	it("GET /api/llm/catalog/:id/refresh returns the reasons as codes, not as prose", async () => {
+	it("POST /api/llm/catalog/:id/refresh returns the reasons as codes, not as prose", async () => {
 		await start({
 			catalog: {
 				generatedAt: () => 1234,
@@ -470,7 +470,7 @@ describe("WebServer REST", () => {
 				deleteCredential: () => undefined,
 			},
 		});
-		const r = await req("GET", "/api/llm/catalog/openai/refresh");
+		const r = await req("POST", "/api/llm/catalog/openai/refresh");
 		// 502 = the upstream provider failed (not our bad request).
 		expect(r.status).toBe(502);
 		const problems = r.body.problems as { code: string; message: string; hint: string }[];
@@ -492,7 +492,7 @@ describe("WebServer REST", () => {
 				deleteCredential: () => undefined,
 			},
 		});
-		const r = await req("GET", "/api/llm/catalog/openai/refresh");
+		const r = await req("POST", "/api/llm/catalog/openai/refresh");
 		expect(r.status).toBe(400);
 		expect((r.body.problems as { code: string }[])[0]!.code).toBe("no_credential");
 	});
@@ -507,7 +507,7 @@ describe("WebServer REST", () => {
 				deleteCredential: () => undefined,
 			},
 		});
-		const r = await req("GET", "/api/llm/catalog/openai/refresh");
+		const r = await req("POST", "/api/llm/catalog/openai/refresh");
 		expect(r.status).toBe(200);
 		expect(r.body.problems).toEqual([]);
 		expect(r.body.fetchedAt).toBe(42);

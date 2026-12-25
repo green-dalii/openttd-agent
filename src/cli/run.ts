@@ -391,7 +391,7 @@ async function main(): Promise<number> {
 	const cfg = applyLlmSettingsFile(loadConfig({ ...process.env, ...overrides }));
 
 	if (args.mode === "dry-run") {
-		console.log(JSON.stringify(redact(cfg), null, 2));
+		console.log(JSON.stringify(redactConfig(cfg), null, 2));
 		return 0;
 	}
 
@@ -501,10 +501,19 @@ async function main(): Promise<number> {
 	return runProbe(cfg, args.timeoutMs);
 }
 
-/** Config minus secret, for printing. */
-function redact(cfg: Config): Record<string, unknown> {
+/** Config minus secrets, for printing. */
+export function redactConfig(cfg: Config): Record<string, unknown> {
 	const o: Record<string, unknown> = { ...cfg };
 	o.adminPassword = "***";
+	if (cfg.llm) {
+		o.llm = { ...cfg.llm, ...(cfg.llm.apiKey ? { apiKey: "***" } : {}) };
+	}
+	if (cfg.llmProvided) {
+		o.llmProvided = {
+			...cfg.llmProvided,
+			...(cfg.llmProvided.apiKey ? { apiKey: "***" } : {}),
+		};
+	}
 	return o;
 }
 

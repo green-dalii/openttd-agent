@@ -201,7 +201,7 @@
                 console.warn(`[providers] could not store the key for ${id}`);
               }
             }
-            const r = await fetch(`/api/llm/catalog/${encodeURIComponent(id)}/refresh`);
+            const r = await fetch(`/api/llm/catalog/${encodeURIComponent(id)}/refresh`, { method: "POST" });
             const data = await r.json().catch(() => ({}));
             if (data && Array.isArray(data.models)) this.models = data.models;
             this.modelsFetchedAt = Number(data.fetchedAt || 0);

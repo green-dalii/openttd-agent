@@ -634,6 +634,9 @@ export async function runServe(cfg: Config, opts: ServeOptions = {}): Promise<Se
 		preview: (knobs?: RunKnobInput) => previewRun(knobs),
 		done,
 		async stop() {
+			process.off("SIGINT", requestStop);
+			process.off("SIGTERM", requestStop);
+			planQueue.cancel();
 			try {
 				await supervisor.stop();
 			} catch {

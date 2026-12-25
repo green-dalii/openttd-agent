@@ -66,7 +66,7 @@ describe("providers: 先 key 后 model", () => {
 		const { component, fetchLog } = loadProvidersPage({
 			routes: {
 				"POST /api/llm/credentials/minimax-cn": { json: { ok: true } },
-				"GET /api/llm/catalog/minimax-cn/refresh": {
+				"POST /api/llm/catalog/minimax-cn/refresh": {
 					json: { models: [{ id: "MiniMax-M3.1-Flash", source: "live" }], fetchedAt: 1 },
 				},
 			},
@@ -78,9 +78,9 @@ describe("providers: 先 key 后 model", () => {
 
 		const order = fetchLog.map((c) => `${c.method} ${c.url}`);
 		const postAt = order.findIndex((o) => o.includes("POST /api/llm/credentials/minimax-cn"));
-		const getAt = order.findIndex((o) => o.includes("GET /api/llm/catalog/minimax-cn/refresh"));
+		const refreshAt = order.findIndex((o) => o.includes("POST /api/llm/catalog/minimax-cn/refresh"));
 		expect(postAt, "the key must be stored before the list is fetched").toBeGreaterThanOrEqual(0);
-		expect(getAt).toBeGreaterThan(postAt);
+		expect(refreshAt).toBeGreaterThan(postAt);
 		expect(order[postAt]).toContain("/api/llm/credentials/minimax-cn");
 		const post = fetchLog[postAt]!;
 		expect(JSON.parse(post.body!)).toEqual({ apiKey: "sk-secret" });
@@ -90,7 +90,7 @@ describe("providers: 先 key 后 model", () => {
 		const { component } = loadProvidersPage({
 			routes: {
 				"POST /api/llm/credentials/minimax-cn": { json: { ok: true } },
-				"GET /api/llm/catalog/minimax-cn/refresh": {
+				"POST /api/llm/catalog/minimax-cn/refresh": {
 					json: { models: [{ id: "MiniMax-M3.1-Flash", source: "live" }], fetchedAt: 1 },
 				},
 			},

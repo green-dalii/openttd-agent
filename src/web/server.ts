@@ -134,7 +134,7 @@ export interface EvolutionHooks {
 	 * Computed **server-side**: the page must not recompute a comparability
 	 * judgement (that is `scorecard.ts` / `bench-stats.ts`).
 	 */
-	compare?: (opts: { models?: string[]; seed?: number; backend?: string }) => unknown;
+	compare?: (opts: { models?: string[]; seed?: number; backend?: string; group?: string }) => unknown;
 	/**
 	 * The runs grouped by the ledger's own fields (B6): `model` / `seed` /
 	 * `backend`. The key comes from the metric row, so the page cannot group
@@ -368,6 +368,8 @@ export class WebServer {
 	private catalogHooks?: CatalogHooks;
 	private clients = new Set<WebSocket>();
 	private started = false;
+	private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+	private alive = new WeakMap<WebSocket, boolean>();
 
 	constructor(opts: WebServerOptions = {}) {
 		this.host = opts.host ?? "127.0.0.1";
@@ -385,9 +387,14 @@ export class WebServer {
 		this.catalogHooks = opts.catalog;
 
 		this.httpServer = http.createServer((req, res) => this.serveStatic(req, res));
-		this.wss = new WebSocketServer({ noServer: true });
+		this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
 
 		this.httpServer.on("upgrade", (req, socket, head) => {
+			if (!isAllowedHostHeader(req.headers.host) || !isAllowedUpgradeOrigin(req.headers)) {
+				socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+				socket.destroy();
+				return;
+			}
 			this.wss.handleUpgrade(req, socket, head, (ws) => {
 				this.wss.emit("connection", ws, req);
 			});
@@ -395,6 +402,8 @@ export class WebServer {
 
 		this.wss.on("connection", (ws) => {
 			this.clients.add(ws);
+			this.alive.set(ws, true);
+			ws.on("pong", () => this.alive.set(ws, true));
 			if (this.clients.size === 1) this.onFirstClient?.();
 			// Send full snapshot immediately.
 			this.send(ws, { type: "snapshot", data: this.getSnapshot() });
@@ -418,6 +427,23 @@ export class WebServer {
 		await new Promise<void>((resolve) => {
 			this.httpServer.listen(this.port, this.host, () => resolve());
 		});
+		this.heartbeatTimer = setInterval(() => {
+			for (const ws of this.clients) {
+				if (this.alive.get(ws) === false) {
+					this.clients.delete(ws);
+					ws.terminate();
+					continue;
+				}
+				this.alive.set(ws, false);
+				try {
+					ws.ping();
+				} catch {
+					this.clients.delete(ws);
+					ws.terminate();
+				}
+			}
+		}, WS_HEARTBEAT_MS);
+		this.heartbeatTimer.unref();
 	}
 
 	get actualPort(): number {
@@ -427,20 +453,17 @@ export class WebServer {
 
 	/** Push an incremental event to all connected browsers. */
 	publishEvent(data: unknown): void {
-		const msg: WireMessage = { type: "event", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "event", data });
 	}
 
 	/** Push a fresh snapshot to all connected browsers. */
 	publishSnapshot(data: unknown): void {
-		const msg: WireMessage = { type: "snapshot", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "snapshot", data });
 	}
 
 	/** Push an agent telemetry snapshot (docs §4). Callers must throttle. */
 	publishTelemetry(data: unknown): void {
-		const msg: WireMessage = { type: "telemetry", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "telemetry", data });
 	}
 
 	/**
@@ -469,26 +492,22 @@ export class WebServer {
 
 	/** Push a stage snapshot (data-rendered map diagram) for the timeline. */
 	publishStage(data: unknown): void {
-		const msg: WireMessage = { type: "stage", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "stage", data });
 	}
 
 	/** Announce a newly captured stage image so pages can show it immediately. */
 	publishStageImage(data: unknown): void {
-		const msg: WireMessage = { type: "stageImage", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "stageImage", data });
 	}
 
 	/** Push a run-state change (start/stop/pause/resume) to the pages. */
 	publishRun(data: unknown): void {
-		const msg: WireMessage = { type: "run", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "run", data });
 	}
 
 	/** Push one agent step (message/tool) for immediate UI append. */
 	publishStep(data: unknown): void {
-		const msg: WireMessage = { type: "step", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "step", data });
 	}
 
 	/**
@@ -497,8 +516,7 @@ export class WebServer {
 	 * shutdown. Late subscribers get the backlog from the snapshot payload.
 	 */
 	publishCheckpoint(data: unknown): void {
-		const msg: WireMessage = { type: "checkpoint", data };
-		for (const ws of this.clients) this.send(ws, msg);
+		this.broadcast({ type: "checkpoint", data });
 	}
 
 	clientCount(): number {
@@ -506,6 +524,10 @@ export class WebServer {
 	}
 
 	async stop(): Promise<void> {
+		if (this.heartbeatTimer) {
+			clearInterval(this.heartbeatTimer);
+			this.heartbeatTimer = null;
+		}
 		for (const ws of this.clients) {
 			try {
 				ws.close();
@@ -515,13 +537,27 @@ export class WebServer {
 		}
 		this.clients.clear();
 		this.wss.close();
+		this.httpServer.closeAllConnections();
 		await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
 	}
 
+	private broadcast(msg: WireMessage): void {
+		if (this.clients.size === 0) return;
+		const payload = stringifyJson(msg);
+		for (const ws of this.clients) this.sendRaw(ws, payload);
+	}
+
 	private send(ws: WebSocket, msg: WireMessage): void {
+		this.sendRaw(ws, stringifyJson(msg));
+	}
+
+	private sendRaw(ws: WebSocket, payload: string): void {
 		if (ws.readyState !== ws.OPEN) return;
+		if (ws.bufferedAmount > MAX_WS_BUFFERED_BYTES) {
+			return;
+		}
 		try {
-			ws.send(stringifyJson(msg));
+			ws.send(payload);
 		} catch {
 			/* dropped */
 		}
@@ -529,6 +565,17 @@ export class WebServer {
 
 	private async serveStatic(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
 		try {
+			if (!isAllowedHostHeader(req.headers.host)) {
+				res.writeHead(403, { "content-type": "application/json" }).end('{"error":"forbidden host"}');
+				return;
+			}
+			const mutationError = checkMutationRequest(req);
+			if (mutationError) {
+				res.writeHead(mutationError.status, { "content-type": "application/json" }).end(
+					stringifyJson({ error: mutationError.error }),
+				);
+				return;
+			}
 			const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 			if (url.pathname === "/api/llm") {
 				await this.handleLlmApi(req, res);
@@ -560,9 +607,10 @@ export class WebServer {
 				this.sendPageNotFound(res, p, routes);
 				return;
 			}
-			// Prevent path traversal.
+			// Prevent path traversal (trailing sep stops sibling-prefix bypasses).
 			const filePath = path.normalize(path.join(PUBLIC_DIR, p));
-			if (!filePath.startsWith(PUBLIC_DIR)) {
+			const publicPrefix = PUBLIC_DIR.endsWith(path.sep) ? PUBLIC_DIR : `${PUBLIC_DIR}${path.sep}`;
+			if (filePath !== PUBLIC_DIR && !filePath.startsWith(publicPrefix)) {
 				res.writeHead(403).end("forbidden");
 				return;
 			}
@@ -780,8 +828,8 @@ export class WebServer {
 			// /api/llm/catalog[...]
 			if (segments[1] === "llm" && segments[2] === "catalog") {
 				if (!this.catalogHooks) return json(404, { error: "catalog disabled" });
-				if (req.method !== "GET") return json(405, { error: "method not allowed" });
 				if (segments.length === 3) {
+					if (req.method !== "GET") return json(405, { error: "method not allowed" });
 					return json(200, {
 						generatedAt: this.catalogHooks.generatedAt(),
 						providers: this.catalogHooks.providers(),
@@ -789,6 +837,7 @@ export class WebServer {
 				}
 				const id = decodeURIComponent(segments[3] ?? "");
 				if (segments[4] === "refresh") {
+					if (req.method !== "POST") return json(405, { error: "method not allowed" });
 					if (!this.catalogHooks.refreshModels) return json(404, { error: "live refresh disabled" });
 					const result = await this.catalogHooks.refreshModels(id, { force: true });
 					const problems = Array.isArray(result.problems) ? result.problems : [];
@@ -804,6 +853,7 @@ export class WebServer {
 					}
 					return json(200, { provider: id, ...result });
 				}
+				if (req.method !== "GET") return json(405, { error: "method not allowed" });
 				const models = this.catalogHooks.models(id);
 				if (models === null) return json(404, { error: `unknown provider "${id}"` });
 				const provider = this.catalogHooks
@@ -830,7 +880,12 @@ export class WebServer {
 						return json(404, { error: "credential storage disabled" });
 					}
 					const raw = await readBody(req);
-					const parsed = raw.length ? (JSON.parse(raw) as { apiKey?: unknown }) : {};
+					let parsed: { apiKey?: unknown };
+					try {
+						parsed = raw.length ? (JSON.parse(raw) as { apiKey?: unknown }) : {};
+					} catch {
+						return json(400, { error: "invalid JSON body" });
+					}
 					const key = typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "";
 					if (!key) return json(400, { error: "missing apiKey" });
 					this.catalogHooks.setCredential(id, key);
@@ -1005,6 +1060,10 @@ export class WebServer {
 
 			return json(404, { error: "not found" });
 		} catch (e) {
+			if (e instanceof BodyTooLargeError) {
+				json(413, { error: e.message });
+				return;
+			}
 			json(500, { error: e instanceof Error ? e.message : String(e) });
 		}
 	}
@@ -1036,6 +1095,10 @@ export class WebServer {
 			}
 			json(405, { error: "method not allowed" });
 		} catch (e) {
+			if (e instanceof BodyTooLargeError) {
+				json(413, { error: e.message });
+				return;
+			}
 			// B5 的形状，B1 先用起来：`problems[]` 让页面按 code 渲染，
 			// `error` 保留给"还只会显示一句话"的旧代码。
 			const problems = (e as { problems?: unknown }).problems;
@@ -1045,6 +1108,81 @@ export class WebServer {
 	}
 }
 
+const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
+const MAX_WS_BUFFERED_BYTES = 2 * 1024 * 1024;
+const WS_HEARTBEAT_MS = 30_000;
+const MUTATING_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
+const SIMPLE_CSRF_CONTENT_TYPES = new Set([
+	"text/plain",
+	"application/x-www-form-urlencoded",
+	"multipart/form-data",
+]);
+
+class BodyTooLargeError extends Error {
+	constructor() {
+		super("request body too large");
+		this.name = "BodyTooLargeError";
+	}
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+	const h = hostname.toLowerCase();
+	return h === "127.0.0.1" || h === "localhost" || h === "::1" || h === "[::1]";
+}
+
+/** Reject DNS-rebinding requests carrying a non-loopback Host header. */
+function isAllowedHostHeader(host: string | undefined): boolean {
+	if (!host) return true;
+	try {
+		const parsed = new URL(`http://${host}`);
+		return isLoopbackHostname(parsed.hostname);
+	} catch {
+		return false;
+	}
+}
+
+/** Reject cross-site WebSocket handshakes (CSWSH). */
+function isAllowedUpgradeOrigin(headers: http.IncomingHttpHeaders): boolean {
+	const fetchSite = typeof headers["sec-fetch-site"] === "string" ? headers["sec-fetch-site"].toLowerCase() : "";
+	if (fetchSite === "cross-site") return false;
+	const origin = typeof headers.origin === "string" ? headers.origin : "";
+	if (!origin) return true;
+	try {
+		const parsed = new URL(origin);
+		return (parsed.protocol === "http:" || parsed.protocol === "https:") && isLoopbackHostname(parsed.hostname);
+	} catch {
+		return false;
+	}
+}
+
+/** Reject cross-origin mutations and simple-request CSRF content types. */
+function checkMutationRequest(req: http.IncomingMessage): { status: number; error: string } | null {
+	const method = (req.method ?? "GET").toUpperCase();
+	if (!MUTATING_METHODS.has(method)) return null;
+	const fetchSite =
+		typeof req.headers["sec-fetch-site"] === "string" ? req.headers["sec-fetch-site"].toLowerCase() : "";
+	if (fetchSite === "cross-site") {
+		return { status: 403, error: "cross-site mutation refused" };
+	}
+	const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+	if (origin) {
+		try {
+			const parsed = new URL(origin);
+			if (!isLoopbackHostname(parsed.hostname)) {
+				return { status: 403, error: "cross-origin mutation refused" };
+			}
+		} catch {
+			return { status: 403, error: "invalid origin header" };
+		}
+	}
+	const contentTypeRaw = typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "";
+	const mime = contentTypeRaw.split(";")[0]?.trim().toLowerCase() ?? "";
+	if (mime && SIMPLE_CSRF_CONTENT_TYPES.has(mime)) {
+		return { status: 415, error: "unsupported content-type for mutation" };
+	}
+	return null;
+}
+
 /** Read a small request body (bounded). */
 async function readBody(req: http.IncomingMessage, maxBytes = 64 * 1024): Promise<string> {
 	const chunks: Buffer[] = [];
@@ -1052,7 +1190,7 @@ async function readBody(req: http.IncomingMessage, maxBytes = 64 * 1024): Promis
 	for await (const c of req) {
 		const buf = c as Buffer;
 		total += buf.length;
-		if (total > maxBytes) throw new Error("request body too large");
+		if (total > maxBytes) throw new BodyTooLargeError();
 		chunks.push(buf);
 	}
 	return Buffer.concat(chunks).toString("utf8");

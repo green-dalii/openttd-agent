@@ -188,7 +188,7 @@ describe("刷新模型列表：先把输入框里的 key 存下来（死锁的�
 		component.providerId = "minimax-cn";
 		component.catalogKey = "   ";
 		await (component.refreshModels as () => Promise<void>)();
-		expect(fetchLog.some((f) => f.method === "POST")).toBe(false);
-		expect(fetchLog.some((f) => f.url.includes("/refresh"))).toBe(true);
+		expect(fetchLog.some((f) => f.url.includes("/credentials/"))).toBe(false);
+		expect(fetchLog.some((f) => f.method === "POST" && f.url.includes("/refresh"))).toBe(true);
 	});
 });

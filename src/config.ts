@@ -6,6 +6,7 @@
  * 禁止: 隐藏副作用; 不在本模块 spawn 进程。
  */
 
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveScaffoldKnobs } from "./agent/scaffold-knobs.js";
@@ -160,7 +161,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 	if (adminPort === gamePort) {
 		throw new ConfigError(`admin port (${adminPort}) and game port (${gamePort}) must differ`);
 	}
-	const adminPassword = env.OPENTTD_ADMIN_PASSWORD ?? "openttd-admin";
+	const adminPassword = env.OPENTTD_ADMIN_PASSWORD ?? randomBytes(18).toString("base64url");
 	const serverName = env.OPENTTD_SERVER_NAME?.trim() || "openttd-agent";
 	const startYear = intEnv(env, "OPENTTD_START_YEAR", 1950, { min: 1900, max: 2100 }, "start year");
 	const seedRaw = env.OPENTTD_SEED;

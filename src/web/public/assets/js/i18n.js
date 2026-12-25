@@ -182,12 +182,6 @@
     return out === null ? text : out;
   }
 
-  /** 一段文本是否需要翻译（精确命中、命中模式，或能拆成可翻的片段）。 */
-  function isTranslatable(text) {
-    if (typeof text !== "string" || text === "") return false;
-    return translateOnce(text, 0) !== null;
-  }
-
   /**
    * 把一棵 DOM 里的文本节点换成译文。
    *
@@ -199,43 +193,76 @@
    * 原文再翻一次。曾经把原文写在**父元素**的 `data-i18n-src` 上，还原时用
    * `textContent` 写回 —— 那会把父元素里的 `<code>`、`<strong>` 一起抹掉。
    */
-  function translateTree(root) {
-    if (!root || !root.nodeType) return 0;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        for (let el = node.parentElement; el; el = el.parentElement) {
-          if (SKIP_TAGS.has(el.tagName)) return NodeFilter.FILTER_REJECT;
-          if (el.getAttribute && el.getAttribute("data-i18n-keep") !== null) return NodeFilter.FILTER_REJECT;
-        }
-        const text = node.nodeValue;
-        if (!text || !text.trim()) return NodeFilter.FILTER_REJECT;
-        return isTranslatable(text.trim()) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-      },
-    });
-    let n = 0;
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (const node of nodes) {
-      const raw = node.nodeValue;
-      const trimmed = keyOf(raw);
-      const known = sources.get(node);
-      // 节点上现在的文字是不是我们翻的？是 ⇒ 原文还在 `sources` 里；
-      // 不是 ⇒ 这是页面新写的文字（Alpine 重渲染），它自己就是原文。
-      const isOurs = Boolean(known && known.translated === raw);
-      const source = isOurs ? known.source : raw;
-      const translated = t(trimmed);
-      if (translated === trimmed) {
-        // 没有译文：把当前文字记成原文，免得以后还原时用旧原文覆盖新文字。
-        sources.set(node, { source: raw, translated: raw });
-        continue;
-      }
-      const lead = raw.slice(0, raw.length - raw.trimStart().length);
-      const tail = raw.slice(raw.trimEnd().length);
-      node.nodeValue = lead + translated + tail;
-      sources.set(node, { source, translated: node.nodeValue });
-      n += 1;
+  let translating = false;
+
+  function isSkippedNode(node) {
+    for (let el = node.parentElement; el; el = el.parentElement) {
+      if (SKIP_TAGS.has(el.tagName)) return true;
+      if (el.getAttribute && el.getAttribute("data-i18n-keep") !== null) return true;
     }
-    return n;
+    return false;
+  }
+
+  function translateTextNode(node) {
+    if (locale === DEFAULT_LOCALE) return 0;
+    if (!node || node.nodeType !== 3) return 0;
+    if (isSkippedNode(node)) return 0;
+    const raw = node.nodeValue;
+    if (!raw || !raw.trim()) return 0;
+    const known = sources.get(node);
+    // Already our own translation for the CURRENT locale — skip redundant regex scans.
+    if (known && known.locale === locale && known.translated === raw) return 0;
+    const isOurs = Boolean(known && known.translated === raw);
+    const source = isOurs ? known.source : raw;
+    const trimmed = keyOf(raw);
+    const translated = t(trimmed);
+    if (translated === trimmed) {
+      sources.set(node, { source: raw, translated: raw, locale });
+      return 0;
+    }
+    const lead = raw.slice(0, raw.length - raw.trimStart().length);
+    const tail = raw.slice(raw.trimEnd().length);
+    const nextValue = lead + translated + tail;
+    node.nodeValue = nextValue;
+    sources.set(node, { source, translated: nextValue, locale });
+    return 1;
+  }
+
+  function translateTree(root) {
+    if (locale === DEFAULT_LOCALE) return 0;
+    if (!root || !root.nodeType) return 0;
+    if (root.nodeType === 3) {
+      const prev = translating;
+      translating = true;
+      try {
+        return translateTextNode(root);
+      } finally {
+        translating = prev;
+      }
+    }
+    const prev = translating;
+    translating = true;
+    try {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (isSkippedNode(node)) return NodeFilter.FILTER_REJECT;
+          const text = node.nodeValue;
+          if (!text || !text.trim()) return NodeFilter.FILTER_REJECT;
+          const known = sources.get(node);
+          if (known && known.locale === locale && known.translated === text) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      let n = 0;
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const node of nodes) {
+        n += translateTextNode(node);
+      }
+      return n;
+    } finally {
+      translating = prev;
+    }
   }
 
   /** 切语言：换表、重刷 DOM、记住选择、通知订阅者。 */
@@ -345,8 +372,23 @@
    */
   function observe() {
     if (typeof MutationObserver === "undefined") return;
-    const observer = new MutationObserver(() => {
-      translateTree(document.body);
+    const observer = new MutationObserver((mutations) => {
+      if (translating || locale === DEFAULT_LOCALE) return;
+      translating = true;
+      try {
+        for (const m of mutations) {
+          if (m.type === "characterData") {
+            translateTextNode(m.target);
+          } else if (m.type === "childList" && m.addedNodes && m.addedNodes.length) {
+            for (const added of m.addedNodes) {
+              if (added.nodeType === 3) translateTextNode(added);
+              else if (added.nodeType === 1) translateTree(added);
+            }
+          }
+        }
+      } finally {
+        translating = false;
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   }

@@ -195,7 +195,7 @@
       <div class="now-grid">
         <div class="now-cell">
           <span class="now-k">Brain</span>
-          <span class="now-v" :class="brainIsReal ? '' : 'warn'" x-text="nowSummary().brain"></span>
+          <span class="now-v" :class="brainIsReal() ? '' : 'warn'" x-text="nowSummary().brain"></span>
         </div>
         <div class="now-cell">
           <span class="now-k">Last decision</span>
