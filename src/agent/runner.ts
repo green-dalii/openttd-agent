@@ -34,6 +34,7 @@ import { readGameVersion } from "../game/version.js";
  */
 type PayloadDigest = () => ReturnType<HarnessRuntime["getPayloadDigest"]>;
 import { assertCostCapEnforceable, resolveRunLimits } from "./run-budget.js";
+import { harnessIssueToAuditNote } from "./harness-events.js";
 import { createHarnessRuntime, harnessEnabled, HARNESS_LANE_NAME, type HarnessRuntime } from "./harness-runtime.js";
 import { scaffoldHash, type FingerprintableTool } from "./scaffold-fingerprint.js";
 import type { AgentOptions } from "@earendil-works/pi-agent-core";
@@ -1112,15 +1113,12 @@ async function runEpisode(
 
 	// --- brain backend (D6a) ---
 	// Two interchangeable backends, same scaffold:
-	//   - "agent": bare pi-agent-core Agent (historical path, default)
-	//   - "harness": AgentHarness + a durable, replayable session transcript
-	// The flag exists so the migration is reversible by configuration, not by a
-	// revert: docs/HARNESS-MIGRATION.md §4.
+	//   - "harness": AgentHarness + a durable, replayable session transcript (default since #125)
+	//   - "agent": bare pi-agent-core Agent (opt-out via AGENT_HARNESS=0)
+	// The flag exists so rollback/differential debugging is reversible by config.
 	//
-	// `opts.backend` is the **per-run** choice (the dashboard's knob); without
-	// it the process decides (`AGENT_HARNESS=1`). The page may only choose
-	// among the backends the process allows, so this cannot turn the harness on
-	// behind the operator's back (ROADMAP §3 不变量: harness 默认关).
+	// `opts.backend` is the per-run choice (the dashboard's knob); without it
+	// `harnessEnabled(process.env)` picks harness by default unless opted out.
 	const backend = opts.backend ?? (harnessEnabled(process.env) ? "harness" : "agent");
 	let tools: AgentTool[];
 	let decisionAgent: DecisionAgent;
@@ -1145,7 +1143,23 @@ async function runEpisode(
 			thinkingLevel: scaffold.thinkingLevel,
 			transformContext,
 			onActionResult: handleActionResult,
-			onEvent: (event: unknown) => telemetry.ingestAgentEvent(event as never),
+			onEvent: (event: unknown) => {
+				telemetry.ingestAgentEvent(event as never);
+				const note = harnessIssueToAuditNote(event as { type: string; [k: string]: unknown });
+				if (note) {
+					const ts = Date.now();
+					audit.write({ type: "note", ts, message: note.message, data: note.data });
+					session.appendAudit({ type: "note", ts, message: note.message, data: note.data });
+					if (note.retry) {
+						telemetry.noteProviderFailure(
+							note.retry.attempt,
+							note.retry.maxAttempts,
+							note.retry.delayMs,
+							note.retry.errorMessage,
+						);
+					}
+				}
+			},
 		});
 		decisionAgent = laneDecisionAgent(hr.lane, hr.context);
 		getBudgetBlocks = hr.getBudgetBlocks;

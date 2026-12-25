@@ -218,7 +218,7 @@ function parseWord(
 			bad(
 				`${name} must be one of ${allowed.join(" | ")}, got "${text}"`,
 				name === "backend" && text === "harness"
-					? "the harness backend is off by default: start the server with AGENT_HARNESS=1 to enable it"
+					? "the harness backend is disabled by AGENT_HARNESS=0; unset it or start the server with AGENT_HARNESS=1 to enable it"
 					: `pick one of: ${allowed.join(", ")}`,
 			),
 		);

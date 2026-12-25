@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { harnessEventToAgentEvents } from "../../src/agent/harness-events.js";
+import { harnessEventToAgentEvents, harnessIssueToAuditNote } from "../../src/agent/harness-events.js";
 
 describe("harnessEventToAgentEvents", () => {
 	it("renames the provider delta field that telemetry actually reads", () => {
@@ -105,5 +105,44 @@ describe("harnessEventToAgentEvents", () => {
 			expect(harnessEventToAgentEvents({ type })).toEqual([]);
 		}
 		expect(harnessEventToAgentEvents({})).toEqual([]);
+	});
+});
+
+describe("harnessIssueToAuditNote", () => {
+	it("formats retry events with provider wording and retry banner payload", () => {
+		const note = harnessIssueToAuditNote({
+			type: "retry",
+			attempt: 2,
+			maxAttempts: 5,
+			delayMs: 2500,
+			message: "429 rate limit exceeded",
+		});
+		expect(note).toEqual({
+			message: "the model call failed (retrying 2/5): 429 rate limit exceeded",
+			data: { error: "429 rate limit exceeded", attempt: 2, maxAttempts: 5, delayMs: 2500 },
+			retry: { attempt: 2, maxAttempts: 5, delayMs: 2500, errorMessage: "429 rate limit exceeded" },
+		});
+	});
+
+	it("formats exhausted retry_end and fault events, and ignores clean recovery / normal events", () => {
+		expect(harnessIssueToAuditNote({ type: "retry_end", success: true, attempt: 2 })).toBeNull();
+		expect(harnessIssueToAuditNote({ type: "turn_start" })).toBeNull();
+		expect(
+			harnessIssueToAuditNote({
+				type: "retry_end",
+				success: false,
+				attempt: 5,
+				finalError: "rate limit exhausted",
+			}),
+		)?.toMatchObject({
+			message: "the model call failed (retry exhausted after attempt 5): rate limit exhausted",
+			data: { error: "rate limit exhausted", attempt: 5 },
+		});
+		expect(
+			harnessIssueToAuditNote({ type: "fault", code: "E_IO", message: "disk full" }),
+		)?.toMatchObject({
+			message: "harness fault: disk full",
+			data: { code: "E_IO", error: "disk full" },
+		});
 	});
 });

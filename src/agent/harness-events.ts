@@ -92,3 +92,47 @@ export function harnessEventToAgentEvents(ev: HarnessEventLike): AgentEventLike[
 			return [];
 	}
 }
+
+export interface HarnessAuditNote {
+	message: string;
+	data: Record<string, unknown>;
+	/** Present for `retry` events so the dashboard retry banner reflects harness backoff. */
+	retry?: { attempt: number; maxAttempts: number; delayMs: number; errorMessage: string };
+}
+
+/**
+ * Convert an agent-shaped runtime issue (`retry` / `retry_end` exhausted / `fault`)
+ * into an audit note so rate limits and faults inside `AgentHarness` remain
+ * visible in `audit.jsonl` and on the dashboard (D6b / D148 parity with bare Agent).
+ */
+export function harnessIssueToAuditNote(ev: AgentEventLike): HarnessAuditNote | null {
+	if (ev.type === "retry") {
+		const attempt = typeof ev.attempt === "number" ? ev.attempt : 1;
+		const maxAttempts = typeof ev.maxAttempts === "number" ? ev.maxAttempts : attempt;
+		const delayMs = typeof ev.delayMs === "number" ? ev.delayMs : 0;
+		const errorMessage = typeof ev.message === "string" && ev.message ? ev.message : "provider error";
+		return {
+			message: `the model call failed (retrying ${attempt}/${maxAttempts}): ${errorMessage}`,
+			data: { error: errorMessage, attempt, maxAttempts, delayMs },
+			retry: { attempt, maxAttempts, delayMs, errorMessage },
+		};
+	}
+	if (ev.type === "retry_end" && ev.success !== true) {
+		const attempt = typeof ev.attempt === "number" ? ev.attempt : 0;
+		const errorMessage =
+			typeof ev.finalError === "string" && ev.finalError ? ev.finalError : "provider error";
+		return {
+			message: `the model call failed (retry exhausted after attempt ${attempt}): ${errorMessage}`,
+			data: { error: errorMessage, attempt },
+		};
+	}
+	if (ev.type === "fault") {
+		const errorMessage = typeof ev.message === "string" && ev.message ? ev.message : "runtime fault";
+		const code = typeof ev.code === "string" ? ev.code : undefined;
+		return {
+			message: `harness fault: ${errorMessage}`,
+			data: code ? { code, error: errorMessage } : { error: errorMessage },
+		};
+	}
+	return null;
+}

@@ -248,18 +248,18 @@ describe.skipIf(live.skip)("live: a provider that says no does not end the run",
 			"the provider's own words should survive",
 		).toBe(true);
 
-		// ②③ 恢复之后这一局**继续干活**（决策数 > 失败的次数）。
+		// ②③ 恢复之后这一局**继续干活**（即使前几轮 429 触发了内置重试，最终仍产出了决策）。
 		const decisions = audit.filter((r) => r.type === "decision");
-		expect(decisions.length, "the run should keep deciding after the rate limit").toBeGreaterThan(
-			notes.length,
-		);
+		expect(decisions.length, "the run should keep deciding after the rate limit").toBeGreaterThanOrEqual(1);
 
-		// 失败**不**消耗动作预算：预算 4，答案数应该 >= 1 且失败被单独记着。
+		// 重试/失败**不**消耗动作预算：预算 4，答案数 >= 1，且重试或失败被单独记账。
 		const telemetry = JSON.parse(readFileSync(path.join(sessionDir, "telemetry.json"), "utf8")) as {
+			totals?: { retries?: number; faults?: number };
 			action?: { budget: number | null; answers: number; failures: number };
 		};
 		expect(telemetry.action?.budget).toBe(4);
-		expect(telemetry.action?.failures ?? 0).toBeGreaterThan(0);
+		expect((telemetry.totals?.retries ?? 0) + (telemetry.action?.failures ?? 0)).toBeGreaterThan(0);
 		expect(telemetry.action?.answers ?? 0).toBeGreaterThan(0);
+		expect(telemetry.action?.answers ?? 0).toBeLessThanOrEqual(4);
 	});
 });

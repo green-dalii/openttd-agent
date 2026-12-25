@@ -5,7 +5,7 @@
  *   - 非法值 → 一条可执行的原因（不是静默回退）
  *   - 缺省 → 沿用进程配置（页面不碰的旋钮不改变行为）
  *   - 思考档/工具预算/花费上限复用 CLI 的同一套校验（不另写一份）
- *   - harness 后端只有进程允许时才可选（不变量：harness 默认关）
+ *   - harness 后端只有进程允许时才可选
  */
 import { DEFAULT_DECISION_BUDGET, DEFAULT_FAILURE_BACKOFF_MS } from "../../src/agent/scaffold-knobs.js";
 import { describe, expect, it } from "vitest";
