@@ -34,6 +34,9 @@ const OutcomeSchema = Type.Object({
 		[
 			Type.Literal("delivered"),
 			Type.Literal("deliveredPerDay"),
+			Type.Literal("operatingProfit"),
+			Type.Literal("operatingProfitPerDay"),
+			Type.Literal("netCashFlow"),
 			Type.Literal("income"),
 			Type.Literal("money"),
 			Type.Literal("vehicles"),

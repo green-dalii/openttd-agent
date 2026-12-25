@@ -207,9 +207,35 @@ export function buildReflectionPrompt(facts: ReflectionFacts): ReflectionPrompt 
 						typeof s.simulatedDays === "number" && s.simulatedDays > 0
 							? ` over ${s.simulatedDays} game days (${(s.delivered / s.simulatedDays).toFixed(2)}/game day)`
 							: ""
+					}${
+						typeof s.deliveredPerDecision === "number"
+							? `, ${s.deliveredPerDecision.toFixed(2)}/decision`
+							: ""
 					}`,
 				]
 			: ["- cargo + passengers delivered during the run: not measured"]),
+		...(typeof s.operatingProfit === "number"
+			? [
+					`- operating profit: ${s.operatingProfit}${
+						typeof s.operatingProfitPerDay === "number"
+							? ` (${s.operatingProfitPerDay.toFixed(2)}/game day`
+							: ""
+					}${
+						typeof s.operatingProfitPerDecision === "number"
+							? `, ${s.operatingProfitPerDecision.toFixed(2)}/decision`
+							: ""
+					}${typeof s.operatingProfitPerDay === "number" ? ")" : ""}${
+						s.operatingProfitComplete === false ? " [lower bound]" : ""
+					}`,
+				]
+			: []),
+		...(typeof s.netCashFlow === "number"
+			? [
+					`- net cash flow: ${s.netCashFlow}${
+						typeof s.profitPerDay === "number" ? ` (${s.profitPerDay.toFixed(2)}/game day)` : ""
+					}`,
+				]
+			: []),
 		...(s.episodeStop ? [`- the episode ended because: ${s.episodeStop}`] : []),
 		`- vehicles: ${s.vehicleCount}, stations: ${s.stationCount}`,
 		`- construction completed: ${s.constructionDone === null ? "unknown" : String(s.constructionDone)}`,

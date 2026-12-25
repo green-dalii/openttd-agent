@@ -334,7 +334,13 @@ export function buildScorecard(
 			deliveredPerMillionTokens:
 				tokensSum > 0 && deliveredSum > 0 ? (deliveredSum / tokensSum) * 1_000_000 : null,
 			tokensPerDecision: mean(
-				used.map((m) => (m.decisions > 0 ? m.totalTokens / m.decisions : null)),
+				used.map((m) => {
+					const denom =
+						typeof m.actionAnswers === "number" && Number.isFinite(m.actionAnswers)
+							? m.actionAnswers
+							: m.decisions;
+					return denom > 0 ? m.totalTokens / denom : null;
+				}),
 			),
 			secondsPerRun: mean(used.map((m) => (m.durationMs > 0 ? m.durationMs / 1000 : null))),
 			// A run whose model has no price table reports 0 for lack of pricing, not

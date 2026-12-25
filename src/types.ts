@@ -36,6 +36,8 @@ export interface CompanyEconomy {
 	loan: bigint;
 	income: bigint;
 	deliveredCargo?: number;
+	/** Exact finalized delivery total of the previous quarter (`old_economy[0].delivered_cargo`). */
+	deliveredLastQuarter?: number;
 	companyValue?: bigint;
 	performanceLastYear?: number;
 	performancePrevYear?: number;

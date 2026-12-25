@@ -112,6 +112,8 @@ export class AdminClient {
 		if (this.status === "connecting" || this.status === "connected") return;
 		this.protocolSeen = false;
 		this.joinSent = false;
+		this.parser.reset();
+		this.rconLines = [];
 		this.setStatus("connecting");
 		const sock = this.socketFactory();
 		this.sock = sock;
@@ -334,6 +336,8 @@ export class AdminClient {
 			clearTimeout(this.reconnectTimer);
 			this.reconnectTimer = null;
 		}
+		this.clearPendingWaiters();
+		this.parser.reset();
 		this.sock?.destroy();
 		this.sock = null;
 		this.setStatus("closed");
@@ -356,7 +360,15 @@ export class AdminClient {
 	}
 
 	private onData(chunk: Uint8Array): void {
-		for (const pkt of this.parser.push(chunk)) {
+		let packets: RawPacket[];
+		try {
+			packets = this.parser.push(chunk);
+		} catch (e) {
+			this.handleError(e instanceof Error ? e : new Error(String(e)));
+			this.sock?.destroy();
+			return;
+		}
+		for (const pkt of packets) {
 			this.dispatch(pkt);
 		}
 	}
@@ -471,9 +483,24 @@ export class AdminClient {
 		this.callbacks.onError?.("socket", e.message);
 	}
 
+	private clearPendingWaiters(): void {
+		for (const w of this.rconWaiters.splice(0)) {
+			clearTimeout(w.timer);
+			w.resolve(null);
+		}
+		this.rconLines = [];
+		for (const [, w] of this.scriptWaiters) {
+			clearTimeout(w.timer);
+			w.resolve(null);
+		}
+		this.scriptWaiters.clear();
+	}
+
 	private handleClose(): void {
 		this.sock = null;
 		this.joined = false;
+		this.parser.reset();
+		this.clearPendingWaiters();
 		if (this.closing) return;
 		this.setStatus("closed");
 		if (this.autoReconnect) this.scheduleReconnect();

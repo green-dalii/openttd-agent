@@ -21,7 +21,7 @@
  */
 
 import { metricExclusion, type MetricExclusionId } from "./metrics.js";
-import { requiredSampleSize } from "./metrics.js";
+import { requiredPairedSampleSize } from "./metrics.js";
 import { nextStepForPaired, type NextStep } from "./next-step.js";
 import { pairedVerdictCard, type VerdictCard } from "./verdict.js";
 import type { GameMetric } from "../types.js";
@@ -731,7 +731,7 @@ export function pairedArmComparison(
 	const pairedCv =
 		sdDiff !== null && baseline !== null && baseline > 0 ? sdDiff / baseline : null;
 	const requiredN =
-		pairedCv !== null && declaredEffect > 0 ? requiredSampleSize(pairedCv, declaredEffect) : null;
+		pairedCv !== null && declaredEffect > 0 ? requiredPairedSampleSize(pairedCv, declaredEffect) : null;
 	// Why the required n is unknown matters: "the baseline is not positive" and
 	// "there are not enough pairs to estimate a spread" are different facts.
 	const need =

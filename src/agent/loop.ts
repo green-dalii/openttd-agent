@@ -314,7 +314,10 @@ export function extractPlanFromMessages(raw: readonly unknown[]): DecisionPlan |
 	const msgs = raw as { role?: string; content?: unknown }[];
 	for (let i = msgs.length - 1; i >= 0; i--) {
 		const m = msgs[i];
-		if (!m || m.role !== "assistant") continue;
+		if (!m) continue;
+		// Never cross back past the current decision's user prompt into an older decision (#122).
+		if (m.role === "user") break;
+		if (m.role !== "assistant") continue;
 		const text = textOf(m.content);
 		if (!text) continue;
 		const parsed = parsePlanFrom(text);

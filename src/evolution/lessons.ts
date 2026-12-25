@@ -11,6 +11,7 @@
  * 系统比没有记忆的系统更糟,所以没有证据的条目**整条丢弃**(不是降级保留)。
  */
 
+import { isSpeculative } from "./reflect.js";
 import type { Lesson, LessonMetric, LessonOutcome } from "./types.js";
 
 export type { Lesson, LessonMetric, LessonOutcome };
@@ -46,6 +47,9 @@ export interface ReflectionContext {
 const LESSON_METRICS: readonly LessonMetric[] = [
 	"delivered",
 	"deliveredPerDay",
+	"operatingProfit",
+	"operatingProfitPerDay",
+	"netCashFlow",
 	"income",
 	"money",
 	"vehicles",
@@ -238,6 +242,15 @@ export function validateLesson(raw: unknown, ctx: ReflectionContext): LessonVerd
 			reason:
 				"this reads as an instruction or advice. Record what HAPPENED instead " +
 				"(e.g. 'the route delivered 137 units in 300 game days'), not what to do.",
+		};
+	}
+
+	if (isSpeculative(text)) {
+		return {
+			ok: false,
+			reason:
+				"this reads as speculation about an unverified cause (SPEC §5.3). Record only " +
+				"directly observed facts and measured outcomes.",
 		};
 	}
 

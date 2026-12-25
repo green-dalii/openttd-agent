@@ -220,14 +220,16 @@ class ExecCore {
         } catch (e) { this.Fail(e); }
     }
 
-    /* 队列 FIFO：最旧的未完成任务（命令按提交顺序建——语义与旧 FindNextJob 相同）。 */
+    /* 队列 FIFO：按提交顺序取第一个未完成任务（不按 job id 大小排序，避免客运插队货运，#122）。 */
     function FindNextJob() {
+        local alive = [];
         local best = null;
         foreach (q in this._queue) {
-            if (q.job == this._job) continue;
             if (this.IsDoneJob(q.job)) continue;
-            if (best == null || q.job < best.job) best = q;
+            alive.append(q);
+            if (best == null && q.job != this._job) best = q;
         }
+        this._queue = alive;
         return best;
     }
 
@@ -383,6 +385,7 @@ class ExecCore {
         // 2. Plain fallback: any buildable pair (bounded).
         if (slot.tried > 24) {
             this.Ph("st" + slot.label + "_giveup");
+            this._stage = "done";
             return;
         }
         local alt = this.FindAltSite(anchor, anchorF, 1 + (slot.tried % 6), 4);
@@ -1303,7 +1306,8 @@ class ExecCore {
                     t.vehicles.append(cv);
                     cur++;
                 }
-                this.SaveFleetTarget(job, t.vehicles, want);
+                local applied = (cur < want ? cur : want);
+                this.SaveFleetTarget(job, t.vehicles, applied);
                 this.Ph("fleetg" + cur + "j" + job + "L" + t.vehicles.len() +
                                     "C" + this.CountOwnVehicles());
             } else if (cur > want) {
@@ -1472,9 +1476,15 @@ class ExecCore {
      * 车辆本身仍然必须"停在车库内"才能卖（引擎前置条件，见 §10.84）。
      */
     function RetireRoute(job) {
+        // Check registration BEFORE sending vehicles to depot so an in-construction
+        // job fails cleanly with retire_building without sidelining vehicles (#122).
+        local rr = this.RouteRecord(job);
+        if (rr == null) {
+            this.Ph((job == this._job) ? "retire_building" + job : "retire_unknown" + job);
+            return;
+        }
         local list = this.RouteVehicles(job);
         if (list == null) {
-            // 未知线路必须具名拒绝：静默会让模型以为退役生效了（D20）。
             this.Ph("retire_unknown" + job);
             return;
         }
@@ -1488,15 +1498,6 @@ class ExecCore {
                 this._fleetSell.append(vid);
                 queued++;
             }
-        }
-        // **没登记的 job 不许硬读**（Squirrel 的表是严格的 ⇒ 见 RouteRecord 的注释）。
-        // 真机 2026-11-18：退役**还在施工**的线路 ⇒ 抛 "the index '1014' does not
-        // exist" ⇒ 退役没发生，而模型读到的是一句看不懂的引擎错误。
-        // ⇒ 具名拒绝：当前 job = “还在施工”，别的 = “不认识的线路”。
-        local rr = this.RouteRecord(job);
-        if (rr == null) {
-            this.Ph((job == this._job) ? "retire_building" + job : "retire_unknown" + job);
-            return;
         }
         rr.vehicles = list;
         rr.lead = (job == this._job ? this._vehicle : rr.lead);
@@ -1552,7 +1553,7 @@ class ExecCore {
         local kept = [];
         foreach (rq in this._fleetRefit) if (rq.job != job) kept.append(rq);
         this._fleetRefit = kept;
-        this._fleetRefit.append({ job = job, cid = cid, rest = queued, ok = 0, bad = blocked });
+        this._fleetRefit.append({ job = job, cid = cid, done = {}, ok = 0, bad = blocked });
         this.Report({ kind = "exec", job = job, stage = "refit",
                       note = "refitq" + queued + "c" + cid });
     }
@@ -1567,14 +1568,16 @@ class ExecCore {
                 this.Report({ kind = "exec", job = rq.job, stage = "refit", error = "refit_gone" + rq.job });
                 continue;
             }
+            local remaining = 0;
             foreach (vid in t.vehicles) {
                 if (!GSVehicle.IsValidVehicle(vid)) continue;
-                if (!GSVehicle.IsStoppedInDepot(vid)) continue;
+                if (vid in rq.done) continue;
+                if (!GSVehicle.IsStoppedInDepot(vid)) { remaining++; continue; }
                 if (GSVehicle.RefitVehicle(vid, rq.cid)) rq.ok++; else rq.bad++;
                 GSVehicle.StartStopVehicle(vid);
-                rq.rest--;
+                rq.done[vid] <- true;
             }
-            if (rq.rest > 0) { pending.append(rq); continue; }
+            if (remaining > 0) { pending.append(rq); continue; }
             // 只记**生效值**（ok=0 时登记表保持原样：失败不是事实变更）
             if (rq.ok > 0) this.SaveRouteCargo(rq.job, rq.cid);
             this.Report({ kind = "exec", job = rq.job, stage = "refit",
@@ -1802,10 +1805,11 @@ class BridgeV1 extends GSController {
      * Mirrors src/game/executor-status.ts decodeExecutorPhase for stage mapping.
      */
     function Trim(s) {
-        while (s != null && s.len() > 0 && (s[0] == " " || s[0] == "\t" || s[0] == "\n")) {
+        // Squirrel string indexing yields integer ASCII codes (32=' ', 9='\t', 10='\n', 13='\r').
+        while (s != null && s.len() > 0 && (s[0] == 32 || s[0] == 9 || s[0] == 10 || s[0] == 13)) {
             s = s.slice(1);
         }
-        while (s != null && s.len() > 0 && (s[s.len()-1] == " " || s[s.len()-1] == "\t" || s[s.len()-1] == "\n")) {
+        while (s != null && s.len() > 0 && (s[s.len()-1] == 32 || s[s.len()-1] == 9 || s[s.len()-1] == 10 || s[s.len()-1] == 13)) {
             s = s.slice(0, s.len() - 1);
         }
         return s;

@@ -256,7 +256,17 @@ export function mannWhitneyTwoSided(a: number[], b: number[]): number | null {
 	const r1 = r.slice(0, n1).reduce((x, y) => x + y, 0);
 	const u = r1 - (n1 * (n1 + 1)) / 2;
 	const mu = (n1 * n2) / 2;
-	const sd = Math.sqrt((n1 * n2 * (n1 + n2 + 1)) / 12);
+	const n = n1 + n2;
+	// Tie correction: critical on zero-inflated delivery distributions (#122).
+	const counts = new Map<number, number>();
+	for (const v of all) counts.set(v, (counts.get(v) ?? 0) + 1);
+	let tieSum = 0;
+	for (const t of counts.values()) {
+		if (t > 1) tieSum += t * t * t - t;
+	}
+	const tieFactor = n > 1 ? 1 - tieSum / (n * (n * n - 1)) : 1;
+	const variance = ((n1 * n2 * (n + 1)) / 12) * Math.max(0, tieFactor);
+	const sd = Math.sqrt(variance);
 	if (sd === 0) return null;
 	const z = (Math.abs(u - mu) - 0.5) / sd;
 	return Math.min(1, 2 * (1 - normalCdf(Math.max(0, z))));
@@ -1287,10 +1297,20 @@ function fmtRate(r: number | null): string {
  *     不是给出一个安慰剂 p 值。
  */
 
-/** 检出 `effectSize`（相对提升）所需**每臂**局数：n ≈ 16·(CV/effect)²。 */
+/** 检出 `effectSize`（相对提升）所需**每臂**局数（两独立样本近似）：n ≈ 16·(CV/effect)²。 */
 export function requiredSampleSize(cv: number, effectSize: number): number {
 	if (!(cv > 0) || !(effectSize > 0)) return Number.POSITIVE_INFINITY;
 	return Math.ceil(16 * Math.pow(cv / effectSize, 2));
+}
+
+/**
+ * 检出 `effectSize`（相对提升）所需**配对数**（单样本配对检验近似，#122）：
+ *   n_pairs ≈ (z_0.975 + z_0.80)² · (CV_paired / effect)² + 2 ≈ 8 · (CV_paired / effect)² + 2
+ * `pairedCv = sd(T - C) / controlMean` 本身已含两臂做差的方差因子，不能再乘 2。
+ */
+export function requiredPairedSampleSize(pairedCv: number, effectSize: number): number {
+	if (!(pairedCv > 0) || !(effectSize > 0)) return Number.POSITIVE_INFINITY;
+	return Math.ceil(8 * Math.pow(pairedCv / effectSize, 2)) + 2;
 }
 
 export interface PowerVerdict {

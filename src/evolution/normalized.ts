@@ -70,8 +70,13 @@ export function normalizeRun(m: GameMetric): NormalizedRun {
 	const operating =
 		typeof m.operatingProfit === "number" && Number.isFinite(m.operatingProfit) ? m.operatingProfit : null;
 	const vehicles = typeof m.vehicles === "number" && Number.isFinite(m.vehicles) ? m.vehicles : null;
-	// 决策次数（第三个分母）：模型被问了几次。
-	const decisions = typeof m.decisions === "number" && Number.isFinite(m.decisions) ? m.decisions : null;
+	// 决策次数（第三个分母）：优先用模型真正回答的次数（actionAnswers，不含 provider 失败，#122）。
+	const decisions =
+		typeof m.actionAnswers === "number" && Number.isFinite(m.actionAnswers)
+			? m.actionAnswers
+			: typeof m.decisions === "number" && Number.isFinite(m.decisions)
+				? m.decisions
+				: null;
 	return {
 		lines,
 		deliveredPerLine: ratio(delivered, lines),

@@ -274,8 +274,8 @@ describe("配对对照：逐对差与区间", () => {
 		]);
 		// 差值 10/20/10 ⇒ 标准差 5.77；基线 10 ⇒ CV ≈ 0.577
 		expect(report.pairedCv).toBeCloseTo(0.5774, 3);
-		// 所需对数 = 16·(CV/0.2)² ≈ 133
-		expect(report.requiredN).toBeGreaterThan(100);
+		// 单样本配对所需对数 = ceil(8·(CV/0.2)²) + 2 = 69（#122 / SPEC §10.129，修正旧两样本 2× 高估）
+		expect(report.requiredN).toBe(69);
 	});
 
 	it("基线不是正数 ⇒ CV 与所需对数是 null（「+20%」此时没有定义）", () => {

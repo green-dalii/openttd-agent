@@ -15,6 +15,7 @@
  *   - 让损坏的行炸掉整个读取：**单行损坏不应丢掉整本账本**。
  */
 
+import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { toGameMetric, type SessionMetaLike } from "./metrics.js";
@@ -122,7 +123,7 @@ export function readMetricsWithCollisions(dataDir: string): { rows: GameMetric[]
 export function compactMetrics(dataDir: string): number {
 	const list = readMetrics(dataDir);
 	const file = metricsPath(dataDir);
-	const tmp = `${file}.tmp`;
+	const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
 	mkdirSync(evolutionDir(dataDir), { recursive: true });
 	writeFileSync(tmp, list.map((m) => JSON.stringify(m)).join("\n") + (list.length ? "\n" : ""), "utf8");
 	// rename() is atomic within a filesystem, so a crash mid-compaction leaves the
@@ -176,7 +177,7 @@ function readJsonl<T>(file: string, isValid: (v: unknown) => v is T): T[] {
 /** Write via temp + rename so a crash cannot truncate the library. */
 function writeAtomic(file: string, lines: string[]): void {
 	mkdirSync(path.dirname(file), { recursive: true });
-	const tmp = `${file}.tmp`;
+	const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
 	writeFileSync(tmp, lines.join("\n") + (lines.length ? "\n" : ""), "utf8");
 	// rename() is atomic within a filesystem: a crash mid-compaction leaves the
 	// previous library intact rather than a truncated one.

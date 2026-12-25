@@ -225,7 +225,13 @@ export const PAIRED_METRICS: PairedMetric[] = [
 		label: "tokens",
 		unit: "per decision",
 		betterWhen: "lower",
-		value: (m) => (m.decisions > 0 ? finite(m.totalTokens / m.decisions) : null),
+		value: (m) => {
+			const denom =
+				typeof m.actionAnswers === "number" && Number.isFinite(m.actionAnswers)
+					? m.actionAnswers
+					: m.decisions;
+			return denom > 0 ? finite(m.totalTokens / denom) : null;
+		},
 	},
 	{
 		id: "efficiency.secondsPerRun",

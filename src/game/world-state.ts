@@ -494,19 +494,21 @@ export class WorldState {
 				const p = ev.payload as CompanyEconomy;
 				const c = this.upsertCompany(p.id);
 				c.economy = p;
-				// Integrate across the quarterly reset (SPEC §10.65). The date is
-				// what identifies the quarter; each company keeps its own meter.
-				const meter = this.meters.get(p.id) ?? createDeliveryMeter();
-				this.meters.set(p.id, meter);
-				meter.observe(quarterOf(this.date), p.deliveredCargo);
-				const st = meter.stats();
-				c.deliveredRun = {
-					total: meter.total(),
-					missing: st.missing,
-					quarterChanges: st.quarterChanges,
-					gaps: st.gaps,
-					complete: st.complete,
-				};
+				// Integrate across the quarterly reset (SPEC §10.65). Wait for the first
+				// known engine date so an early packet cannot poison quarterIdx = 0 (#122).
+				if (this.date) {
+					const meter = this.meters.get(p.id) ?? createDeliveryMeter();
+					this.meters.set(p.id, meter);
+					meter.observe(quarterOf(this.date), p.deliveredCargo);
+					const st = meter.stats();
+					c.deliveredRun = {
+						total: meter.total(),
+						missing: st.missing,
+						quarterChanges: st.quarterChanges,
+						gaps: st.gaps,
+						complete: st.complete,
+					};
+				}
 				c.lastEconomyAt = ev.ts;
 				// 收益读数（Issue #104 P0b）：把这条经济读数喂进积分器。
 				// 没有日期就不喂（分段需要日期；净现金流是 `money − loan` 的绝对值，
@@ -540,6 +542,8 @@ export class WorldState {
 			case "company_remove": {
 				const p = ev.payload as { id: number };
 				this.companies.delete(p.id);
+				this.meters.delete(p.id);
+				this.profitMeters.delete(p.id);
 				break;
 			}
 			default:

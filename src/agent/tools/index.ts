@@ -298,7 +298,15 @@ export function setRouteVehiclesTool(deps: AgentDeps): AgentTool<typeof SetRoute
 			// 所以没有理由不说真话。
 			const snap = deps.state.snapshot();
 			const c0 = snap.companies.get(company);
-			const vehicles = c0?.stats?.vehicles ?? null;
+			const companyVehicles = c0?.stats?.vehicles ?? null;
+			const allRoutes = deps.routeStats ? deps.routeStats() : [];
+			const targetRoute =
+				params.job !== undefined
+					? allRoutes.find((r) => r.job === params.job)
+					: allRoutes.length === 1
+						? allRoutes[0]
+						: undefined;
+			const vehicles = targetRoute ? targetRoute.vehicles : companyVehicles;
 			if (vehicles === null) {
 				return toResult({
 					ok: false,
@@ -314,10 +322,10 @@ export function setRouteVehiclesTool(deps: AgentDeps): AgentTool<typeof SetRoute
 				return toResult({
 					ok: false,
 					summary:
-						`not sent: company ${company} has 0 vehicles. This action changes the size of an ` +
+						`not sent: ${targetRoute ? `route job ${targetRoute.job}` : `company ${company}`} has 0 vehicles. This action changes the size of an ` +
 						"EXISTING fleet by cloning the route's lead vehicle; with no vehicles there is " +
 						"nothing to clone.",
-					data: { company, vehicles },
+					data: { company, ...(params.job !== undefined ? { job: params.job } : {}), vehicles },
 				});
 			}
 

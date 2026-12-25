@@ -59,6 +59,9 @@ export function createDeliveryMeter(): DeliveryMeter {
 	let missing = 0;
 	let samples = 0;
 	let changes = 0;
+	// Set when a counter drop inside the same reported quarter already banked the
+	// finishing quarter before the asynchronous Date packet caught up (#122).
+	let bankedEarlyRollover = false;
 	const perQuarter: number[] = [];
 
 	const finalize = () => {
@@ -81,17 +84,28 @@ export function createDeliveryMeter(): DeliveryMeter {
 				return;
 			}
 			if (quarter > quarterIdx) {
-				finalize();
-				changes++;
-				if (quarter - quarterIdx > 1) gaps++;
-				quarterIdx = quarter;
-				lastValue = value;
+				if (bankedEarlyRollover && quarter - quarterIdx === 1 && value >= lastValue) {
+					// Previous quarter was already banked when the counter rolled over
+					// ahead of the Date packet; advance quarter without double-counting.
+					changes++;
+					quarterIdx = quarter;
+					lastValue = value;
+					bankedEarlyRollover = false;
+				} else {
+					finalize();
+					changes++;
+					if (quarter - quarterIdx > 1) gaps++;
+					quarterIdx = quarter;
+					lastValue = value;
+					bankedEarlyRollover = false;
+				}
 			} else if (value < lastValue) {
-				// Same quarter but the counter went backwards: the server restarted
-				// it. Bank what we saw and start counting again from here.
+				// Counter dropped before reported quarter advanced: bank prior quarter once
+				// and mark early rollover so the catching-up Date packet won't double-count.
 				finalize();
 				resyncs++;
 				lastValue = value;
+				bankedEarlyRollover = true;
 			} else if (value > lastValue) {
 				lastValue = value;
 			}

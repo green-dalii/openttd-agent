@@ -140,10 +140,19 @@ function isAtYearBoundary(rawDate: number, year: number): boolean {
  * （`company_cmd.cpp`）⇒ `money − loan = 0`，计数器（`yearly_expenses`）也是空的
  * ⇒ 该年段落的起点净额是 0、起点计数器是 0。
  */
-export function createProfitMeter(): ProfitMeter {
+export interface ProfitMeterOptions {
+	/**
+	 * True when starting from a loaded savegame (`-g`): baseline net cash flow
+	 * from the first reading's `money - loan` instead of assuming company founding (`0n`).
+	 */
+	fromSavegame?: boolean;
+}
+
+export function createProfitMeter(opts: ProfitMeterOptions = {}): ProfitMeter {
 	let readings = 0;
 	let firstRawDate: number | null = null;
 	let lastRawDate: number | null = null;
+	let baselineNetAssets: bigint = 0n;
 	let lastNetAssets: bigint | null = null;
 	let last: LastReading | null = null;
 	let segment: Segment | null = null;
@@ -176,12 +185,13 @@ export function createProfitMeter(): ProfitMeter {
 				readings = 1;
 				firstRawDate = r.rawDate;
 				lastRawDate = r.rawDate;
+				baselineNetAssets = opts.fromSavegame ? netAssets : 0n;
 				lastNetAssets = netAssets;
 				last = { rawDate: r.rawDate, income, netAssets };
 				segment = {
 					year,
 					fromRawDate: r.rawDate,
-					fromNetAssets: 0n, // 公司创建时 money == current_loan ⇒ 净额 0
+					fromNetAssets: baselineNetAssets,
 					toRawDate: r.rawDate,
 					toNetAssets: netAssets,
 					close: null,
@@ -230,7 +240,7 @@ export function createProfitMeter(): ProfitMeter {
 		reading(): ProfitReading {
 			const years = closed.slice();
 			if (segment !== null) years.push(flowOf(segment));
-			const netCashFlow = lastNetAssets === null ? null : Number(lastNetAssets);
+			const netCashFlow = lastNetAssets === null ? null : Number(lastNetAssets - baselineNetAssets);
 			// 只有**抓到年边界**的段才有可核对的值；开放中的那一段还没有 ⇒ 不算矛盾。
 			const captured = years.filter((y) => y.close !== null);
 			return {

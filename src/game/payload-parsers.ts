@@ -17,6 +17,8 @@ export interface ParsedCompanyEconomy {
 	loan: bigint;
 	income: bigint;
 	deliveredCargo: number;
+	/** Finalized previous quarter delivered cargo (old_economy[0].delivered_cargo). */
+	deliveredLastQuarter?: number;
 	/** Most recent quarterly company value (old_economy[0]). */
 	companyValue: bigint;
 	performanceLastYear: number;
@@ -56,10 +58,11 @@ export function parseCompanyEconomy(payload: Uint8Array): ParsedCompanyEconomy {
 		for (let i = 0; i < 2 && r.remaining >= 12; i++) {
 			const value = r.int64();
 			const perf = r.uint16();
-			r.uint16(); // delivered in that quarter (discarded; current already read)
+			const deliveredOld = r.uint16();
 			if (i === 0) {
 				out.companyValue = value;
 				out.performanceLastYear = perf;
+				out.deliveredLastQuarter = deliveredOld;
 			} else {
 				out.performancePrevYear = perf;
 			}

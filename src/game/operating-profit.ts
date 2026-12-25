@@ -67,8 +67,9 @@ export function createOperatingProfitLedger(): OperatingProfitLedger {
 	const accumulated = new Map<number, number>();
 	/** 每辆车**增量参照点**（读数 - origin = 这段赚的；跨年后重置）。 */
 	const origin = new Map<number, number>();
-	/** 已退役车辆的本局利润（卖车不得清零 ⇒ 留在账上）。 */
-	const retired = new Map<number, number>();
+	/** 已退役车辆的累计利润与数量（标量累加：OpenTTD 会回收复用 VehicleID，不能以 id 为键，#122）。 */
+	let retiredCount = 0;
+	let retiredProfitTotal = 0;
 	let readings = 0;
 	let lastRawDate: number | null = null;
 	let lastYear: number | null = null;
@@ -90,8 +91,8 @@ export function createOperatingProfitLedger(): OperatingProfitLedger {
 			const flip = lastYear !== null && year !== lastYear;
 			if (flip) {
 				yearFlips++;
-				// 跨年：引擎把每辆车的当年利润清零 ⇒ 读数"掉下去"**不是亏损**。
-				// 但年界前最后一段（上次采样 → 年界）**没采到** ⇒ 累计值是下界。
+				// 跨年：引擎把每辆车的当年利润清零 ⇒ 新年的首条读数即 1 月 1 日起的新增收支。
+				// 年界前最后一段（上次采样 → 年界）没采到 ⇒ 累计值是下界。
 				complete = false;
 			}
 
@@ -111,16 +112,18 @@ export function createOperatingProfitLedger(): OperatingProfitLedger {
 					continue;
 				}
 				const prev = origin.get(v.id) ?? v.profit;
-				const delta = flip ? 0 : v.profit - prev;
+				// 跨年时引擎在 1 月 1 日清零 profit_this_year，所以首条新年读数本身就是新年至今增量 (#122)。
+				const delta = flip ? v.profit : v.profit - prev;
 				accumulated.set(v.id, (accumulated.get(v.id) ?? 0) + delta);
 				origin.set(v.id, v.profit);
 			}
 
 			// 消失的车 = 卖掉了（引擎里车没了）：它的本局利润**留在账上**
-			// （卖车不得清零）⇒ 冻结进退役账；卖车那一刻的尾巴没测到 ⇒ 不完整。
+			// （卖车不得清零）⇒ 累加进退役标量；卖车那一刻的尾巴没测到 ⇒ 不完整。
 			for (const [id, value] of accumulated) {
 				if (seen.has(id)) continue;
-				retired.set(id, value);
+				retiredProfitTotal += value;
+				retiredCount++;
 				accumulated.delete(id);
 				origin.delete(id);
 				complete = false;
@@ -133,10 +136,10 @@ export function createOperatingProfitLedger(): OperatingProfitLedger {
 
 		reading(): OperatingProfitReading {
 			return {
-				operatingProfit: readings === 0 ? null : sum(accumulated) + sum(retired),
+				operatingProfit: readings === 0 ? null : sum(accumulated) + retiredProfitTotal,
 				vehicles: accumulated.size,
-				retired: retired.size,
-				retiredProfit: sum(retired),
+				retired: retiredCount,
+				retiredProfit: retiredProfitTotal,
 				readings,
 				lastRawDate,
 				complete,

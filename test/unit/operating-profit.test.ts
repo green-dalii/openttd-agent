@@ -107,10 +107,10 @@ describe("公司级运营利润：台账", () => {
 		l.observe(reading(dateOf(1950, 320), [{ id: 8, profit: 1000 }]));
 		l.observe(reading(dateOf(1950, 360), [{ id: 8, profit: 1500 }]));
 		expect(l.reading().operatingProfit).toBe(1500);
-		// 1951-01-01：引擎把当年利润清零，新一年的读数很小。
+		// 1951-01-01：引擎把当年利润清零，新一年的读数（12）是 1 月 1 日起的新增利润（#122 修复不再丢弃）。
 		l.observe(reading(dateOf(1951, 1), [{ id: 8, profit: 12 }]));
 		const r = l.reading();
-		expect(r.operatingProfit).toBe(1500);
+		expect(r.operatingProfit).toBe(1512);
 		expect(r.yearFlips).toBe(1);
 		// 年界前最后一段没采到 ⇒ 下界。
 		expect(r.complete).toBe(false);

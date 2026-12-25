@@ -37,6 +37,7 @@ describe("parseCompanyEconomy", () => {
 			loan: 1_000_000n,
 			income: 750_000n,
 			deliveredCargo: 200,
+			deliveredLastQuarter: 190,
 			companyValue: 4_500_000n,
 			performanceLastYear: 950,
 			performancePrevYear: 900,

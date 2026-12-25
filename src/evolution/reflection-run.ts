@@ -155,8 +155,9 @@ export async function runReflection(opts: RunReflectionOptions): Promise<Reflect
 	let recordCalls = 0;
 	const agent = new Agent({
 		streamFn: opts.streamFn,
-		// 反思不该看到 UI-only 消息（这里只有一条 user 提示，但保持一致）
-		convertToLlm: (msgs) => msgs.filter((m) => m.role === "user" || m.role === "assistant") as never,
+		// Retain toolResult messages so validation rejections reach the model on turn 2 (R2b / #122).
+		convertToLlm: (msgs) =>
+			msgs.filter((m) => m.role === "user" || m.role === "assistant" || m.role === "toolResult") as never,
 		initialState: {
 			systemPrompt: prompt.system,
 			model: opts.model,

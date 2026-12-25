@@ -244,9 +244,11 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 		const days = Number(w.game_days);
 		if (Number.isFinite(days) && days > 0) {
 			waitUntil = { gameDays: days, from: ctx.gameDay() };
+			waitCondition = null;
 		} else if (typeof w.condition === "string" && w.condition.trim()) {
 			// A textual condition is matched against the next phase change.
 			waitCondition = w.condition.trim().toLowerCase();
+			waitUntil = null;
 		}
 	}
 
@@ -364,9 +366,10 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 					}, decisionTickMs)
 				: null;
 
-			// Snapshot the window BEFORE acting, so the next decision can compare.
-			const preState = auditState(ctx.deps.state.snapshot());
+			// Snapshot the window BEFORE acting for audit; the next-decision tracker
+			// baseline is anchored to the post-decision snapshot so deltas align with days.
 			const preSnap = ctx.deps.state.snapshot();
+			const preState = auditState(preSnap);
 			const dayBeforeDecision = ctx.gameDay();
 			ctx.telemetry.decisionPoint();
 			ctx.audit.write({
@@ -522,16 +525,18 @@ export function createDecisionLoop(ctx: DecisionLoopCtx): DecisionLoop {
 				ctx.session.appendAudit({ type: "plan", ts: ctx.now(), plan });
 			}
 
-			// Record the outcome of whatever the model asked for, then open a new
-			// window so the next decision sees the effect of this one.
+			// Open a new window anchored at post-decision state/day, then record
+			// the actions just executed in this decision so the NEXT decision sees
+			// both what it did and what changed in the world afterwards (#122).
+			const snap = ctx.deps.state.snapshot();
+			const dayAfter = ctx.gameDay();
+			lastDecisionDays = Math.max(0, dayAfter - dayBeforeDecision);
+			tracker = emptyTrackerAfter(baselineOf(snap, dayAfter));
 			for (const a of ctx.pendingActions) {
 				recordAction(tracker, a);
 			}
 			ctx.pendingActions.length = 0;
-			lastDecisionDays = Math.max(0, ctx.gameDay() - dayBeforeDecision);
-			tracker = emptyTrackerAfter(baselineOf(preSnap, ctx.gameDay()));
 
-			const snap = ctx.deps.state.snapshot();
 			ctx.session.update({ totals: totalsFromTelemetry(ctx.session.current().totals, ctx.telemetry.snapshot(), snap.totalEvents) });
 			const cp = buildStageSummary(ctx.session.current(), formatGameDate(snap.date), ctx.scheduler.count());
 			ctx.session.addCheckpoint(cp);

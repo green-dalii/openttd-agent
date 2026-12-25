@@ -17,6 +17,9 @@
 export type LessonMetric =
 	| "delivered"
 	| "deliveredPerDay"
+	| "operatingProfit"
+	| "operatingProfitPerDay"
+	| "netCashFlow"
 	| "income"
 	| "money"
 	| "vehicles"

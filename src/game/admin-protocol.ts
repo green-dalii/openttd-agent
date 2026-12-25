@@ -222,6 +222,11 @@ export function decodePacket(frame: Uint8Array): RawPacket | null {
 export class FrameStreamParser {
 	private buf: Uint8Array = new Uint8Array(0);
 
+	/** Clear buffered bytes (must be called on TCP reconnect). */
+	reset(): void {
+		this.buf = new Uint8Array(0);
+	}
+
 	/** @returns any complete frames decoded from the chunk (may be empty). */
 	push(chunk: Uint8Array): RawPacket[] {
 		const merged = new Uint8Array(this.buf.length + chunk.length);
@@ -233,14 +238,18 @@ export class FrameStreamParser {
 		for (;;) {
 			if (this.buf.length < MIN_FRAME_BYTES) break;
 			const size = this.buf[0]! | (this.buf[1]! << 8);
-			if (size < MIN_FRAME_BYTES || size > this.buf.length) break;
+			if (size < MIN_FRAME_BYTES) {
+				this.buf = new Uint8Array(0);
+				throw new RangeError(`invalid frame size ${size} (< ${MIN_FRAME_BYTES})`);
+			}
+			if (size > this.buf.length) break;
 			const frame = this.buf.subarray(0, size);
 			const pkt = decodePacket(frame);
 			if (pkt) out.push(pkt);
 			this.buf = this.buf.subarray(size);
 		}
-		// Keep remaining bytes only (re-buffer without copy cost concern; subarray view)
-		if (this.buf.length === 0) this.buf = new Uint8Array(0);
+		// Copy compact tail so a small remainder does not pin a large backing buffer.
+		this.buf = this.buf.length === 0 ? new Uint8Array(0) : this.buf.slice();
 		return out;
 	}
 }
