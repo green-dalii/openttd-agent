@@ -14,7 +14,7 @@
  *   4. **模型看得见"哪里能装货"**（`freight_links`）并能下这个命令。
  */
 
-import { readFileSync } from "node:fs";
+import { readBridgeGs, readBridgeGsExecCore } from "./helpers/bridge-gs-src.js";
 import { describe, expect, it, vi } from "vitest";
 import { makeSignalHub } from "../../src/agent/signal-hub.js";
 import { buildDecisionContext, emptyTracker } from "../../src/agent/decision-context.js";
@@ -26,11 +26,11 @@ import { STRATEGY_ACTIONS } from "../../src/evolution/strategies.js";
 import type { GameEvent } from "../../src/types.js";
 import type { WorldSnapshot } from "../../src/game/world-state.js";
 
-const GS = readFileSync(new URL("../../src/game/squirrel/bridge-gs/main.nut", import.meta.url), "utf8");
+const GS = readBridgeGs();
 
 /** ExecCore 的源码（施工状态机在 GS 里）。 */
 function execCore(): string {
-	return GS.slice(GS.indexOf("class ExecCore"), GS.indexOf("class BridgeV1"));
+	return readBridgeGsExecCore();
 }
 
 describe("GS：货运站址按引擎规则选（装货与卸货的条件不同）", () => {

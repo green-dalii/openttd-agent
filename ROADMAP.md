@@ -33,7 +33,7 @@
 | **Phase 1** | `#123` (`#107`) | **真反事实 Fork + 世界无关特征记忆闭环**：`BridgeV1`/`ExecCore` 实现 `Save()/Load()`（读档保路线/队列/编号/监控）；停止跨图注入原始 ID `route-facts`，转结构化特征（距离带/人口与产能档/连续运营利润）+ 全量按需 `recall()`；实验与快照迁出 `/tmp` | 读档后可管理前缀线路且 job 不撞车；`recall()` 覆盖全量库；跨图注入零原始 ID | ✅ |
 | **Phase 2a** | `#124` | **RL 环境 Co-Design**：移除 GS 强制满额借款并新增 `set_loan`；建线工具开放 `engine`/`initial_vehicles`/`order_mode(full_load_any)` 与 `cancel_job`；在线 `decision-context`/`inspect_route` 注入 `freightAttribution`；对齐 `SYSTEM_PROMPT`/分数块/反思/策略闸/基准主轴至经济口径 | J1–J4 守卫全绿；真机验证新原语与货运归因闭环 | ✅ |
 | **Phase 2b** | `#125` | **KV Cache 与单后端收敛**：停改写历史消息（Append-Only 前缀缓存 + 开局一次性冻结记忆快照，消除每轮同步读盘）；补齐 `AgentHarness` 的 `AbortSignal`/`retry_end`/`thinkingBudgets`/`cacheRetention` 并收敛单后端 | 单测断言前缀不可变；真机过 `AGENTS.md` §5.1 八条并验证缓存命中 | ✅ |
-| **Phase 3** | `#126` | **工程架构现代化**：拆解 `bridge-gs/main.nut`（`require()` + `GSAdmin.Send` 分片）、`runner.ts`、`tools/index.ts`、`metrics.ts`、`web/server.ts`；消 `game->agent`/`config->agent` 分层倒置；清 `blueprint.ts`/`gs-events.ts`/`v02-runner.ts`/`executor-status.ts`；前端渐进原生 ESM；修 `preflight.test.ts` 端口依赖与 `pnpm run build`；CI 接 `dashboard:smoke` | `gate` + `build` + CI `dashboard:smoke` 全绿；分层与 §10 行数守卫通过 | ⬜ |
+| **Phase 3** | `#126` | **工程架构现代化**：拆解 `bridge-gs/main.nut`（`require("exec-core.nut")` + `SafeSend`）、`tools/index.ts` → `queries.ts`、`metrics.ts` → `stats.ts`；消 `game->agent`/`config->agent` 分层倒置；清 `blueprint.ts`/`gs-events.ts`/`v02-runner.ts` 与 `--v02`；前端渐进原生 ESM（`esm/bootstrap.js`）；修 `preflight.test.ts` 端口依赖、`tsconfig.build.json` 与脚本 bug；CI 接 `build` + `dashboard:smoke` | `gate` + `build` + `dashboard:smoke` 全绿；分层与 README 镜像守卫通过 | ✅ |
 
 ---
 

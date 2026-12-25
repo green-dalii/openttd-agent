@@ -21,6 +21,7 @@ import { evolutionHooks } from "../evolution/web-view.js";
 import { RunSupervisor, type RunMode } from "./supervisor.js";
 import { runAgent } from "./runner.js";
 import { runWatch } from "../game/runner.js";
+import { createWatchDeps } from "./watch-deps.js";
 import { runPreflight, formatPreflight } from "./preflight.js";
 import { applyLlmSettingsFile } from "./llm-settings.js";
 import {
@@ -654,7 +655,7 @@ async function defaultLauncher(
 	runOpts: Record<string, unknown>,
 ): Promise<number> {
 	if (mode === "watch") {
-		const r = await runWatch(cfg, runOpts as never);
+		const r = await runWatch(cfg, { ...runOpts, deps: createWatchDeps(cfg) } as never);
 		return r.exitCode;
 	}
 	return runAgent(cfg, runOpts as never);

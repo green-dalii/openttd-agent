@@ -21,7 +21,6 @@ const repoRoot = join(here, "..", "..");
 /** Files that build an AdminClient and therefore must handshake before using it. */
 const ADMIN_CLIENT_CALLERS = [
 	"src/game/runner.ts",
-	"src/game/v02-runner.ts",
 	"src/agent/runner.ts",
 	"src/cli/run.ts",
 ];
@@ -103,9 +102,9 @@ describe("the economy poll", () => {
 describe("观察模式的回调不能撞上未初始化的绑定", () => {
 	it("SessionStore 必须在 AdminClient **之前**创建（回调在 connect 期间就会触发）", () => {
 		const src = readFileSync(join(repoRoot, "src/game/runner.ts"), "utf8");
-		const storeAt = src.indexOf("new SessionStore(");
+		const storeAt = src.indexOf("deps.createSession()");
 		const clientAt = src.indexOf("new AdminClient(");
-		expect(storeAt, "runner.ts must create the SessionStore").toBeGreaterThanOrEqual(0);
+		expect(storeAt, "runner.ts must create the Session handle via deps.createSession()").toBeGreaterThanOrEqual(0);
 		expect(clientAt, "runner.ts must create the AdminClient").toBeGreaterThanOrEqual(0);
 		expect(
 			storeAt,

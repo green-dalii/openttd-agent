@@ -1,3 +1,4 @@
+import { readBridgeGs } from "./helpers/bridge-gs-src.js";
 /**
  * Phase 2a TDD (#124 — RL Environment Co-Design):
  *   1. Decouple GS implicit heuristics: remove forced max-loan in ExecCore.Tick,
@@ -13,7 +14,6 @@
  *      (operatingProfitPerGameDay primary + deliveredRun companion) and removes
  *      stale company-name phase and forced-loan falsehoods while obeying J1–J4.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { createFauxCore, fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { createAgent, SYSTEM_PROMPT } from "../../src/agent/runtime.js";
@@ -66,7 +66,7 @@ function fakeDeps(over: Partial<AgentDeps> = {}): {
 }
 
 describe("Phase 2a.1: Decouple GS implicit heuristics (#124)", () => {
-	const nut = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+	const nut = readBridgeGs();
 
 	it("ExecCore.Tick no longer forces max-loan automatically when starting a job", () => {
 		const tickStart = nut.indexOf("function Tick()");

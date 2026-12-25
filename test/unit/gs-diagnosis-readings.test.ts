@@ -13,26 +13,24 @@
  * 为什么单独一个文件：这些守卫管的是**读数的含义**（不是"API 名字存不存在"），
  * 而 squirrel-api-guard 那份是"调用了不存在的 API"⇒ 两件事分开守。
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const NUT = "src/game/squirrel/bridge-gs/main.nut";
+import { readBridgeGs } from "./helpers/bridge-gs-src.js";
 
 describe("线路诊断的读数可信度", () => {
 	it("GS 把引擎的失败哨兵（4294967295）写成 -1（没测到），不是载量", () => {
-		const nut = readFileSync(NUT, "utf8");
+		const nut = readBridgeGs();
 		expect(nut).toMatch(/if \(refitCapacity == 4294967295\) refitCapacity = -1;/);
 	});
 
 	it("GS 报的是**被问的那条线**的 job（不是执行器当前正在做的那条）", () => {
-		const nut = readFileSync(NUT, "utf8");
+		const nut = readBridgeGs();
 		expect(nut).toMatch(/raw\.rawset\("job", job\)/);
 		expect(nut).toMatch(/raw\.rawset\("currentJob", this\._job\)/);
 		expect(nut).toMatch(/raw\.rawset\("isCurrentJob", isCurrent\)/);
 	});
 
 	it("槽位读数只在**当前 job**时报（否则拿另一条线的地址冒充这一条）", () => {
-		const nut = readFileSync(NUT, "utf8");
+		const nut = readBridgeGs();
 		expect(nut).toMatch(/if \(isCurrent\) \{[\s\S]*?raw\.rawset\("slotA"/);
 		expect(nut).toMatch(/\} else \{[\s\S]*?raw\.rawset\("slotA", null\)/);
 	});

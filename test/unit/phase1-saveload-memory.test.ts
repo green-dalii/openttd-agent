@@ -1,3 +1,4 @@
+import { readBridgeGs } from "./helpers/bridge-gs-src.js";
 /**
  * Phase 1 TDD (#123, linked to #107):
  *   1. BridgeV1 / ExecCore Save() / Load() for true counterfactual forks
@@ -72,7 +73,7 @@ function makeLesson(i: number, overrides: Partial<Lesson> = {}): Lesson {
 }
 
 describe("Phase 1.1: BridgeV1 / ExecCore Save() & Load() (#123)", () => {
-	const nut = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+	const nut = readBridgeGs();
 
 	it("BridgeV1 implements Save(), Load(version, data), and hydrates in Start()", () => {
 		expect(nut).toMatch(/function Save\(\)/);

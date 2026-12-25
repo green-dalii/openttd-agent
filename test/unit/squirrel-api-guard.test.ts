@@ -22,6 +22,7 @@ import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { readBridgeGs, readBridgeGsExecCore } from "./helpers/bridge-gs-src.js";
 
 const GSFILES = globSync("src/game/squirrel/*/*.nut").sort();
 
@@ -63,10 +64,7 @@ function stripComments(src: string): string {
 }
 
 describe("P1-2 动作面：选货/换车（具名失败 + 先买后卖）", () => {
-	const nut = readFileSync(
-		new URL("../../src/game/squirrel/bridge-gs/main.nut", import.meta.url),
-		"utf8",
-	);
+	const nut = readBridgeGs();
 
 	it("选货：具名失败三件套（未知线/退役线/无此货物）", () => {
 		expect(nut).toContain("refit_unknown");
@@ -96,10 +94,7 @@ describe("P1-2 动作面：选货/换车（具名失败 + 先买后卖）", () =
 });
 
 describe("队列空 ≠ 躺平：done 后的车队/退役请求必须有人处理（真机 2026-10-08）", () => {
-	const nut = readFileSync(
-		new URL("../../src/game/squirrel/bridge-gs/main.nut", import.meta.url),
-		"utf8",
-	);
+	const nut = readBridgeGs();
 
 	it("Tick 的空队列分支仍然处理车队请求/卖车/退役（否则请求永远排队）", () => {
 		const at = nut.indexOf("if (next == null) {");
@@ -118,10 +113,7 @@ describe("队列空 ≠ 躺平：done 后的车队/退役请求必须有人处�
 });
 
 describe("P1-3 车队归因：克隆车必须进注册表（引擎真值）", () => {
-	const nut = readFileSync(
-		new URL("../../src/game/squirrel/bridge-gs/main.nut", import.meta.url),
-		"utf8",
-	);
+	const nut = readBridgeGs();
 
 	it("bus 阶段的克隆循环把每辆克隆车登记进 _fleetOwned（真机：3 辆只记 1 辆）", () => {
 		// 找 "clone to 3" 注释后的克隆循环体
@@ -154,7 +146,7 @@ describe("Squirrel packs: no calls to API that does not exist", () => {
 	it("keeps the station lookup that the radius scan needs", () => {
 		// Deleting the scan would also silence the error - and would silently
 		// report "no vehicles" for every route whose site the executor shifted.
-		const src = readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8");
+		const src = readBridgeGs();
 		expect(src).toContain("function StationNear(");
 		expect(src).toContain("GSStation.GetStationID(cand)");
 		expect(src).toContain("GSStation.IsValidStation(cs)");
@@ -173,7 +165,7 @@ describe("Squirrel packs: no calls to API that does not exist", () => {
  * 恰恰是**源码结构**就能钉住的事实——这正是本次返工的根因形态，所以值得守卫。
  */
 describe("Squirrel 执行器：车队请求的调用点不得被阶段门控", () => {
-	const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+	const src = stripComments(readBridgeGs());
 
 	it("Tick 在非 done 阶段也会尝试（节流），而不是只在 done", () => {
 		// 有节流的尝试：形如 `this._loopSeq % N == 0` 且其分支里调用 CheckAddVehicles
@@ -221,7 +213,7 @@ describe("Squirrel packs: array 上的 foreach 不得使用双变量形式", () 
 	});
 
 	it("车队会计用单变量形式（值），并包含头车", () => {
-		const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+		const src = stripComments(readBridgeGs());
 		expect(src).toContain("foreach (vid in this._fleetOwned)");
 		// 头车必须计入本线路车队，否则 `V:N` 永远比真实车队少 1
 		expect(src).toMatch(/this\._fleetOwned\.append\(v\)/);
@@ -237,7 +229,7 @@ describe("Squirrel packs: array 上的 foreach 不得使用双变量形式", () 
  * `SellVehicle`，11 次全部被拒绝，车队一辆没少。所以"缩编"只能是一个多轮动作。
  */
 describe("Squirrel 执行器：缩编必须先送回车库", () => {
-	const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+	const src = stripComments(readBridgeGs());
 
 	it("卖出前使用 SendVehicleToDepot，并用 IsStoppedInDepot 判断时机", () => {
 		expect(src).toContain("GSVehicle.SendVehicleToDepot(vid)");
@@ -266,7 +258,7 @@ describe("Squirrel 执行器：缩编必须先送回车库", () => {
  * Squirrel 只在 OpenTTD 里跑，但"有没有按线路记住车队"是**源码结构**就能钉住的事实。
  */
 describe("Squirrel 执行器：按线路登记 + 退役", () => {
-	const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+	const src = stripComments(readBridgeGs());
 
 	it("存在按 job 键控的线路登记表（而不是只有当前 job 的字段）", () => {
 		// Squirrel 用 `<-` 新建槽位、`=` 覆盖已有槽位，两者都算
@@ -345,7 +337,7 @@ describe("Squirrel packs: 一个标识符不能既当 array 又当 table 用", (
 	});
 
 	it("车队/线路登记用 table，车队列表用 array（各自用法一致）", () => {
-		const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+		const src = stripComments(readBridgeGs());
 		expect(src).toMatch(/_routes = \{\}/);
 		expect(src).toMatch(/_retiredJobs = \{\}/);
 		expect(src).toMatch(/_fleetOwned = \[\]/);
@@ -455,7 +447,7 @@ describe("Squirrel packs: 局部变量不得先用后声明", () => {
  * （不是弃用：两个 .nut 里都不许再有分块/粘滞/公司名中继的痕迹）。
  */
 describe("ExecCore：类型化反馈（错误全文），31 字符协议已死", () => {
-	const gs = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+	const gs = stripComments(readBridgeGs());
 	const shell = stripComments(readFileSync(path.join("src/game/squirrel/executor-ai/main.nut"), "utf8"));
 
 	it("错误全文进类型化事件（error 字段带原文，不分块、不预截断）", () => {
@@ -506,7 +498,7 @@ describe("ExecCore：类型化反馈（错误全文），31 字符协议已死",
  * 所以现在：**认识的线路就应用，不认识的才具名拒绝**。
  */
 describe("Squirrel 执行器：车队请求对已登记线路生效", () => {
-	const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+	const src = stripComments(readBridgeGs());
 
 	it("解析所有 V 请求的 job（而不是只认当前 job）", () => {
 		expect(src).toContain("function FleetRequests()");
@@ -534,7 +526,7 @@ describe("Squirrel 执行器：车队请求对已登记线路生效", () => {
  * 反向不成立（有些分支由 GS 自己触发，例如周期性 state 心跳）。
  */
 describe("GS 命令必须有 Dispatch 分支（D43）", () => {
-	const gs = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+	const gs = readBridgeGs();
 
 	/** GS 的 Dispatch 里 `cmd == "x"` 出现的集合。 */
 	function dispatched(): Set<string> {
@@ -551,7 +543,10 @@ describe("GS 命令必须有 Dispatch 分支（D43）", () => {
 			.filter(Boolean);
 		for (const f of files) {
 			const src = readFileSync(f, "utf8");
-			for (const m of src.matchAll(/gameScript\([\s\S]{0,200}?cmd:\s*"([a-z_]+)"/g)) out.add(m[1]!);
+			for (const m of src.matchAll(/gameScript(?:Await)?\([\s\S]{0,200}?cmd:\s*"([a-z_]+)"/g)) out.add(m[1]!);
+			if (f.startsWith("src/agent/tools/")) {
+				for (const m of src.matchAll(/\bcmd:\s*"([a-z_]+)"/g)) out.add(m[1]!);
+			}
 		}
 		return out;
 	}
@@ -562,9 +557,9 @@ describe("GS 命令必须有 Dispatch 分支（D43）", () => {
 		expect(missing, `这些命令被发出但 GS 没有分支（真机会得到 unknown cmd）：${missing}`).toEqual([]);
 	});
 
-	it("哨兵：探针命令确实在集合里（守卫不是空跑）", () => {
-		expect(dispatched().has("probe_cm")).toBe(true);
-		expect(sent().has("probe_cm")).toBe(true);
+	it("哨兵：业务命令确实在集合里（守卫不是空跑）", () => {
+		expect(dispatched().has("set_loan")).toBe(true);
+		expect(sent().has("set_loan")).toBe(true);
 	});
 });
 
@@ -689,7 +684,7 @@ describe("Squirrel packs: 表键必须先初始化（D44）", () => {
  */
 describe("Squirrel 桥：产业/货种/公司口径上报", () => {
 	it("D60：GS 不把缺失折叠成 0（`trans<0 → 0` 是搰造「运了 0 吨」，探针实测 548 个负读数）", () => {
-		const src = readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8");
+		const src = readBridgeGs();
 		expect(src).not.toMatch(/trans\s*<\s*0\)\s*trans\s*=\s*0/);
 		expect(src).not.toMatch(/prod\s*<\s*0\)\s*prod\s*=\s*0/);
 		// -1/缺失必须原样成 null 送出去（键还在，值是 null——形状恒定，D44）
@@ -697,12 +692,12 @@ describe("Squirrel 桥：产业/货种/公司口径上报", () => {
 	});
 
 	it("城镇名走 GSTown.GetName（2026-09-26 真机验证：存在且返回真名）", () => {
-		const src = readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8");
+		const src = readBridgeGs();
 		expect(src).toContain("GSTown.GetName(tid)");
 		// 名字要进 towns 载荷（算了但没发 = 没接线）
 		expect(src).toMatch(/name = nm/);
 	});
-	const src = stripComments(readFileSync(path.join("src/game/squirrel/bridge-gs/main.nut"), "utf8"));
+	const src = stripComments(readBridgeGs());
 
 	it("存在 CollectFacts 且按 tick 节流（不是每个心跳都扫全图）", () => {
 		expect(src).toContain("function CollectFacts(");
@@ -798,7 +793,7 @@ describe("Squirrel 桥：产业/货种/公司口径上报", () => {
  * `route-stats-attribution.test.ts`。站号与逐站等待量仍是站点口径。）
  */
 describe("线路读数带上 id 与站号（否则仪表盘只能重复计数）", () => {
-	const bridge = readFileSync(path.join(process.cwd(), "src/game/squirrel/bridge-gs/main.nut"), "utf8");
+	const bridge = readBridgeGs();
 
 	it("route-stats 载荷含 vehiclesIds / endsA / endsB / waitA / waitB", () => {
 		expect(bridge).toMatch(/vehiclesIds = vehIds/);
@@ -854,18 +849,18 @@ describe("预置场景的蓝图线路（E2 seed 22 的真因）", () => {
 	});
 
 	it("GS 的 build_bus_route 认 townA/townB（显式指定优先于自动挑）", () => {
-		const nut = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+		const nut = readBridgeGs();
 		expect(nut).toMatch(/obj\.rawin\("townA"\)/);
 		expect(nut).toMatch(/obj\.rawin\("townB"\)/);
 	});
 
 	it("寻路失败后**丢弃缓存的寻路器**（否则重试抛 uninitialized path）", () => {
-		const nut = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+		const nut = readBridgeGs();
 		expect(nut).toMatch(/if \(res == null\) \{\s*this\._pf = null;/);
 	});
 
 	it("探针试 8 个方向（原来 4 个 ⇒ 被水挡住时无解）", () => {
-		const nut = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+		const nut = readBridgeGs();
 		expect(nut).toMatch(/local tries = \[ \[dx,dy\].*\[-dx,dy\] \];/);
 		expect(nut).toMatch(/for \(local t = 0; t < 8; t\+\+\)/);
 	});
@@ -882,7 +877,7 @@ describe("预置场景的蓝图线路（E2 seed 22 的真因）", () => {
  * 失败），不许直接 `this._routes[job]`。
  * ====================================================================== */
 describe("GS 的登记表读法（未登记 ⇒ 不抛）", () => {
-	const nut = readFileSync("src/game/squirrel/bridge-gs/main.nut", "utf8");
+	const nut = readBridgeGsExecCore();
 	const bodyOf = (fn: string): string => {
 		const i = nut.indexOf(`function ${fn}(`);
 		expect(i, `找不到 ${fn}`).toBeGreaterThan(-1);

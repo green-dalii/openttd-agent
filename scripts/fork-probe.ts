@@ -287,6 +287,7 @@ for (const seed of args.seeds) {
 		(rowB.memory?.lessonsInjected ?? 0) +
 		(rowB.memory?.strategiesInjected ?? 0) +
 		(rowB.memory?.routeFactsInjected ?? 0);
+	const excl = metricExclusion(taggedA) ?? metricExclusion(taggedB);
 	outcomes.push({
 		seed,
 		status: "measured",
@@ -299,9 +300,7 @@ for (const seed of args.seeds) {
 				? rowB.deliveredRun - rowA.deliveredRun
 				: null,
 		doseB,
-		reason: metricExclusion(taggedA) || metricExclusion(taggedB)
-			? `excluded: ${metricExclusion(taggedA) ?? metricExclusion(taggedB)}`
-			: null,
+		reason: excl ? `excluded: ${excl.text}` : null,
 		saveBytesEqual: bytesEqual,
 	});
 	console.log(

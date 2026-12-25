@@ -121,4 +121,12 @@ export default tseslint.config(
 			"no-unused-vars": ["warn", { args: "none", caughtErrors: "none" }],
 		},
 	},
+	{
+		files: ["src/web/public/assets/js/esm/**/*.js"],
+		languageOptions: {
+			ecmaVersion: 2022,
+			sourceType: "module",
+			globals: FRONTEND_GLOBALS,
+		},
+	},
 );

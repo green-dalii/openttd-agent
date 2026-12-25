@@ -9,8 +9,8 @@
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { resolveScaffoldKnobs } from "./agent/scaffold-knobs.js";
-import { resolveRunLimits } from "./agent/run-budget.js";
+import { resolveScaffoldKnobs } from "./util/scaffold-knobs.js";
+import { resolveRunLimits } from "./util/run-budget.js";
 import type { RunLimits } from "./types.js";
 
 export class ConfigError extends Error {
@@ -86,7 +86,7 @@ export interface LlmConfig {
 	maxTokens: number;
 	/** D4/S6: run-shape knobs (validated; see scaffold-knobs.ts). */
 	scaffold?: {
-		thinkingLevel: import("./agent/scaffold-knobs.js").ThinkingLevelName;
+		thinkingLevel: import("./util/scaffold-knobs.js").ThinkingLevelName;
 		toolBudget: number;
 		/** Token budget for the conversation (0 = no budget). */
 		contextBudgetTokens: number;

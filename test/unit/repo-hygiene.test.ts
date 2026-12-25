@@ -354,6 +354,22 @@ describe("文档正交性守卫（§9.1a）", () => {
 			expect(offenders, `ROADMAP 不该有「${word}」章节（§9.2：已完成的内容进 CHANGELOG）: ${offenders.join(" | ")}`).toEqual([]);
 		}
 	});
+
+	it("README.md 与 README.zh-CN.md 二级标题数量一致（语言镜像对齐）", () => {
+		const enH2 = doc("README.md").match(/^## /gm)?.length ?? 0;
+		const zhH2 = doc("README.zh-CN.md").match(/^## /gm)?.length ?? 0;
+		expect(zhH2, `README.zh-CN.md has ${zhH2} H2 headings vs README.md ${enH2}`).toBe(enH2);
+	});
+
+	it("分层边界：src/config.ts 与 src/game/ 不反向依赖 src/agent/", () => {
+		const files = ["src/config.ts", ...execFileSync("git", ["ls-files", "src/game/**/*.ts"], { encoding: "utf8" }).split("\n").filter(Boolean)];
+		const offenders = files.filter((f) => {
+			if (!existsSync(join(ROOT, f))) return false;
+			const src = readFileSync(join(ROOT, f), "utf8");
+			return /from\s+["'][^"']*agent\//.test(src) || /import\(["'][^"']*agent\//.test(src);
+		});
+		expect(offenders, `layering inversion into agent/: ${offenders.join(", ")}`).toEqual([]);
+	});
 });
 
 /**

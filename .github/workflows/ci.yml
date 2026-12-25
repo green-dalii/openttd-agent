@@ -44,3 +44,16 @@ jobs:
 
       - name: Gate (typecheck + lint + vendor check + tests)
         run: pnpm run gate
+
+      - name: Build (emit dist/)
+        run: pnpm run build
+
+      - name: Dashboard smoke (real Chromium, all console levels)
+        run: |
+          CHROME=$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)
+          if [ -n "$CHROME" ]; then
+            CHROME_PATH="$CHROME" pnpm run dashboard:smoke
+          else
+            echo "No Chromium binary found on runner; failing to avoid silent skip" >&2
+            exit 1
+          fi

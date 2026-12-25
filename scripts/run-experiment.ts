@@ -396,7 +396,7 @@ if (args.mode === "sequential") {
 			`slope=${curve.slopePerRun?.toFixed(2) ?? "—"}/run -> ${curve.verdict}`,
 	);
 	console.log(`  ${curve.message}`);
-	process.exit(curve.verdict === "not determinable" ? 0 : 0);
+	process.exit(0);
 }
 
 // The plan decides **what** runs where: one data dir per pair (so the memory

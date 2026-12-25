@@ -17,29 +17,17 @@ import { OpenTTDProcessManager } from "../game/process-manager.js";
 import { AdminUpdateFrequency, AdminUpdateType } from "../game/admin-protocol.js";
 import { AdminClient } from "../game/admin-client.js";
 import { runWatch } from "../game/runner.js";
+import { createWatchDeps } from "../agent/watch-deps.js";
 import { formatPreflight, runPreflight } from "../agent/preflight.js";
 import { EXIT_RATE_LIMITED } from "../agent/provider-failure.js";
 import { wallClockSecondsFor } from "../agent/wall-clock.js";
 import { runServe } from "../agent/serve.js";
 import { APP_VERSION } from "../version.js";
-import { runV02 } from "../game/v02-runner.js";
 import { runAgent } from "../agent/runner.js";
 import { applyLlmSettingsFile } from "../agent/llm-settings.js";
 
 interface CliArgs {
-	mode: "probe" | "dry-run" | "watch" | "v02" | "agent" | "serve" | "version" | "help";
-	/** v02 baseline probe: after construction, request this many vehicles on the demo route. */
-	addVehicles?: number;
-	/** M3-1 oracle probe: request a LOWER fleet size and observe the fleet shrink (v02 only). */
-	shrinkTo?: number;
-	/** M3-2a probe: retire this job after the fleet probe (0 = off). */
-	retireJob?: number;
-	/** M3-2c probe: queue a second route so the first becomes non-current. */
-	secondRoute?: boolean;
-	/** NEXT-4 事实探针：GS 能否买车（决定动作总线的车道数）。 */
-	probeGsBuy?: boolean;
-	/** AB-4a：GS 单机建线 + 运营（NEXT-4 验收）。 */
-	probeGsRoute?: boolean;
+	mode: "probe" | "dry-run" | "watch" | "agent" | "serve" | "version" | "help";
 	/** Agent: pause the world while the model thinks + acts (verified freeze). */
 	freeze?: boolean;
 	year?: number;
@@ -105,14 +93,6 @@ export function parseArgs(argv: string[]): CliArgs {
 	let demoSeconds: number | undefined;
 	let gameDays: number | undefined;
 	let scenario: "freeform" | "prebuilt" | undefined;
-	let addVehicles: number | undefined;
-	// M3-1: the oracle probe verifies fleet size in BOTH directions (environment fact:
-	// `V:<count>` below the current fleet sells the newest clones).
-	let shrinkTo: number | undefined;
-	let retireJob: number | undefined;
-	let secondRoute = false;
-	let probeGsBuy = false;
-	let probeGsRoute = false;
 	let freeze = false;
 	let llmBaseUrl: string | undefined;
 	let llmApiKey: string | undefined;
@@ -133,32 +113,11 @@ export function parseArgs(argv: string[]): CliArgs {
 			case "--watch":
 				mode = "watch";
 				break;
-			case "--v02":
-				mode = "v02";
-				break;
 			case "--agent":
 				mode = "agent";
 				break;
 			case "--freeze":
 				freeze = true;
-				break;
-			case "--add-vehicles":
-				addVehicles = parseIntNum(argv[++i], "--add-vehicles");
-				break;
-			case "--second-route":
-				secondRoute = true;
-				break;
-			case "--probe-gs-buy":
-				probeGsBuy = true;
-				break;
-			case "--probe-gs-route":
-				probeGsRoute = true;
-				break;
-			case "--retire-job":
-				retireJob = parseIntNum(argv[++i], "--retire-job");
-				break;
-			case "--shrink-to":
-				shrinkTo = parseIntNum(argv[++i], "--shrink-to");
 				break;
 			case "--scenario": {
 				const v = argv[++i];
@@ -261,7 +220,7 @@ export function parseArgs(argv: string[]): CliArgs {
 		// (`--probe-gs-buy`) - and that one happened WITH the guard test already
 		// written, because the change was checked with `tsc` instead of the guard.
 		// Run test/unit/cli-v02.test.ts after touching any flag, not tsc.
-		mode, year, seed, savegame, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, addVehicles, shrinkTo, retireJob, secondRoute, freeze, probeGsBuy, probeGsRoute,
+		mode, year, seed, savegame, timeoutMs, aiName, webPort, demoSeconds, gameDays, scenario, freeze,
 		llmBaseUrl, llmApiKey, llmModel, llmApi, llmProvider, thinking, toolBudget, contextBudgetTokens,
 		decisionBudget,
 		decisionCadenceDays,
@@ -288,9 +247,6 @@ Usage:
                                          print normalized events, exit.
   pnpm run cli --watch [opts]           Start server + AI, long-lived observer
                                          with live Web dashboard, Ctrl-C to stop.
-  pnpm run cli --v02 [opts]             v0.2 decision-loop demo: deploy BridgeV1 GS
-                                         + ExecutorV1 AI, drive a demo blueprint,
-                                         Ctrl-C or --demo-seconds N to stop.
   pnpm run cli --agent [opts]           Agent brain: boot game + BridgeV1 GS
                                          + ExecutorV1, then let the pi-agent-core
                                          brain decide (requires a configured LLM;
@@ -438,27 +394,11 @@ async function main(): Promise<number> {
 			await runWatch(cfg, {
 				aiName: args.aiName,
 				webPort: args.webPort,
+				deps: createWatchDeps(cfg),
 			});
 			return 0;
 		} catch (e) {
 			console.error("[watch] ERROR:", e instanceof Error ? e.message : e);
-			return 1;
-		}
-	}
-	if (args.mode === "v02") {
-		try {
-			return await runV02(cfg, {
-				demoSeconds: args.demoSeconds,
-				gameDays: args.gameDays,
-				addVehicles: args.addVehicles,
-				shrinkTo: args.shrinkTo,
-				retireJob: args.retireJob,
-				secondRoute: args.secondRoute,
-				probeGsBuy: args.probeGsBuy,
-				probeGsRoute: args.probeGsRoute,
-			});
-		} catch (e) {
-			console.error("[v02] ERROR:", e instanceof Error ? e.message : e);
 			return 1;
 		}
 	}

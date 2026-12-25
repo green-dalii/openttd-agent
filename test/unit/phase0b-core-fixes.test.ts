@@ -1,3 +1,4 @@
+import { readBridgeGs } from "./helpers/bridge-gs-src.js";
 /**
  * Unit tests — Phase 0b (#122): MDP feedback loop, reflection toolResult retry,
  * GS execution invariants, Admin framing, metering accuracy, and paired stats.
@@ -6,7 +7,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createDecisionLoop, type DecisionLoopCtx } from "../../src/agent/decision-loop.js";
@@ -249,7 +250,7 @@ describe("Phase 0b: reflection toolResult closure, economic prompt, and speculat
 });
 
 describe("Phase 0b: Bridge GS execution invariants & Admin framing", () => {
-	const nut = readFileSync(path.join(process.cwd(), "src/game/squirrel/bridge-gs/main.nut"), "utf8");
+	const nut = readBridgeGs();
 
 	it("TryBuildStation giveup transitions _stage to done (no permanent deadlock)", () => {
 		const idx = nut.indexOf("st\" + slot.label + \"_giveup");

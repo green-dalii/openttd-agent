@@ -17,10 +17,8 @@
  * 而且它直接进**模型上下文**（模型据此判断哪条线赚钱）⇒ 静默地污染决策。
  * 单元测试跑不到 Squirrel ⇒ 只能静态锁住"别再把站点扫描拿回来"。
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const GS = "src/game/squirrel/bridge-gs/main.nut";
+import { readBridgeGs } from "./helpers/bridge-gs-src.js";
 
 /** 去掉注释（注释里会**故意**提到被禁的 API —— 那是给下一个读者的说明）。 */
 function stripComments(src: string): string {
@@ -44,7 +42,7 @@ function functionBody(src: string, name: string): string {
 }
 
 describe("GS 的 route-stats：逐线读数按该线自己的车队", () => {
-	const src = readFileSync(GS, "utf8");
+	const src = readBridgeGs();
 	const body = stripComments(functionBody(src, "EmitRouteStats"));
 
 	it("不再用站点扫描来数车/算利润（那会翻倍并串线）", () => {
@@ -74,7 +72,7 @@ describe("GS 的 route-stats：逐线读数按该线自己的车队", () => {
  * 规则：**就地改字段**；只有"登记一条新线路"（RegisterRoute）可以重建整张表。
  */
 describe("GS 的线路登记表只允许一处重建", () => {
-	const src = readFileSync(GS, "utf8");
+	const src = readBridgeGs();
 	const code = stripComments(src);
 	const rebuilds = code.match(/this\._routes\[job\]\s*<-/g) ?? [];
 

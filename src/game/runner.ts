@@ -15,18 +15,7 @@ import { APP_VERSION } from "../version.js";
 import { OpenTTDProcessManager } from "../game/process-manager.js";
 import { AdminClient } from "../game/admin-client.js";
 import { WorldState } from "../game/world-state.js";
-import { WebServer } from "../web/server.js";
-import { createLlmApi } from "../agent/llm-api.js";
-import { actionCatalog } from "../agent/tools/catalog.js";
-import {
-	SessionStore,
-	buildStageSummary,
-	listSessions,
-	newSessionId,
-	readSession,
-	readStageFile,
-	reconcileStaleSessions,
-} from "../agent/session-store.js";
+import { WebServer, type WebServerOptions } from "../web/server.js";
 import {
 	startEconomyPoll,
 	type EconomyPollClient,
@@ -34,6 +23,31 @@ import {
 } from "../game/economy-poll.js";
 import { aiInstalledNames, isAiInstalled } from "./ai-registry.js";
 import { toWireSnapshot } from "./wire-snapshot.js";
+
+/** Minimal session-store contract injected from CLI/serve so game/ never imports agent/. */
+export interface WatchSessionHandle {
+	readonly id: string;
+	create(meta: Record<string, unknown>): void;
+	appendEvent(ev: unknown): void;
+	heartbeat(): void;
+	current(): { totals: object; checkpoints: unknown[] };
+	update(patch: Record<string, unknown>): void;
+	addCheckpoint(cp: unknown): void;
+	finalize(patch: Record<string, unknown>): void;
+}
+
+/** Optional agent/UI wiring injected into `runWatch` by CLI/serve. */
+export interface WatchDeps {
+	createSession(): WatchSessionHandle;
+	reconcileStaleSessions(): string[];
+	newSessionId(seed: number): string;
+	buildStageSummary(meta: unknown, gameDate: string, pending: number): unknown;
+	listSessions(): unknown;
+	readSession(id: string, limit?: number): unknown;
+	readStageFile(id: string, file: string): unknown;
+	capabilities(): unknown;
+	createLlmApi(): { llm: WebServerOptions["llm"]; catalog: WebServerOptions["catalog"] };
+}
 
 export interface WatchOptions {
 	/** Bundled/user AI name to start as the observed company. Default "CPU". */
@@ -52,6 +66,8 @@ export interface WatchOptions {
 	web?: unknown;
 	/** External control hooks (stop/pause/resume) for the supervisor. */
 	control?: { onReady?: (h: { stop: () => void; pause: () => void; resume: () => void }) => void };
+	/** Injected session/catalog/LLM wiring (keeps src/game free of src/agent imports). */
+	deps?: WatchDeps;
 }
 
 export interface WatchResult {
@@ -77,7 +93,8 @@ export async function runWatch(
 	opts: WatchOptions = {},
 ): Promise<WatchResult> {
 	// Heal history abandoned by a previous crash before adding to it.
-	const reconciled = reconcileStaleSessions(cfg.dataDir);
+	const deps = opts.deps;
+	const reconciled = deps ? deps.reconcileStaleSessions() : [];
 	if (reconciled.length) console.log(`[watch] reconciled ${reconciled.length} abandoned session(s)`);
 	const started = Date.now();
 	const aiName = opts.aiName ?? DEFAULT_AI;
@@ -131,21 +148,23 @@ export async function runWatch(
 	// 必须在 AdminClient **之前**建：client 的回调在 connect 期间就会触发，
 	// 而回调要往 session 里写事件 ⇒ 晚建的 const session 会撞上 TDZ
 	// （2026-11-29 真机：`Cannot access 'session' before initialization`）。
-	const session = new SessionStore(cfg.dataDir);
-	session.create({
-		id: newSessionId(cfg.seed),
-		mode: "watch",
-		status: "running",
-		appVersion: APP_VERSION,
-		startedAt: Date.now(),
-		seed: cfg.seed,
-		startYear: cfg.startYear,
-		mapSize: [cfg.mapSizeX, cfg.mapSizeY],
-		serverName: cfg.serverName,
-		companyName: cfg.companyName,
-		llm: { providerId: "", model: "", api: "", kind: "faux" },
-	});
-	console.log(`[watch] session: ${session.id}`);
+	const session = deps ? deps.createSession() : null;
+	if (session && deps) {
+		session.create({
+			id: deps.newSessionId(cfg.seed),
+			mode: "watch",
+			status: "running",
+			appVersion: APP_VERSION,
+			startedAt: Date.now(),
+			seed: cfg.seed,
+			startYear: cfg.startYear,
+			mapSize: [cfg.mapSizeX, cfg.mapSizeY],
+			serverName: cfg.serverName,
+			companyName: cfg.companyName,
+			llm: { providerId: "", model: "", api: "", kind: "faux" },
+		});
+		console.log(`[watch] session: ${session.id}`);
+	}
 
 	// --- admin client ---
 	client = new AdminClient({
@@ -183,15 +202,15 @@ export async function runWatch(
 
 	// Liveness + last-resort finalization (docs/STARTUP-AND-LIFECYCLE.md §5):
 	// without these a killed process leaves the run showing as running forever.
-	session.heartbeat();
-	const heartbeatTimer = setInterval(() => session.heartbeat(), 2000);
+	session?.heartbeat();
+	const heartbeatTimer = setInterval(() => session?.heartbeat(), 2000);
 	heartbeatTimer.unref();
 	let finalized = false;
 	const emergencyFinalize = (status: "error" | "aborted", reason?: string) => {
 		if (finalized) return;
 		finalized = true;
 		try {
-			session.finalize({ status, ...(reason ? { error: reason } : {}) });
+			session?.finalize({ status, ...(reason ? { error: reason } : {}) });
 		} catch {
 			/* shutdown must not throw */
 		}
@@ -213,25 +232,28 @@ export async function runWatch(
 		getSnapshot: () => ({
 			...(toWireSnapshot(world, { routesAvailable: false, townsAvailable: false, industryAvailable: false, companyCargoAvailable: false }) as Record<string, unknown>),
 			// Backlog for late subscribers / reloads (docs/DASHBOARD-UI.md §7).
-			checkpoints: session.current().checkpoints,
+			checkpoints: session ? session.current().checkpoints : [],
 		}),
 		// Static action surface (AB-1). In watch mode there is no LLM brain, but
 		// the dashboard still wants to know what the environment exposes — the
 		// "now what?" question is the same one an operator asks before starting a
 		// run. Shape is identical to /api/capabilities in supervised mode.
-		capabilities: () => actionCatalog(),
-		sessions: {
-			list: () => listSessions(cfg.dataDir),
-			read: (id: string, limit?: number) =>
-				readSession(cfg.dataDir, id, limit ? { limit } : {}),
-			stageFile: (id: string, file: string) => readStageFile(cfg.dataDir, id, file),
-		},
-	};
+		...(deps
+			? {
+					capabilities: () => deps.capabilities(),
+					sessions: {
+						list: () => deps.listSessions(),
+						read: (id: string, limit?: number) => deps.readSession(id, limit),
+						stageFile: (id: string, file: string) => deps.readStageFile(id, file),
+					},
+				}
+			: {}),
+	} as Parameters<WebServer["attach"]>[0];
 	if (attached) {
 		attached.attach(wired);
 		web = attached;
 	} else {
-		const llmApi = createLlmApi({ dataDir: cfg.dataDir, cfg, envLlm: cfg.llm });
+		const llmApi = deps ? deps.createLlmApi() : null;
 		web = new WebServer({
 			host: opts.webHost ?? "127.0.0.1",
 			port: opts.webPort ?? 0,
@@ -242,8 +264,7 @@ export async function runWatch(
 				);
 			},
 			// LLM provider settings + built-in provider catalog (SPEC §4).
-			llm: llmApi.llm,
-			catalog: llmApi.catalog,
+			...(llmApi ? { llm: llmApi.llm, catalog: llmApi.catalog } : {}),
 		});
 		await web.start();
 	}
@@ -255,19 +276,19 @@ export async function runWatch(
 	// push it over WS so the timeline fills in as it runs.
 	let lastCheckpointEvents = 0;
 	function maybeCheckpoint(force: boolean): void {
-		if (!session) return;
+		if (!session || !deps) return;
 		const snap = world.snapshot();
 		const events = snap.totalEvents;
 		if (!force && events - lastCheckpointEvents < 60) return;
 		lastCheckpointEvents = events;
 		session.update({ totals: { ...session.current().totals, events } });
-		const cp = buildStageSummary(session.current(), formatGameDate(snap.date), 0);
+		const cp = deps.buildStageSummary(session.current(), formatGameDate(snap.date), 0);
 		session.addCheckpoint(cp);
-		web?.publishCheckpoint(cp);
+		web?.publishCheckpoint(cp as Parameters<WebServer["publishCheckpoint"]>[0]);
 	}
 
 	// Expose stop/pause/resume to the supervisor (docs §3).
-	if (web) web.publishRun({ state: "running", sessionId: session.id, mode: "watch" });
+	if (web && session) web.publishRun({ state: "running", sessionId: session.id, mode: "watch" });
 	opts.control?.onReady?.({
 		stop: () => {
 			stopRequested = true;
@@ -331,20 +352,22 @@ export async function runWatch(
 	try {
 		const snap = world.snapshot();
 		const c0 = snap.companies.get(0);
-		session.update({ totals: { ...session.current().totals, events: snap.totalEvents } });
-		// Closing checkpoint: always the last one, even if the periodic one just ran.
-		const cp = buildStageSummary(session.current(), formatGameDate(snap.date), 0);
-		session.addCheckpoint(cp);
-		web?.publishCheckpoint(cp);
-		session.finalize({
-			status: "completed",
-			outcome: {
-				vehicles: c0?.stats?.vehicles ?? undefined,
-				stations: c0?.stats?.stations ?? undefined,
-				money: c0?.economy ? String(c0.economy.money) : undefined,
-				totalEvents: snap.totalEvents,
-			},
-		});
+		if (session && deps) {
+			session.update({ totals: { ...session.current().totals, events: snap.totalEvents } });
+			// Closing checkpoint: always the last one, even if the periodic one just ran.
+			const cp = deps.buildStageSummary(session.current(), formatGameDate(snap.date), 0);
+			session.addCheckpoint(cp);
+			web?.publishCheckpoint(cp as Parameters<WebServer["publishCheckpoint"]>[0]);
+			session.finalize({
+				status: "completed",
+				outcome: {
+					vehicles: c0?.stats?.vehicles ?? undefined,
+					stations: c0?.stats?.stations ?? undefined,
+					money: c0?.economy ? String(c0.economy.money) : undefined,
+					totalEvents: snap.totalEvents,
+				},
+			});
+		}
 	} catch {
 		/* a failed session write must not break shutdown */
 	}

@@ -37,7 +37,7 @@ function src(path: string): string {
 
 /** The action tools the code actually exposes (plus the derived `capabilities`). */
 function codeToolNames(): string[] {
-	const tools = src("src/agent/tools/index.ts");
+	const tools = `${src("src/agent/tools/index.ts")}\n${src("src/agent/tools/queries.ts")}`;
 	// Every action tool declares its own name; the array at the bottom only
 	// collects them. The dynamic `name: typeof r.name === ...` line does not
 	// match this shape, so it is not picked up by accident.
