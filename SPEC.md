@@ -181,7 +181,7 @@ OpenTTD 有**两个动作面**，能力完全不同：
 4. executor 按计划施工（可能跨月）；Bridge GS 汇报每步结果
 5. 到达下一决策点或「等待条件满足」，回 1
 
-### 4.3 高层动作集（**17 个工具，唯一权威列表**）
+### 4.3 高层动作集（**19 个工具，唯一权威列表**）
 以 `src/agent/tools/index.ts` 为准（`capabilities` 由 `src/agent/tools/catalog.ts` 派生，
 并有"目录必须等于活工具数组"的防漂移断言）：
 
@@ -191,11 +191,11 @@ OpenTTD 有**两个动作面**，能力完全不同：
 | `inspect_vehicle` / `inspect_town` / `estimate_route` / `inspect_route` / `recall` / `capabilities` | L2 查询、线路估算、经验检索、能力目录 | 否 |
 | `diagnose_route` | 线路诊断（Issue #113 的诊断面：为什么这条线不交付） | 否 |
 | `get_industries` / `get_cargo` | 全图地图面：产业分布、货种目录 | 否 |
-| `build_bus_route` / `build_freight_route` | 客运 / 货运线路施工（站、路网、车库、车辆） | **是** |
+| `build_bus_route` / `build_freight_route` | 客运 / 货运线路施工（支持可选 `engine`/`initial_vehicles`/`order_mode`） | **是** |
 | `set_route_vehicles` | 车队规模（`V:N` = 本线路应有 N 辆；可扩容/缩编/设为 N） | **是** |
 | `set_route_cargo` / `set_route_engine` | 线路改装到某货种 / 换车型（P1-2，§10.110） | **是** |
-| `retire_route` | 退役整条线路（卖车 + 注销登记） | **是** |
-| `set_pause` | 暂停/恢复游戏 | **是** |
+| `retire_route` / `cancel_job` | 退役已建线路（卖车 + 注销）/ 取消排队或施工中任务（#124） | **是** |
+| `set_loan` / `set_pause` | 显式调节公司贷款（#124）/ 暂停或恢复游戏 | **是** |
 
 未实现的（`train`/`orders`）属于路线图，不在契约里；`reflection` **已实现**（§10.77–§10.78）。
 工具预算：`DEFAULT_MAX_TOOL_CALLS_PER_DECISION = 24`（2026-11-15 由 12 改，见 §10.75）；执行顺序 `executionMode:"sequential"`（§10.75）。

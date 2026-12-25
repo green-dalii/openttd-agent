@@ -48,7 +48,7 @@ export function incomePerDay(profit: number, gameDate: number): number | null {
  * `vehicles === 0` → income 未知：没有车就没有可观测的收益流，
  * 此时报 0 会被读成"这条线不赚钱"——那是编造。
  */
-export function formatRouteStats(s: RouteStats): string {
+export function formatRouteStats(s: RouteStats & { delivered?: number | null; deliveredReason?: string | null }): string {
 	const day = dayOfYear(s.gameDate);
 	// Two DIFFERENT reasons for having no rate, and they must not be conflated:
 	// no vehicles (nothing is running) vs a year too young to divide by. The
@@ -66,7 +66,14 @@ export function formatRouteStats(s: RouteStats): string {
 				? "income unknown"
 				: `income ${Math.abs(perDay) >= 1 ? Math.round(perDay) : Number(perDay.toFixed(2))}/day`;
 	}
-	return `route ${s.job}: ${s.vehicles} vehicles, waiting ${s.waiting}, ${rate} (year-to-date ${s.profit})`;
+	const cargoTag = s.cargoCarried ? ` [${s.cargoCarried}]` : "";
+	const delivPart =
+		s.delivered === undefined
+			? ""
+			: s.delivered === null
+				? `, delivered unattributed${s.deliveredReason ? ` (${s.deliveredReason})` : ""}`
+				: `, delivered ${s.delivered} (derived)`;
+	return `route ${s.job}${cargoTag}: ${s.vehicles} vehicles, waiting ${s.waiting}${delivPart}, ${rate} (year-to-date ${s.profit})`;
 }
 
 /** 账本行（route-ledger.ts）在本模块需要的最小形状。 */
@@ -84,6 +91,7 @@ export interface LedgerPair {
 export function joinRoutesWithLedger(
 	stats: RouteStats[],
 	ledger: LedgerPair[],
+	deliveredByJob?: Map<number, { amount: number | null; reason: string | null }>,
 ): RouteStatsJoin[] {
 	const pairByJob = new Map(ledger.map((l) => [l.order.job, l.order]));
 	return [...stats]
@@ -112,9 +120,18 @@ export function joinRoutesWithLedger(
 				...(r.fromIndustry !== undefined ? { fromIndustry: r.fromIndustry } : {}),
 				...(r.toIndustry !== undefined ? { toIndustry: r.toIndustry } : {}),
 			};
-			if (pair && pair.kind !== "freight") {
+			if (pair && pair.kind === "freight") {
+				out.fromIndustry = pair.fromIndustry;
+				out.toIndustry = pair.toIndustry;
+				if (out.cargoCarried === undefined) out.cargoCarried = pair.cargo;
+			} else if (pair) {
 				out.townA = pair.fromTown;
 				out.townB = pair.toTown;
+			}
+			const d = deliveredByJob?.get(r.job);
+			if (d) {
+				out.delivered = d.amount;
+				if (d.reason) out.deliveredReason = d.reason;
 			}
 			return out;
 		});

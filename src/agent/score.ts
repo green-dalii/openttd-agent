@@ -14,10 +14,14 @@
 
 /** 模型可见的成绩事实（与契约 §2.1 的形状逐字对应）。 */
 export interface ScoreFact {
-	/** 本局累计交付（null = 还没有交付读数）。 */
+	/** 本局累计交付（预建场景扣除窗口开启前基线；null = 还没有交付读数）。 */
 	delivered: number | null;
 	/** delivered / elapsedGameDays（两者任一未知则 null）。 */
 	deliveredPerGameDay: number | null;
+	/** 本局累计运营利润（运货收入 − 车辆运行成本，不含基建/购车/利息；null = 未测，#124）。 */
+	operatingProfit?: number | null;
+	/** operatingProfit / elapsedGameDays（主目标口径；null = 未测，#124）。 */
+	operatingProfitPerGameDay?: number | null;
 	/** 本局已经历的游戏日（null = 未知）。 */
 	elapsedGameDays: number | null;
 	/** 本局 horizon（未设则 null）。 */
@@ -32,6 +36,10 @@ export interface ScoreFact {
 export interface ScoreInputs {
 	/** 本局累计交付读数（null = 尚未测到）。 */
 	deliveredTotal: number | null;
+	/** 预建场景计分窗口开启前的交付基线（#124；有值时从 deliveredTotal 扣除）。 */
+	deliveredAtReady?: number | null;
+	/** 本局累计运营利润（null/undefined = 尚未测到，#124）。 */
+	operatingProfit?: number | null;
 	/**
 	 * 本局**已经历**的游戏日（null = 未知）。
 	 *
@@ -64,11 +72,20 @@ function round4(v: number): number {
 export function projectScore(i: ScoreInputs): ScoreFact {
 	const elapsedGameDays =
 		typeof i.elapsedGameDays === "number" && Number.isFinite(i.elapsedGameDays) ? Math.max(0, i.elapsedGameDays) : null;
-	const delivered = typeof i.deliveredTotal === "number" && Number.isFinite(i.deliveredTotal) ? i.deliveredTotal : null;
+	const rawDelivered = typeof i.deliveredTotal === "number" && Number.isFinite(i.deliveredTotal) ? i.deliveredTotal : null;
+	const baseline = typeof i.deliveredAtReady === "number" && Number.isFinite(i.deliveredAtReady) ? i.deliveredAtReady : 0;
+	const delivered = rawDelivered !== null ? Math.max(0, rawDelivered - baseline) : null;
 	const perDay = delivered !== null && elapsedGameDays !== null && elapsedGameDays > 0 ? round4(delivered / elapsedGameDays) : null;
+	const opProfit =
+		typeof i.operatingProfit === "number" && Number.isFinite(i.operatingProfit) ? i.operatingProfit : null;
+	const opPerDay =
+		opProfit !== null && elapsedGameDays !== null && elapsedGameDays > 0 ? round4(opProfit / elapsedGameDays) : null;
 	return {
 		delivered,
 		deliveredPerGameDay: perDay,
+		...(i.operatingProfit !== undefined
+			? { operatingProfit: opProfit, operatingProfitPerGameDay: opPerDay }
+			: {}),
 		elapsedGameDays,
 		horizonDays: typeof i.horizonDays === "number" && Number.isFinite(i.horizonDays) ? i.horizonDays : null,
 		scoredFromGameDay:
@@ -79,9 +96,14 @@ export function projectScore(i: ScoreInputs): ScoreFact {
 
 /** 模型可见的一行成绩（用于运行日志；facts only）。 */
 export function formatScoreFact(s: ScoreFact): string {
+	const opPart =
+		s.operatingProfit !== undefined
+			? ` operatingProfit=${s.operatingProfit ?? "not measured"} opPerGameDay=${s.operatingProfitPerGameDay ?? "unknown"}`
+			: "";
 	return (
 		`delivered=${s.delivered ?? "not measured"}` +
 		` perGameDay=${s.deliveredPerGameDay ?? "unknown"}` +
+		opPart +
 		` elapsedGameDays=${s.elapsedGameDays ?? "not measured"}` +
 		` horizon=${s.horizonDays ?? "none"}` +
 		` scoredFromDay=${s.scoredFromGameDay ?? "run start"}` +

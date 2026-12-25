@@ -835,10 +835,13 @@ export interface RouteStats {
 	vehiclesIds?: number[];
 }
 
-/** 线路事实 + 可选 pair（决策上下文与 tool 共用形状）。 */
+/** 线路事实 + 可选 pair 与归因交付（决策上下文与 tool 共用形状）。 */
 export interface RouteStatsJoin extends RouteStats {
 	townA?: number;
 	townB?: number;
+	/** 货运 F4 / #124：推导交付量（null = 归不出来，undefined = 未测/不适用）。 */
+	delivered?: number | null;
+	deliveredReason?: string | null;
 }
 
 /** 仪表盘用的线路事实（wire 形状）。算术只在这里做一次，前端不再推导。 */

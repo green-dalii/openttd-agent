@@ -45,15 +45,26 @@ export interface ToolGate {
 
 const NO_MEMORY_REASON = "no memory is available in this run (it was disabled), so there is nothing to recall.";
 const NO_GS_REASON = "route economics are not available in this mode (no GS channel reports them)";
+const NO_GS_ANSWER_REASON = "on-demand GS queries are not available in this run (no answer channel)";
 
 export const TOOL_WIRING: Record<string, string> = {
 	inspect_route: "gs_channel",
+	inspect_vehicle: "gs_answer",
+	inspect_town: "gs_answer",
+	diagnose_route: "gs_answer",
+	get_industries: "gs_answer",
+	get_cargo: "gs_answer",
 	recall: "memory",
 };
 
 export const TOOL_GATES: Record<string, ToolGate> = {
 	memory: { key: "memory", reason: NO_MEMORY_REASON, active: (deps) => deps.recall !== undefined },
 	gs_channel: { key: "gs_channel", reason: NO_GS_REASON, active: (deps) => deps.routeStats !== undefined },
+	gs_answer: {
+		key: "gs_answer",
+		reason: NO_GS_ANSWER_REASON,
+		active: (deps) => typeof deps.sink.gameScriptAwait === "function",
+	},
 };
 
 /** 查询某动作在本局是否可用（不可用则给出原因，与工具自身的拒绝文案同源）。 */
@@ -93,6 +104,8 @@ export const ACTION_EFFECTS: Record<string, ActionEffect> = {
 	set_route_cargo: "write",
 	set_route_engine: "write",
 	retire_route: "write",
+	set_loan: "write",
+	cancel_job: "write",
 	set_pause: "write",
 };
 

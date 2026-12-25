@@ -26,6 +26,11 @@ export interface RouteContextFact {
 	job: number;
 	townA?: number;
 	townB?: number;
+	fromIndustry?: number;
+	toIndustry?: number;
+	cargoCarried?: string;
+	delivered?: number | null;
+	deliveredReason?: string | null;
 	vehicles: number;
 	waiting: number;
 	profit: number;

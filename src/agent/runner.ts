@@ -459,6 +459,7 @@ async function runEpisode(
 		sink: client,
 		state: _world,
 		routeStats: () => hub.getRouteStats(),
+		freightAttribution: () => hub.getFreightAttribution(),
 		// agent 自己调 `set_pause` → 记录归因并推给页面（"谁让它停的"是独立事实）。
 		onPauseChanged: (paused: boolean, at: number) => {
 			agentPause = { paused, at, by: "agent" };
@@ -1348,10 +1349,12 @@ async function runEpisode(
 		measurementWindow: () => ({
 			scoredFromGameDay: scenario === "prebuilt" ? prebuiltWindowDay : null,
 			windowOpened: scenario === "prebuilt" ? prebuiltWindowDay !== null : true,
+			deliveredAtReady: scenario === "prebuilt" ? deliveredAtReady : null,
 		}),
+		operatingProfit: () => operatingProfitLedger.reading().operatingProfit,
 		// N2-2b: the economics the GS reports are keyed by job; the ledger knows
-		// which towns that job was ordered for. Joining them here is what lets the
-		// model read "route 101 (9->12): 6 vehicles, 146 waiting, -308 profit".
+		// which towns/industries that job was ordered for, and freightAttribution
+		// adds derived per-route deliveries (#124).
 		executorFact: () => {
 			const p = hub.getExecutorProgress();
 			// Absence stays absent: before the first `rd` phase there is nothing to
@@ -1366,7 +1369,13 @@ async function runEpisode(
 				jobsSeen: p.jobsSeen,
 			};
 		},
-		routesForContext: () => joinRoutesWithLedger(hub.getRouteStats(), routeLedger.all()),
+		routesForContext: () => {
+			const deliveredByJob = new Map<number, { amount: number | null; reason: string | null }>();
+			for (const r of hub.getFreightAttribution().routes) {
+				deliveredByJob.set(r.job, { amount: r.amount, reason: r.reason });
+			}
+			return joinRoutesWithLedger(hub.getRouteStats(), routeLedger.all(), deliveredByJob);
+		},
 		publishStage,
 		runDecision: (agent, deps, o) => runDecision(agent, deps, o),
 		now: () => Date.now(),

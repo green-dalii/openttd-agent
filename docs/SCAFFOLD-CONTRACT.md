@@ -110,10 +110,10 @@ score: {
 
 ### 2.3 动作面（Action）
 
-17 个工具（10 读 / 7 写），唯一权威列表在 `src/agent/tools/index.ts` 与 `ACTION_EFFECTS`（`src/agent/tools/catalog.ts`）：
+19 个工具（10 读 / 9 写），唯一权威列表在 `src/agent/tools/index.ts` 与 `ACTION_EFFECTS`（`src/agent/tools/catalog.ts`）：
 
 - 读：`observe` `inspect_vehicle` `inspect_town` `estimate_route` `inspect_route` `diagnose_route` `get_industries` `get_cargo` `recall` `capabilities`
-- 写：`build_bus_route` `build_freight_route` `set_route_vehicles` `set_route_cargo` `set_route_engine` `retire_route` `set_pause`
+- 写：`build_bus_route` `build_freight_route` `set_route_vehicles` `set_route_cargo` `set_route_engine` `retire_route` `set_loan` `cancel_job` `set_pause`
 
 **动作铁律**
 

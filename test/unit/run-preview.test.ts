@@ -136,7 +136,11 @@ describe("the preview and the manifest agree", () => {
 		// 共享的“命令按顺序应用”事实从 6 个工具描述**上移到 system prompt 一次**
 		// ⇒ 事实没丢、重复没了。工具描述属于脚手架指纹 ⇒ 这一版之后的所有局与之前
 		// 的所有局**互不可比**（观测面指纹没变：仍是 103aabed827a8def）。
-		expect(preview.scaffoldHash).toBe("2f2c19f667b76d87");
+		// 2026-12-25: 2f2c19f667b76d87 → 646f3a27d4f2f07d（Phase 2a / Issue #124：
+		// 解耦 GS 隐性策略并对齐经济目标 —— 新增 `set_loan` / `cancel_job`（19 工具），
+		// 建线工具开放 `engine`/`initial_vehicles`/`order_mode`，SYSTEM_PROMPT 移除过时
+		// 事实并按运营利润/游戏日对齐目标；观测面指纹未变）。
+		expect(preview.scaffoldHash).toBe("646f3a27d4f2f07d");
 	});
 
 	it("keeps the cost-known fact honest (a live-only model has no price table)", () => {

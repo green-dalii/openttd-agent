@@ -77,12 +77,41 @@ class ExecCore {
 
     /* ---- 入口（BridgeV1.Dispatch 直调；标牌邮箱已废） ---- */
     /* `cargo` >= 0 = 货运线路（带货种与两个**锚点产业**：`indA` 装货侧产方、
-     * `indB` 卸货侧收方）。客运线路 cargo = -1，锚点为空 ⇒ 行为与从前一致。 */
-    function Enqueue(company, job, siteA, fA, siteB, fB, fleet, cargo = -1, indA = -1, indB = -1) {
+     * `indB` 卸货侧收方）。客运线路 cargo = -1，锚点为空 ⇒ 行为与从前一致。
+     * `reqEngine` / `reqVehicles` / `orderMode` 为模型显式参数（#124，解耦 GS 隐性策略）。 */
+    function Enqueue(company, job, siteA, fA, siteB, fB, fleet, cargo = -1, indA = -1, indB = -1, reqEngine = -1, reqVehicles = -1, orderMode = "normal") {
         this._queue.append({ company = company, job = job, siteA = siteA, fA = fA,
                              siteB = siteB, fB = fB, fleet = (fleet == null ? -1 : fleet),
-                             cargo = (cargo == null ? -1 : cargo), indA = indA, indB = indB });
+                             cargo = (cargo == null ? -1 : cargo), indA = indA, indB = indB,
+                             reqEngine = (reqEngine == null ? -1 : reqEngine),
+                             reqVehicles = (reqVehicles == null ? -1 : reqVehicles),
+                             orderMode = (orderMode == null ? "normal" : orderMode) });
         this._gs.ReportExec({ kind = "exec", job = job, stage = "queued" });
+    }
+    function CancelJob(job) {
+        if (job == null || job < 0) return "invalid_job";
+        if (this.IsDoneJob(job)) return "job_already_done";
+        local kept = [];
+        local removedQueued = false;
+        foreach (q in this._queue) {
+            if (q.job == job) { removedQueued = true; continue; }
+            kept.append(q);
+        }
+        this._queue = kept;
+        if (this._job == job && this._stage != "done") {
+            this._doneJobs.append(job);
+            this._job = -1;
+            this._stage = "boot";
+            this._pf = null;
+            this._gs.ReportExec({ kind = "exec", job = job, stage = "cancelled" });
+            return "cancelled_active";
+        }
+        if (removedQueued) {
+            this._doneJobs.append(job);
+            this._gs.ReportExec({ kind = "exec", job = job, stage = "cancelled" });
+            return "cancelled_queued";
+        }
+        return "job_not_found";
     }
     function FleetRequest(job, want) {
         this._fleetReqs.append({ job = job, want = want });
@@ -107,6 +136,9 @@ class ExecCore {
                 siteA = sA, fA = fA, siteB = sB, fB = fB,
                 fleet = this._fleetApplied, cargo = this._cargo,
                 indA = this._indA, indB = this._indB,
+                reqEngine = this._reqEngine,
+                reqVehicles = this._reqVehicles,
+                orderMode = this._reqOrderMode,
             });
         }
         foreach (q in this._queue) {
@@ -115,6 +147,9 @@ class ExecCore {
                 company = q.company, job = q.job,
                 siteA = q.siteA, fA = q.fA, siteB = q.siteB, fB = q.fB,
                 fleet = q.fleet, cargo = q.cargo, indA = q.indA, indB = q.indB,
+                reqEngine = (q.rawin("reqEngine") ? q.reqEngine : -1),
+                reqVehicles = (q.rawin("reqVehicles") ? q.reqVehicles : -1),
+                orderMode = (q.rawin("orderMode") ? q.orderMode : "normal"),
             });
         }
         local doneCopy = [];
@@ -291,6 +326,9 @@ class ExecCore {
             this._freight = (this._cargo >= 0);
             this._indA = (next.indA == null ? -1 : next.indA);
             this._indB = (next.indB == null ? -1 : next.indB);
+            this._reqEngine = (next.rawin("reqEngine") && next.reqEngine != null ? next.reqEngine : -1);
+            this._reqVehicles = (next.rawin("reqVehicles") && next.reqVehicles != null ? next.reqVehicles : -1);
+            this._reqOrderMode = (next.rawin("orderMode") && next.orderMode != null ? next.orderMode : "normal");
             this._radius = -1; this._fleetApplied = next.fleet;
             this._fleetOwned = []; this._fleetWaitAnnounced = "";
             this._routeCargo = -1; this._routeEngine = -1;
@@ -298,12 +336,7 @@ class ExecCore {
             this._roadCur = -1; this._roadSeg = 0; this._roadSegStep = 0;
             this._lastLaid = -1; this._layErr = ""; this._builtRoad = null;
             this._stage = "buildA";
-            local m0 = GSCompanyMode(this._company);
-            if (GSCompanyMode.IsValid()) {
-                local maxLoan = GSCompany.GetMaxLoanAmount();
-                local cur = GSCompany.GetLoanAmount();
-                if (maxLoan > cur) GSCompany.SetLoanAmount(maxLoan);
-            }
+            // #124: loan management is explicit via `set_loan`; ExecCore no longer forces max loan.
             this.Ph("work j" + this._job);
         }
         this._loopSeq++;
@@ -374,6 +407,9 @@ class ExecCore {
     _freight = false; // 当前 job 是不是货运线路
     _indA = -1;       // 装货锚点（产方产业瓦片）
     _indB = -1;       // 卸货锚点（收方产业瓦片）
+    _reqEngine = -1;  // 模型指定的车型 id（#124；-1 = 回退最快可用车型）
+    _reqVehicles = -1; // 模型指定的初始车数（#124；-1 = 客运 3 / 货运 2）
+    _reqOrderMode = "normal"; // "normal" | "full_load_any"（#124）
     _radius = -1;
     _fleetApplied = -1;  // last applied fleet size from a V sign
     _routeCargo = -1;    // 这条线**改装**到的货物 id（set_route_cargo 生效值）
@@ -1062,7 +1098,13 @@ class ExecCore {
             return;
         }
         local cargo = cl.Begin();
-        local engine = this.PickRoadEngine(cargo);
+        local engine = -1;
+        if (this._reqEngine >= 0 && GSEngine.IsValidEngine(this._reqEngine) &&
+            GSEngine.IsBuildable(this._reqEngine) && GSEngine.CanRefitCargo(this._reqEngine, cargo)) {
+            engine = this._reqEngine;
+        } else {
+            engine = this.PickRoadEngine(cargo);
+        }
         if (engine < 0) {
             this.Ph("bus_noeng");
             this._stage = "done";
@@ -1088,14 +1130,18 @@ class ExecCore {
         GSVehicle.RefitVehicle(v, cargo);
         local stA = this._slotA.bp[0];
         local stB = this._slotB.bp[0];
-        GSOrder.AppendOrder(v, stA, GSOrder.OF_NON_STOP_INTERMEDIATE);
+        local flagsA = (this._reqOrderMode == "full_load_any")
+            ? (GSOrder.OF_NON_STOP_INTERMEDIATE | GSOrder.OF_FULL_LOAD_ANY)
+            : GSOrder.OF_NON_STOP_INTERMEDIATE;
+        GSOrder.AppendOrder(v, stA, flagsA);
         GSOrder.AppendOrder(v, stB, GSOrder.OF_NON_STOP_INTERMEDIATE);
         if (!GSVehicle.StartStopVehicle(v)) {
             this.Ph("bus_start_e");
         }
         // Fleet scaling (arena-verified): one bus cannot clear the queue a
-        // healthy route builds; clone to 3 sharing the same orders.
-        for (local i = 1; i < 3; i++) {
+        // healthy route builds; clone to 3 sharing the same orders (or caller's initial_vehicles, #124).
+        local targetVehs = (this._reqVehicles >= 1 && this._reqVehicles <= 20) ? this._reqVehicles : 3;
+        for (local i = 1; i < targetVehs; i++) {
             local cv = GSVehicle.CloneVehicle(this._slotD.bp[0], v, true);
             if (!GSVehicle.IsValidVehicle(cv)) break;
             GSVehicle.StartStopVehicle(cv);
@@ -1109,20 +1155,16 @@ class ExecCore {
     }
 
     /* 货运车（货运 F3）：在车库买一辆**能拉这个货**的公路车，改装，给
-     * A → B → A 的订单，启动。
-     *
-     * 与客运的差别只有三处，其余同款（同样的建站/铺路/车库/订单/启动流程）：
-     *   ① 车型按 `CanRefitCargo(engine, cargo)` 选（不是按客运货）；
-     *   ② 装的车是**这个货**（不是乘客）；
-     *   ③ 车队 2 辆而不是 3 辆：货车一车载重比客车大得多（真机：Balogh
-     *      Coal Truck 载 20 吨），三辆会闲置（要加车随时可以 `set_route_vehicles`）。
-     *
-     * 订单用 `OF_NON_STOP_INTERMEDIATE` 与客运同款：公路车在站上**自动装卸**
-     * （引擎按车站的待运货堆与车辆的载重处理），不需要显式的装卸订单。
-     */
+     * A → B → A 的订单，启动。 */
     function PhaseTruck() {
         local cargo = this._cargo;
-        local engine = this.PickRoadEngine(cargo);
+        local engine = -1;
+        if (this._reqEngine >= 0 && GSEngine.IsValidEngine(this._reqEngine) &&
+            GSEngine.IsBuildable(this._reqEngine) && GSEngine.CanRefitCargo(this._reqEngine, cargo)) {
+            engine = this._reqEngine;
+        } else {
+            engine = this.PickRoadEngine(cargo);
+        }
         if (engine < 0) {
             this.Ph("trk_noeng");
             this._stage = "done";
@@ -1144,10 +1186,14 @@ class ExecCore {
         GSVehicle.RefitVehicle(v, cargo);
         local stA = this._slotA.bp[0];
         local stB = this._slotB.bp[0];
-        GSOrder.AppendOrder(v, stA, GSOrder.OF_NON_STOP_INTERMEDIATE);
+        local flagsA = (this._reqOrderMode == "full_load_any")
+            ? (GSOrder.OF_NON_STOP_INTERMEDIATE | GSOrder.OF_FULL_LOAD_ANY)
+            : GSOrder.OF_NON_STOP_INTERMEDIATE;
+        GSOrder.AppendOrder(v, stA, flagsA);
         GSOrder.AppendOrder(v, stB, GSOrder.OF_NON_STOP_INTERMEDIATE);
         if (!GSVehicle.StartStopVehicle(v)) this.Ph("trk_start_e");
-        for (local i = 1; i < 2; i++) {
+        local targetVehs = (this._reqVehicles >= 1 && this._reqVehicles <= 20) ? this._reqVehicles : 2;
+        for (local i = 1; i < targetVehs; i++) {
             local cv = GSVehicle.CloneVehicle(this._slotD.bp[0], v, true);
             if (!GSVehicle.IsValidVehicle(cv)) break;
             GSVehicle.StartStopVehicle(cv);
@@ -3981,6 +4027,27 @@ class BridgeV1 extends GSController {
             this.AddVehicles(obj);
         } else if (cmd == "retire_route") {
             this.RetireRoute(obj);
+        } else if (cmd == "set_loan") {
+            this.SetLoan(obj);
+        } else if (cmd == "cancel_job") {
+            local ans_id = obj.rawin("id") ? obj["id"] : -1;
+            local job = obj.rawin("job") ? obj["job"] : -1;
+            if (this._core == null) {
+                if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = false, reason = "executor core not ready" });
+                else GSAdmin.Send({ kind = "err", cmd = "cancel_job", reason = "executor core not ready" });
+            } else {
+                local status = this._core.CancelJob(job);
+                local ok = (status == "cancelled_active" || status == "cancelled_queued");
+                if (ans_id >= 0) {
+                    GSAdmin.Send({ kind = "answer", id = ans_id, ok = ok,
+                                   reason = (ok ? null : status),
+                                   data = { job = job, status = status } });
+                } else if (ok) {
+                    GSAdmin.Send({ kind = "ack", cmd = "cancel_job", job = job, status = status });
+                } else {
+                    GSAdmin.Send({ kind = "err", cmd = "cancel_job", job = job, reason = status });
+                }
+            }
         } else if (cmd == "blueprint") {
             // 邮箱已废（P1-1a）：标牌中继被 ExecCore 直调取代。明确拒绝而不是假装成功。
             GSAdmin.Send({ kind = "err", cmd = "blueprint",
@@ -4068,8 +4135,10 @@ class BridgeV1 extends GSController {
         rec.rawset("tA", tA);
         rec.rawset("tB", tB);
         this._routes.rawset(job_str, rec);
-        if (siteD != null) this._core.Enqueue(exec, job, tA, fA, tB, fB, -1);
-        else this._core.Enqueue(exec, job, tA, fA, tB, fB, -1);
+        local reqEngine = obj.rawin("engine") ? obj["engine"] : -1;
+        local reqVehicles = obj.rawin("initial_vehicles") ? obj["initial_vehicles"] : -1;
+        local orderMode = obj.rawin("order_mode") ? obj["order_mode"] : "normal";
+        this._core.Enqueue(exec, job, tA, fA, tB, fB, -1, -1, -1, -1, reqEngine, reqVehicles, orderMode);
         GSAdmin.Send({ kind = "ack", cmd = "build_bus_route", job = job,
                        townA = townA, townB = townB, popA = GSTown.GetPopulation(townA),
                        popB = GSTown.GetPopulation(townB),
@@ -4266,9 +4335,12 @@ class BridgeV1 extends GSController {
         this._freight_seq++;
         local job_str = "" + job;
         this._lastJob = job;
+        local reqEngine = obj.rawin("engine") ? obj["engine"] : -1;
+        local reqVehicles = obj.rawin("initial_vehicles") ? obj["initial_vehicles"] : -1;
+        local orderMode = obj.rawin("order_mode") ? obj["order_mode"] : "normal";
         // 站址由 ExecCore 按引擎规则扫（同一套 `FreightSite`）：GS 这里只做
         // **可行性预检**，建站时再扫一次是为了换一个建得成的站址。
-        this._core.Enqueue(exec, job, -1, -1, -1, -1, -1, cargo, indA, indB);
+        this._core.Enqueue(exec, job, -1, -1, -1, -1, -1, cargo, indA, indB, reqEngine, reqVehicles, orderMode);
         // 登记端点瓦片：**没有它，这条线就不会出现在 route-stats 里**（看板的线路表
         // 与决策上下文的线路事实都读那个事件）⇒ 货运线会"建成了却看不见"。
         if (this._routes == null) this._routes = {};
@@ -4368,6 +4440,51 @@ class BridgeV1 extends GSController {
                        queued = 1,
                        note = "retirement requested; the core sells the route's vehicles "
                             + "once they are parked in a depot" });
+    }
+
+    /* 显式融资原语（#124）：模型主动调节公司贷款，取代 ExecCore 强制满额借款。 */
+    function SetLoan(obj) {
+        local ans_id = obj.rawin("id") ? obj["id"] : -1;
+        local exec = obj.rawin("company") ? obj["company"] : 0;
+        if (!obj.rawin("amount")) {
+            if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = false, reason = "amount is required" });
+            else GSAdmin.Send({ kind = "err", cmd = "set_loan", reason = "amount is required" });
+            return;
+        }
+        local amount = obj["amount"];
+        local mode = GSCompanyMode(exec);
+        if (!GSCompanyMode.IsValid()) {
+            if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = false, reason = "invalid company " + exec });
+            else GSAdmin.Send({ kind = "err", cmd = "set_loan", reason = "invalid company " + exec });
+            return;
+        }
+        local maxLoan = GSCompany.GetMaxLoanAmount();
+        local interval = GSCompany.GetLoanInterval();
+        if (amount < 0 || amount > maxLoan) {
+            local why = "amount " + amount + " out of range [0, " + maxLoan + "]";
+            if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = false, reason = why, data = { maxLoan = maxLoan, loanInterval = interval } });
+            else GSAdmin.Send({ kind = "err", cmd = "set_loan", reason = why });
+            return;
+        }
+        if (interval > 0 && (amount % interval) != 0) {
+            local why = "amount " + amount + " must be a multiple of loan interval " + interval;
+            if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = false, reason = why, data = { maxLoan = maxLoan, loanInterval = interval } });
+            else GSAdmin.Send({ kind = "err", cmd = "set_loan", reason = why });
+            return;
+        }
+        local ok = GSCompany.SetLoanAmount(amount);
+        local curLoan = GSCompany.GetLoanAmount();
+        local money = GSCompany.GetBankBalance(exec);
+        if (!ok) {
+            local errStr = GSError.GetLastErrorString();
+            local why = (errStr != null && errStr != "") ? errStr : "SetLoanAmount failed";
+            if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = false, reason = why, data = { company = exec, loan = curLoan, money = money, maxLoan = maxLoan, loanInterval = interval } });
+            else GSAdmin.Send({ kind = "err", cmd = "set_loan", reason = why });
+            return;
+        }
+        local payload = { company = exec, loan = curLoan, money = money, maxLoan = maxLoan, loanInterval = interval };
+        if (ans_id >= 0) GSAdmin.Send({ kind = "answer", id = ans_id, ok = true, data = payload });
+        else GSAdmin.Send({ kind = "ack", cmd = "set_loan", company = exec, loan = curLoan, money = money });
     }
 
     function AddVehicles(obj) {

@@ -448,6 +448,9 @@ describe("createTools", () => {
 			"set_route_engine",
 			// M3-2a：运输公司最有后果的动词之一——关掉一条正在亏钱的线路
 			"retire_route",
+			// Phase 2a (#124)：显式融资与队列取消原语
+			"set_loan",
+			"cancel_job",
 			// M4a：按需检索自己过往的观测（"记忆有没有被用"的唯一测量入口）
 			"recall",
 			"set_pause",

@@ -71,6 +71,8 @@ describe("createAgent", () => {
 			"set_route_cargo",
 			"set_route_engine",
 			"retire_route",
+			"set_loan",
+			"cancel_job",
 			"recall",
 			"set_pause",
 			"capabilities",

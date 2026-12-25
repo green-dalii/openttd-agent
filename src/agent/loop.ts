@@ -122,7 +122,11 @@ export async function runDecision(
 		// 货运 F1：货种目录（谁产谁收）与产业坐标也一起走 —— 一条货运线路就是
 		// "哪座矿 → 哪座厂"，**没有坐标就选不了线路**，而"谁要煤"是引擎按
 		// 集货区算出来的事实，模型看不见就只能猜。
-		...(facts.cargoTotals.length > 0 || facts.industries.length > 0
+		...(facts.cargoTotals.length > 0 ||
+		facts.industries.length > 0 ||
+		facts.cargoCatalog.length > 0 ||
+		facts.industrySites.length > 0 ||
+		facts.freightLinks.length > 0
 			? {
 					cargo: {
 						totals: facts.cargoTotals,

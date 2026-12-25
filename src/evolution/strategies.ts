@@ -69,6 +69,8 @@ export const STRATEGY_ACTIONS = [
 	"set_route_cargo",
 	"set_route_engine",
 	"retire_route",
+	"set_loan",
+	"cancel_job",
 	"set_pause",
 ] as const;
 

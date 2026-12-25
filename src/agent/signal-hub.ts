@@ -167,6 +167,8 @@ const COMMAND_REFUSALS = new Set([
 	"set_route_vehicles",
 	"add_vehicles",
 	"retire_route",
+	"set_loan",
+	"cancel_job",
 ]);
 
 export function makeSignalHub(refs: SignalHubRefs): SignalHub {

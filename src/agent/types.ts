@@ -9,6 +9,7 @@
 
 import type { RouteStats } from "../types.js";
 import type { WorldSnapshot } from "../game/world-state.js";
+import type { FreightAttributionResult } from "./freight-attribution.js";
 
 /** Outbound command channel the tools use (implemented by AdminClient). */
 export interface CommandSink {
@@ -50,6 +51,12 @@ export interface AgentDeps {
 	 * success ("a tool that always says yes destroys learning").
 	 */
 	routeStats?: () => RouteStats[];
+	/**
+	 * Online per-route freight delivery attribution (`hub.getFreightAttribution()`, #124).
+	 * Allows `inspect_route` and `decision-context` to report attributed freight
+	 * deliveries during the run rather than only after finalization.
+	 */
+	freightAttribution?: () => FreightAttributionResult;
 	/**
 	 * 按需检索这一局的记忆快照（M4a，SPEC §10.89）。
 	 *

@@ -101,7 +101,9 @@ export interface DecisionLoopCtx {
 	 * starts. The runner knows it (it owns the prebuilt scenario), the decision
 	 * loop does not - so the runner supplies it.
 	 */
-	measurementWindow(): { scoredFromGameDay: number | null; windowOpened: boolean };
+	measurementWindow(): { scoredFromGameDay: number | null; windowOpened: boolean; deliveredAtReady?: number | null };
+	/** Optional live operating-profit reading for the score block (#124). */
+	operatingProfit?: () => number | null;
 	/**
 	 * Run-level `job -> command` pairs (D3a/S4): which command ordered each
 	 * job, so an executor phase can be joined back to the decision that
@@ -141,6 +143,8 @@ function scoreFactOf(ctx: DecisionLoopCtx, elapsedGameDays: number | null): Scor
 	const win = ctx.measurementWindow();
 	return projectScore({
 		deliveredTotal: company?.deliveredRun?.total ?? null,
+		deliveredAtReady: win.deliveredAtReady ?? null,
+		...(ctx.operatingProfit ? { operatingProfit: ctx.operatingProfit() } : {}),
 		elapsedGameDays,
 		horizonDays: ctx.opts.episode?.plan.horizonDays ?? null,
 		scoredFromGameDay: win.scoredFromGameDay,

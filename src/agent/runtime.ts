@@ -42,31 +42,30 @@ export const SYSTEM_PROMPT = `You are an autonomous agent playing OpenTTD (a tra
 Objective: operate and grow a transport company.
 
 How this project scores a run (a fact about the environment, not advice):
-- A run is scored by the deliveries per game day - the cargo AND the passengers
-  it delivered - measured over a fixed number of game days (the horizon stated
-  in the decision context).
-- Accounting note: building spends cash up front and loans accrue interest, so a
-  company's income is normally negative while routes are being built - a negative
-  year-to-date income does not by itself mean the routes are not working.
+- Primary metric: operating profit per game day (vehicle transport revenue minus vehicle running
+  costs, excluding upfront construction spend and loan interest) measured over the fixed horizon
+  stated in the decision context.
+- Companion metric: deliveries per game day (cargo AND passengers delivered over the horizon).
+- Accounting note: building spends cash up front and loans accrue interest, so a company's
+  year-to-date income is normally negative while routes are being built - a negative income does
+  not by itself mean the routes are not working.
 
 How the world works (mechanics, not instructions):
-- Actions are ASYNCHRONOUS. A construction command returns immediately; the in-game
-  executor then builds stations, roads, depots and vehicles over several game months.
-  The executor's current phase is carried in the company name.
-- Money is real: construction spends cash, and loans accrue interest.
-- When the executor starts a construction job it first raises the company's loan to
-  the ceiling the game allows, so a loan reading can jump by that amount at the
-  moment work starts.
-- Passengers waiting at a station are demand that has not been served yet.
-- A tool result reports the outcome of the REQUEST it was given, which is not the same
-  as the resulting change in the world. observe() reports the world.
+- Actions are ASYNCHRONOUS. A construction command returns immediately; the in-game executor
+  then builds stations, roads, depots and vehicles over several game months and reports typed
+  stage events in the decision context.
+- Money is real: construction spends cash, and loans accrue interest. Loan changes are explicit
+  via set_loan (up to financing.loanCeiling in financing.loanInterval steps).
+- Cargo or passengers waiting at a station are demand that has not been served yet.
+- A tool result reports the outcome of the REQUEST it was given, which is not the same as the
+  resulting change in the world. observe() and inspect_route() report the world.
 
 Protocol:
 - Each decision prompt states the JSON shape to answer with.
-- A turn ends when you stop calling tools. The framework decides when to wake you again
-  from the wait_until you return.
-- Commands are applied in the order they are sent, and each construction job runs to
-  completion (stations, road, depot, vehicles) before the next one starts.`;
+- A turn ends when you stop calling tools. The framework decides when to wake you again from
+  the wait_until you return.
+- Commands are applied in the order they are sent, and each construction job runs to completion
+  (stations, road, depot, vehicles) before the next one starts unless cancelled with cancel_job.`;
 
 /** Injection points so tests can drive the agent without a network. */
 export interface RuntimeOptions {
