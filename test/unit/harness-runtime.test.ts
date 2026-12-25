@@ -273,18 +273,17 @@ describe("createHarnessRuntime", () => {
 });
 
 describe("harnessEnabled", () => {
-	it("is off unless explicitly switched on", () => {
-		// Default off is the rollback guarantee: an unset env var must never
-		// change which backend runs (docs/HARNESS-MIGRATION.md §6).
-		expect(harnessEnabled({})).toBe(false);
-		expect(harnessEnabled({ AGENT_HARNESS: "" })).toBe(false);
-		expect(harnessEnabled({ AGENT_HARNESS: "0" })).toBe(false);
-		expect(harnessEnabled({ AGENT_HARNESS: "true" })).toBe(false);
-	});
-
-	it("turns on for exactly \"1\"", () => {
+	it("is on by default after Phase 2b convergence (#125 / D-A4)", () => {
+		expect(harnessEnabled({})).toBe(true);
+		expect(harnessEnabled({ AGENT_HARNESS: "" })).toBe(true);
 		expect(harnessEnabled({ AGENT_HARNESS: "1" })).toBe(true);
 		expect(harnessEnabled({ AGENT_HARNESS: " 1 " })).toBe(true);
+	});
+
+	it("turns off when explicitly opted out (0 / false / off)", () => {
+		expect(harnessEnabled({ AGENT_HARNESS: "0" })).toBe(false);
+		expect(harnessEnabled({ AGENT_HARNESS: "false" })).toBe(false);
+		expect(harnessEnabled({ AGENT_HARNESS: "off" })).toBe(false);
 	});
 });
 

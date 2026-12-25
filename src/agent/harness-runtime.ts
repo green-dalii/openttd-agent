@@ -20,7 +20,7 @@ import type {
 	JsonlSessionRepo as JsonlSessionRepoType,
 	ThinkingLevel,
 } from "@earendil-works/pi-agent-core";
-import type { Model, Models } from "@earendil-works/pi-ai";
+import type { Model, Models, SimpleStreamOptions, ThinkingBudgets } from "@earendil-works/pi-ai";
 import { NodeExecutionEnv } from "@earendil-works/pi-agent-core/node";
 import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/pi-agent-core/harness/context";
 import type { Context } from "@earendil-works/pi-agent-core/harness/context";
@@ -37,16 +37,16 @@ import { harnessEventToAgentEvents, type AgentEventLike } from "./harness-events
 export const HARNESS_LANE_NAME = "agent";
 
 /**
- * Is the harness backend on? `AGENT_HARNESS=1` enables it; anything else (or
- * unset) keeps the historical bare-Agent path.
+ * Is the harness backend on?
  *
- * Deliberately not part of the scaffold knobs: the backend must NOT change what
- * the model sees, so it must not enter the scaffold fingerprint. It is a
- * plumbing switch, and its only job is to make the migration reversible by
- * configuration (docs/HARNESS-MIGRATION.md §6).
+ * Phase 2b (#125, D-A4): converged on `AgentHarness` as the default backend.
+ * Set `AGENT_HARNESS=0` (or `false` / `off`) to explicitly opt out to the legacy
+ * bare-Agent path for rollback or differential debugging.
  */
 export function harnessEnabled(env: Record<string, string | undefined>): boolean {
-	return (env.AGENT_HARNESS ?? "").trim() === "1";
+	const raw = (env.AGENT_HARNESS ?? "").trim().toLowerCase();
+	if (raw === "0" || raw === "false" || raw === "off") return false;
+	return true;
 }
 
 export interface HarnessRuntimeOptions {
@@ -61,6 +61,10 @@ export interface HarnessRuntimeOptions {
 	tools: readonly AgentTool<TSchema, ActionResult>[];
 	maxToolCallsPerDecision: number;
 	thinkingLevel: ThinkingLevel;
+	/** Optional per-level thinking token budgets (parity with bare Agent, #125). */
+	thinkingBudgets?: ThinkingBudgets;
+	/** Provider prompt-cache retention hint (default "short" for KV prefix reuse, #125). */
+	cacheRetention?: SimpleStreamOptions["cacheRetention"];
 	/** Pruning + lessons/score injection (same function the bare Agent path uses). */
 	transformContext?: (messages: AgentMessage[]) => Promise<AgentMessage[]>;
 	/** Fired after each tool call, exactly like the bare path's `afterToolCall`. */
@@ -115,16 +119,28 @@ export async function createHarnessRuntime(opts: HarnessRuntimeOptions): Promise
 	const harnessTools = toHarnessTools<undefined, ActionResult>(opts.tools);
 
 	const canceller = withCancel(BACKGROUND_CONTEXT);
+	const modelsWithBudgets: Models = opts.thinkingBudgets
+		? (Object.assign(Object.create(Object.getPrototypeOf(opts.models)), opts.models, {
+				streamSimple: (model: Model<string>, context: unknown, options: Record<string, unknown> = {}) =>
+					opts.models.streamSimple(model as never, context as never, {
+						...options,
+						thinkingBudgets: opts.thinkingBudgets,
+					} as never),
+			}) as Models)
+		: opts.models;
 
 	const { harness } = await AgentHarness.create<undefined>(
 		{
 			session,
-			models: opts.models,
+			models: modelsWithBudgets,
 			model: opts.model,
 			systemPrompt: opts.systemPrompt,
 			thinkingLevel: opts.thinkingLevel,
 			tools: harnessTools,
 			activeToolNames: opts.tools.map((t) => t.name),
+			streamOptions: {
+				cacheRetention: opts.cacheRetention ?? "short",
+			},
 			// Verified: the harness ignores per-tool `executionMode`; ordering comes
 			// from here. Writes must stay FIFO (SPEC §10.39).
 			toolExecution: "sequential",
@@ -220,7 +236,8 @@ export async function createHarnessRuntime(opts: HarnessRuntimeOptions): Promise
 		getBudgetBlocks: () => budget.blocked,
 		getPayloadDigest: () => ({ payloadHash, payloadShapeHash, payloadCount }),
 		close: async () => {
-			await harness.close(canceller.context);
+			canceller.cancel("harness runtime closed");
+			await harness.close(BACKGROUND_CONTEXT);
 		},
 	};
 }

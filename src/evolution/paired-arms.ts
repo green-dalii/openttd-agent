@@ -389,9 +389,14 @@ function runExclusionId(m: GameMetric): MetricExclusionId | null {
 function regimeDifference(a: GameMetric, b: GameMetric): string | null {
 	const ma = (a.manifest ?? {}) as Record<string, unknown>;
 	const mb = (b.manifest ?? {}) as Record<string, unknown>;
+	// Note (#125): `payloadShapeHash` is intentionally excluded from cross-arm
+	// memory A/B regime checks because the treatment arm injects a memory prefix
+	// into the first request while control does not; comparing `payloadShapeHash`
+	// across arms falsely voided every memory A/B pair under AgentHarness.
+	// `scaffoldHash` (prompt + tool schemas) and `observationShapeHash` remain
+	// strictly enforced across arms.
 	const fields: Array<[string, string]> = [
 		["scaffoldHash", "scaffold"],
-		["payloadShapeHash", "payload shape"],
 		["observationShapeHash", "observation shape"],
 		["cadenceDays", "decision cadence"],
 		["decisionBudget", "action budget"],

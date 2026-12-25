@@ -26,7 +26,13 @@ export function toHarnessTools<TContext extends object | undefined, TDetails>(
 ): AgentHarnessTool<TContext, TSchema, TDetails>[] {
 	return tools.map((tool) => ({
 		...tool,
-		execute: async (toolCallId: string, params: never, onUpdate: never) =>
-			tool.execute(toolCallId, params, undefined, onUpdate),
+		execute: async (
+			toolCallId: string,
+			params: never,
+			onUpdate: never,
+			_toolContext: unknown,
+			_invocation: unknown,
+			context?: { abortSignal?: AbortSignal },
+		) => tool.execute(toolCallId, params, context?.abortSignal, onUpdate),
 	})) as AgentHarnessTool<TContext, TSchema, TDetails>[];
 }

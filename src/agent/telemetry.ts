@@ -455,6 +455,19 @@ export class Telemetry {
 					);
 					break;
 				}
+				case "retry_end": {
+					const e = ev as { success?: boolean; attempt?: number; finalError?: string };
+					if (e.success === true) {
+						this.noteProviderRecovered();
+					} else {
+						this.totalsFaults += 1;
+						this.pushRuntimeIssue(
+							"fault",
+							`retry exhausted after attempt ${e.attempt ?? "?"}: ${e.finalError ?? "provider error"}`,
+						);
+					}
+					break;
+				}
 				case "fault": {
 					// Harness `fault` / `handler_error`: the runtime itself broke.
 					this.totalsFaults += 1;

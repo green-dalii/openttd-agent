@@ -62,6 +62,15 @@ export function harnessEventToAgentEvents(ev: HarnessEventLike): AgentEventLike[
 					message: ev.errorMessage,
 				},
 			];
+		case "retry_end":
+			return [
+				{
+					type: "retry_end",
+					attempt: ev.attempt,
+					success: ev.success === true,
+					finalError: typeof ev.finalError === "string" ? ev.finalError : undefined,
+				},
+			];
 		case "fault":
 			return [{ type: "fault", code: ev.code, message: ev.message }];
 		case "handler_error":

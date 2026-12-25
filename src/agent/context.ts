@@ -46,43 +46,50 @@ export function pruningTransformContext(
 	opts: PruningOptions = {},
 ): (messages: AgentMessage[]) => Promise<AgentMessage[]> {
 	const keepRecent = opts.keepRecent ?? 40;
+	const maxTokens = opts.maxContextTokens ?? 0;
+	// Freeze the opening memory + score-history block ONCE per episode so:
+	// (1) the provider KV prefix cache is never invalidated by mid-run drift,
+	// (2) synchronous disk reads (scoreHistoryProvider) never repeat per turn,
+	// (3) score history + lessons merge into ONE prefix user message instead of
+	//     stacking consecutive user reminders (#125).
+	let reminderResolved = false;
+	let frozenReminder: AgentMessage | null = null;
+
 	return async (messages: AgentMessage[]): Promise<AgentMessage[]> => {
-		const lessons = opts.lessonsProvider ? await opts.lessonsProvider() : [];
-		const scoreHistory = opts.scoreHistoryProvider ? await opts.scoreHistoryProvider() : null;
-		// PR-1: the world must not be read twice. The stale copies of the world
-		// in the transcript (the old prompts' facts blocks and the old observe
-		// dumps) are the world a second time (measured: 8.9k chars each, kept
-		// forever) ⇒ they are reduced BEFORE the window and the budget see them.
-		const deduped = pruneStaleWorldDumps(messages);
-		// Keep the tail. D2/S2: there is no pinned observation any more - the
-		// world snapshot used to be appended as a `game_observation` message that
-		// never reached the model, while the audit trail recorded the same
-		// snapshot. The prompt carries the facts, and it is in the tail.
-		//
-		// **切点必须落在一次决策的开头**（D149）：否则窗口可能从一个 toolResult
-		// 开始（它的 tool_use 已被切掉）⇒ provider 直接拒绝整个请求（400
-		// "tool result's tool id … not found"）⇒ 那一轮**没有产出计划**。
-		const windowed = windowAtDecisionBoundary(deduped, keepRecent);
-		const recent =
-			windowed.length === deduped.length ? deduped : windowed;
-		// The token budget is applied **after** the message window: the window says
-		// "how much history", the budget says "how many tokens" — the window alone
-		// does not bound the cost (a single message can carry 5k tokens).
-		const budgeted = trimToTokenBudget(recent, opts.maxContextTokens ?? 0);
-		const reminders: AgentMessage[] = [];
-		// The agent's own trajectory first (S5): the most concrete self-assessment
-		// fact there is. Facts only - no verdict about them.
-		if (scoreHistory) {
-			reminders.push({ role: "user", content: scoreHistory } as AgentMessage);
+		if (!reminderResolved) {
+			const lessons = opts.lessonsProvider ? await opts.lessonsProvider() : [];
+			const scoreHistory = opts.scoreHistoryProvider ? await opts.scoreHistoryProvider() : null;
+			const parts: string[] = [];
+			if (scoreHistory) parts.push(scoreHistory);
+			if (lessons.length > 0) {
+				parts.push(`Recorded outcomes from your own previous games:\n- ${lessons.join("\n- ")}`);
+			}
+			frozenReminder =
+				parts.length > 0 ? ({ role: "user", content: parts.join("\n\n") } as AgentMessage) : null;
+			reminderResolved = true;
 		}
-		if (lessons.length > 0) {
-			reminders.push({
-				role: "user",
-				content: `Recorded outcomes from your own previous games:\n- ${lessons.join("\n- ")}`,
-			} as AgentMessage);
+
+		// Append-only KV-cache preservation (#125):
+		// While the conversation fits within both `keepRecent` and `maxContextTokens`,
+		// leave all prior messages byte-identical so the provider reuses its KV prefix
+		// cache across turns. Run checkpoint compaction (`pruneStaleWorldDumps` +
+		// boundary window + token trim) ONLY when an overflow actually occurs.
+		const overCount = keepRecent > 0 && messages.length > keepRecent;
+		const totalTokens =
+			maxTokens > 0 ? messages.reduce((sum, m) => sum + estimateTokens(m), 0) : 0;
+		const overTokens = maxTokens > 0 && totalTokens > maxTokens;
+
+		let body: AgentMessage[];
+		if (!overCount && !overTokens) {
+			body = messages;
+		} else {
+			const deduped = pruneStaleWorldDumps(messages);
+			const windowed = windowAtDecisionBoundary(deduped, keepRecent);
+			const recent = windowed.length === deduped.length ? deduped : windowed;
+			body = trimToTokenBudget(recent, maxTokens);
 		}
-		if (reminders.length === 0) return budgeted;
-		return [...reminders, ...budgeted];
+		if (!frozenReminder) return body;
+		return [frozenReminder, ...body];
 	};
 }
 

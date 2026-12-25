@@ -1066,13 +1066,28 @@ async function runEpisode(
 	// here (rather than per LLM call) keeps the injected set stable for the whole
 	// run, and `setMemoryInjected` records what was ACTUALLY injected - that count
 	// is the independent variable of the M3 "with/without lessons" experiment.
+	// Precompute opening score history ONCE at episode start (no per-turn synchronous
+	// readMetrics() disk I/O and immutable KV prefix across decisions, #125).
+	const openingScoreHistory: string | null = (() => {
+		if (opts.injectMemory === false) return null;
+		const history = pastRunScores(readMetrics(cfg.dataDir), {
+			scenario: opts.scenario === "prebuilt" ? "prebuilt" : "freeform",
+			horizonDays: opts.gameDays ?? null,
+			sinceMs: runStartedAtMs,
+			limit: 10,
+		});
+		const text = renderScoreHistory(history);
+		if (text) console.log(`[agent] score history injected (${history.runs.length} comparable run(s))`);
+		return text;
+	})();
+
 	const transformContext = pruningTransformContext({
 		keepRecent: 40,
 		// The context budget (S6 knob): 0 = the legacy "last 40 messages" window,
 		// which does **not** bound the cost (one observe payload is thousands of
 		// tokens ⇒ 87-108k per request ⇒ 650-830k per run).
 		maxContextTokens: scaffold.contextBudgetTokens,
-		// C-1: route facts from PREVIOUS games join the injected context
+		// C-1: route features from PREVIOUS games join the injected context
 		// (snapshot taken once at boot - same stable-set semantics as memory,
 		// which is the M3 experiment's independent variable).
 		// 存在性事实（ADR §10.74 决策 4）：注入的是"选中的那几条"，而库里可能还有更多。
@@ -1091,23 +1106,9 @@ async function runEpisode(
 					: []),
 			];
 		},
-		// S5: the agent's own measured scores in earlier comparable games.
-		// Facts (numbers + the conditions they were measured under), never a
-		// verdict. OFF in the control arm like every other cross-game memory:
-		// `--no-memory` must mean "no memory at all", or the A/B is void.
-		scoreHistoryProvider: () => {
-			if (opts.injectMemory === false) return null;
-			const history = pastRunScores(readMetrics(cfg.dataDir), {
-				scenario: opts.scenario === "prebuilt" ? "prebuilt" : "freeform",
-				horizonDays: opts.gameDays ?? null,
-				sinceMs: runStartedAtMs,
-				limit: 10,
-			});
-			const text = renderScoreHistory(history);
-			if (text) console.log(`[agent] score history injected (${history.runs.length} comparable run(s))`);
-		return text;
-	},
-});
+		// S5: frozen at episode start (immutable prefix, zero per-turn disk I/O, #125).
+		scoreHistoryProvider: () => openingScoreHistory,
+	});
 
 	// --- brain backend (D6a) ---
 	// Two interchangeable backends, same scaffold:

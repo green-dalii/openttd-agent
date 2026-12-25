@@ -144,20 +144,27 @@ describe("B2: 页面起一局", () => {
 		expect(captured.length, "非法旋钮竟然启动了游戏进程").toBe(0);
 	});
 
-	it("harness 后端在进程未启用时不可选（harness 默认关的不变量）", async () => {
+	it("harness 后端在进程显式关闭（AGENT_HARNESS=0）时不可选（#125）", async () => {
+		const prev = process.env.AGENT_HARNESS;
+		process.env.AGENT_HARNESS = "0";
 		const dir = mkdtempSync(join(tmpdir(), "b2-harness-"));
 		saveProvider(dir);
-		const { captured } = await withServe(dir, async (handle) => {
-			let problems: { code: string; hint: string }[] = [];
-			try {
-				await handle.supervisor.start("agent", { backend: "harness" });
-			} catch (e) {
-				problems = (e as { problems?: { code: string; hint: string }[] }).problems ?? [];
-			}
-			expect(problems.length).toBeGreaterThan(0);
-			expect(problems[0]!.hint).toContain("AGENT_HARNESS=1");
-		});
-		expect(captured.length, "harness 不该被页面偷偷打开").toBe(0);
+		try {
+			const { captured } = await withServe(dir, async (handle) => {
+				let problems: { code: string; hint: string }[] = [];
+				try {
+					await handle.supervisor.start("agent", { backend: "harness" });
+				} catch (e) {
+					problems = (e as { problems?: { code: string; hint: string }[] }).problems ?? [];
+				}
+				expect(problems.length).toBeGreaterThan(0);
+				expect(problems[0]!.hint).toContain("AGENT_HARNESS=1");
+			});
+			expect(captured.length, "harness 不该被页面偷偷打开").toBe(0);
+		} finally {
+			if (prev === undefined) delete process.env.AGENT_HARNESS;
+			else process.env.AGENT_HARNESS = prev;
+		}
 	});
 
 	it("无价目表的模型上设花费上限 → 启动前被拒（run-budget 的规则）", async () => {
