@@ -560,6 +560,20 @@
             </template>
           </section>
 
+          <div class="token-stack-wrap" x-show="tokenBarSegments().length">
+            <div class="token-stack" role="img" aria-label="Token composition">
+              <template x-for="seg in tokenBarSegments()" :key="'ts-' + seg.label">
+                <i :style="'width:' + seg.pct + '%;background:' + seg.color"
+                   :title="seg.label + ': ' + seg.text + ' (' + seg.pctText + ')'"></i>
+              </template>
+            </div>
+            <div class="mix-legend">
+              <template x-for="seg in tokenBarSegments()" :key="'tl-' + seg.label">
+                <span><i :style="'background:' + seg.color"></i><span x-text="seg.label + ' ' + seg.pctText"></span></span>
+              </template>
+            </div>
+          </div>
+
           <div class="grid two">
             <div>
               <h3>Run</h3>
@@ -693,31 +707,43 @@
           </label>
         </div>
       </div>
-      <ol class="steps">
-        <template x-for="s in steps()" :key="`${s.turn}-${s.kind}-${s.tool || s.model || ''}`">
-          <li class="step" :class="s.kind === 'tool' ? (s.ok ? 'tool-ok' : 'tool-bad') : 'msg'">
-            <div class="step-head">
-              <span class="badge" :class="s.kind === 'tool' && s.ok === false ? 'bad' : ''"
-                    x-text="s.kind === 'tool' ? 'tool' : 'LLM'"></span>
-              <span class="badge" x-text="`turn ${s.turn}`"></span>
-              <span class="step-title" x-text="stepTitle(s)"></span>
-              <span class="dim" x-show="s.durationMs !== undefined" x-text="$fmt.duration(s.durationMs)"></span>
-              <span class="dim" x-show="s.usage"
-                    x-text="s.usage ? `${$fmt.tok(s.usage.totalTokens)} tok · ${$fmt.costKnown(s.usage.costTotal, s.usage.costKnown)}` : ''"></span>
-            </div>
-            <template x-if="s.thinking">
-              <details class="think"><summary>reasoning</summary><pre x-text="s.thinking"></pre></details>
-            </template>
-            <div class="step-text" x-show="s.text" x-text="s.text"></div>
-            <template x-if="stepRaw && s.args !== undefined">
-              <details open><summary>args</summary><pre x-text="JSON.stringify(s.args, null, 2)"></pre></details>
-            </template>
-            <template x-if="stepRaw && s.data">
-              <details open><summary>result</summary><pre x-text="JSON.stringify(s.data, null, 2)"></pre></details>
-            </template>
-          </li>
+      <div class="step-groups">
+        <template x-for="g in stepGroups()" :key="'sg-' + g.turn">
+          <details class="step-group" :open="g.isLatest">
+            <summary class="step-group-head">
+              <span class="mono" x-text="'Turn ' + g.turn"></span>
+              <span class="dim" x-text="g.count + ' step(s)'"></span>
+              <span class="badge bad" x-show="g.failures > 0" x-text="g.failures + ' failed'"></span>
+              <span class="dim" x-show="g.tokens > 0" x-text="$fmt.tok(g.tokens) + ' tok'"></span>
+              <span class="dim" x-show="g.durationMs > 0" x-text="$fmt.duration(g.durationMs)"></span>
+            </summary>
+            <ol class="steps">
+              <template x-for="s in g.steps" :key="`${s.turn}-${s.kind}-${s.tool || s.model || ''}-${s.ts || ''}`">
+                <li class="step" :class="s.kind === 'tool' ? (s.ok ? 'tool-ok' : 'tool-bad') : 'msg'">
+                  <div class="step-head">
+                    <span class="badge" :class="s.kind === 'tool' && s.ok === false ? 'bad' : ''"
+                          x-text="s.kind === 'tool' ? 'tool' : 'LLM'"></span>
+                    <span class="step-title" x-text="stepTitle(s)"></span>
+                    <span class="dim" x-show="s.durationMs !== undefined" x-text="$fmt.duration(s.durationMs)"></span>
+                    <span class="dim" x-show="s.usage"
+                          x-text="s.usage ? `${$fmt.tok(s.usage.totalTokens)} tok · ${$fmt.costKnown(s.usage.costTotal, s.usage.costKnown)}` : ''"></span>
+                  </div>
+                  <template x-if="s.thinking">
+                    <details class="think"><summary>reasoning</summary><pre x-text="s.thinking"></pre></details>
+                  </template>
+                  <div class="step-text" x-show="s.text" x-text="s.text"></div>
+                  <template x-if="stepRaw && s.args !== undefined">
+                    <details open><summary>args</summary><pre x-text="JSON.stringify(s.args, null, 2)"></pre></details>
+                  </template>
+                  <template x-if="stepRaw && s.data">
+                    <details open><summary>result</summary><pre x-text="JSON.stringify(s.data, null, 2)"></pre></details>
+                  </template>
+                </li>
+              </template>
+            </ol>
+          </details>
         </template>
-      </ol>
+      </div>
     </section>
     </div><!-- /.sec -->
 

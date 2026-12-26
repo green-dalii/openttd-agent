@@ -1078,6 +1078,33 @@ if (!labelView.count) {
   pageProblems.push(`Compare 页四轴的模型名被裁掉了（读者分不清哪根条是哪个模型）：${labelView.clipped.join(" | ")}`);
 }
 
+/* Structural table column-count parity guard (#127): prevents misaligned tbody/thead cells. */
+const tableCheck = await send("Runtime.evaluate", {
+  expression: `(() => {
+    const bad = [];
+    for (const table of document.querySelectorAll("table")) {
+      if (table.closest(".u-legend") || !table.offsetParent) continue;
+      const ths = [...table.querySelectorAll("thead tr:last-child > th")];
+      if (!ths.length) continue;
+      const headCols = ths.reduce((n, th) => n + (Number(th.getAttribute("colspan")) || 1), 0);
+      for (const tr of table.querySelectorAll("tbody > tr")) {
+        const tds = [...tr.children].filter((c) => c.tagName === "TD" || c.tagName === "TH");
+        if (!tds.length) continue;
+        const bodyCols = tds.reduce((n, td) => n + (Number(td.getAttribute("colspan")) || 1), 0);
+        if (bodyCols !== headCols) {
+          bad.push(\`\${table.className || table.id || "table"}: thead=\${headCols} tbody=\${bodyCols}\`);
+          break;
+        }
+      }
+    }
+    return bad;
+  })()`,
+  returnByValue: true,
+});
+for (const m of tableCheck.result?.value || []) {
+  pageProblems.push(`TABLE_MISMATCH: ${m}`);
+}
+
 const bad = logs.filter((l) => l.level === "error" || l.level === "warning" || l.level === "exception");
 console.log("console entries:", logs.length, "| errors/warnings/exceptions:", bad.length);
 for (const b of bad.slice(0, 8)) console.log("  !!", b.level, b.text.slice(0, 200));

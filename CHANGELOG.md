@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dashboard polish Round 1 & Round 2 (#127, #128):** fix the `Route detail` 4-column shift (restore `r.vehicles`, add explicit `action` column, add `TABLE_MISMATCH` guard to `dashboard:smoke`); strip raw Markdown from `Now` goal text and stop rendering dates under `PHASE`; de-emphasize disabled primary buttons during active runs; remove duplicate `showing money` text; add a live `Cost & Cache` strip (`Cache hit %`) and relocate chart zoom controls to top-right; switch `Cargo — last month` to stacked bullet bars and collapse zero-delivery rows in `Freight delivered by this company`; calm the `KEY STORED` hint in `Configure`; group `History` agent steps by turn (`isLatest` expanded by default), add a per-run token stacked bar, single-line truncate `Savegame` paths, standardize `compare.html` title, add the 4-axis empty-state guide and align `Plan a comparison` controls, soften panel borders, and update `locales.js`.
+
 ## [0.7.0] - 2026-12-26
 
 ### Fixed

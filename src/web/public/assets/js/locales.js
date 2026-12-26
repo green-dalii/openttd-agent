@@ -260,7 +260,25 @@ window.I18nMessages = {
     /* ---- 补齐：四页静态可见文案（Issue #88 / C1）----
        源文本作键（gettext 模型）；这一批是**页面标记里**的全部可见文案。
        动态字面量（JS 渲染出来的）与服务端词汇（结局类、问题码）另批处理。 */
-    "Compare — openttd-agent": "比较 — openttd-agent",
+    "openttd-agent · compare": "openttd-agent · 对比",
+    "Primary axis": "主轴",
+    "Operating profit": "运营利润",
+    "Delivered volume": "交付规模",
+    "Stability": "稳定性",
+    "Operating profit per simulated game day over matched horizons.": "对齐视界下每模拟游戏日的运营利润。",
+    "Throughput": "吞吐量",
+    "Total cargo and passengers delivered inside the scoring window.": "计分窗口内累计交付的货物与乘客总量。",
+    "Cost & tokens": "成本与 token",
+    "Tokens and USD spent per unit delivered when pricing is known.": "有价目表时每单位交付消耗的 token 与美元成本。",
+    "Completion": "完成度",
+    "Horizon completion rate, tool failure rate, and excluded runs.": "视界完成率、工具失败率与被排除局数。",
+    "Cache hit": "缓存命中",
+    "Retries / Faults": "重试 / 故障",
+    "prompt prefix reuse": "提示词前缀复用",
+    "transport & runtime issues": "传输与运行时异常",
+    "estimated USD": "估算美元",
+    "no calls yet": "尚无调用",
+    "Key already stored — enter a new one only to replace it.": "已保存密钥；仅在需要更换时填写新密钥。",
     "Compare two models": "比较两个模型",
     "Only one model has finished runs so far — a side-by-side comparison needs a second model. Plan a run with another model below.":
       "目前只有一个模型有已完成的运行 —— 并排比较需要第二个模型。请在下方用另一个模型规划一次运行。",

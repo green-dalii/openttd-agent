@@ -179,6 +179,9 @@
         if (this.canSaveKey()) return "";
         if (this.custom) return "A custom endpoint carries its own key in the form below.";
         if (!this.providerId) return "Pick a provider first.";
+        if (this.authPanel().badgeCls === "ok") {
+          return "Key already stored — enter a new one only to replace it.";
+        }
         return U.term("provider.key.pasteToSave", "Paste the API key to enable saving it.");
       },
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Compare — openttd-agent</title>
+  <title>openttd-agent · compare</title>
   <link rel="stylesheet" href="/assets/vendor/uplot/uPlot.min.css">
   <link rel="stylesheet" href="/assets/css/style.css">
 </head>
@@ -23,6 +23,29 @@
       No finished runs to compare yet. Finish a game with <code>--agent</code> and its
       metric row will show up here.
     </p>
+
+    <section class="cmp-empty-axes" x-show="!loading && !error && !hasRuns()" aria-label="evaluation axes">
+      <div class="cmp-axis-card">
+        <span class="hl-k">Operating profit</span>
+        <strong>Primary axis</strong>
+        <p class="dim">Operating profit per simulated game day over matched horizons.</p>
+      </div>
+      <div class="cmp-axis-card">
+        <span class="hl-k">Delivered volume</span>
+        <strong>Throughput</strong>
+        <p class="dim">Total cargo and passengers delivered inside the scoring window.</p>
+      </div>
+      <div class="cmp-axis-card">
+        <span class="hl-k">Efficiency</span>
+        <strong>Cost &amp; tokens</strong>
+        <p class="dim">Tokens and USD spent per unit delivered when pricing is known.</p>
+      </div>
+      <div class="cmp-axis-card">
+        <span class="hl-k">Stability</span>
+        <strong>Completion</strong>
+        <p class="dim">Horizon completion rate, tool failure rate, and excluded runs.</p>
+      </div>
+    </section>
 
     <!-- ===================== ① the four axes ===================== -->
     <!-- The picker is the page's first control: the model list must be visible

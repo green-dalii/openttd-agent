@@ -174,7 +174,6 @@
       <div class="panel-head">
         <div class="panel-title">
           <h2 id="cash-heading">Cash history</h2>
-          <span class="dim" x-text="'showing ' + cashMetric"></span>
         </div>
         <span class="cash-now" x-text="cashNowText()"></span>
         <div class="actions"><div x-ref="cashMetric"></div></div>
@@ -250,6 +249,16 @@
       </template>
     </section>
 
+    <section class="cost-cache-strip" aria-label="cost and cache">
+      <template x-for="c in costCacheStrip()" :key="c.k">
+        <div class="cc-item">
+          <span class="cc-k" x-text="c.k"></span>
+          <span class="cc-v" x-text="c.v"></span>
+          <span class="cc-h" x-text="c.h"></span>
+        </div>
+      </template>
+    </section>
+
     <div class="group"><h2>Routes</h2><div class="rule"></div>
       <span class="dim">what it has built — and how each line is doing</span></div>
     <section class="panel">
@@ -301,6 +310,7 @@
                     <span :class="barFillClass(r.job, 'delivered')" :style="'width:' + barPct(r.job, 'delivered') + '%'"></span>
                   </span>
                 </td>
+                <td class="num" x-text="r.vehicles"></td>
                 <td class="num">
                   <span x-text="r.waiting"></span>
                   <span class="bar" x-show="barFor(r.job, 'waiting')" :title="barTitle(r.job, 'waiting')">
@@ -394,20 +404,16 @@
               <tr>
                 <td x-text="c.name"></td>
                 <td class="num">
-                  <span x-text="c.produced"></span>
-                  <span class="bar" x-show="cargoBar(c.key, 'produced')" :title="cargoBarTitle(c.key, 'produced')">
-                    <span :class="cargoBarFillClass(c.key, 'produced') + ' bar-produced'" :style="'width:' + cargoBarPct(c.key, 'produced') + '%'"></span>
-                  </span>
+                  <div class="bullet-cell">
+                    <span class="bullet-bar" :title="cargoBarTitle(c.key, 'produced')">
+                      <span class="bullet-track" :style="'width:' + c.trackPct + '%'"></span>
+                      <span class="bullet-fill" :style="'width:' + c.fillPct + '%'"></span>
+                    </span>
+                    <span x-text="c.produced"></span>
+                  </div>
                 </td>
-                <td class="num">
-                  <span x-text="c.transported"></span>
-                  <span class="bar" x-show="cargoBar(c.key, 'transported')" :title="cargoBarTitle(c.key, 'transported')">
-                    <span :class="cargoBarFillClass(c.key, 'transported') + ' bar-transported'" :style="'width:' + cargoBarPct(c.key, 'transported') + '%'"></span>
-                  </span>
-                </td>
-                <td class="num" :title="c.shareHint">
-                  <span class="share-bar" x-show="c.sharePct !== null"><i :style="'width:' + c.sharePct + '%'"></i></span><span x-text="c.share"></span>
-                </td>
+                <td class="num" x-text="c.transported"></td>
+                <td class="num" :title="c.shareHint" x-text="c.share"></td>
               </tr>
             </template>
           </tbody>
@@ -419,10 +425,10 @@
           <h2>Freight delivered by this company</h2>
           <span class="dim" x-text="ownCargoNote()"></span>
         </div>
-        <table>
+        <table x-show="ownCargoNonZeroRows().length">
           <thead><tr><th>Cargo</th><th class="num">Amount</th></tr></thead>
           <tbody>
-            <template x-for="c in ownCargoRows()" :key="c.key">
+            <template x-for="c in ownCargoNonZeroRows()" :key="c.key">
               <tr>
                 <td x-text="c.name"></td>
                 <td class="num">
@@ -435,7 +441,9 @@
             </template>
           </tbody>
         </table>
-        <p class="empty" x-show="!ownCargoRows().length">No freight delivered yet in this run (the monitor reads 0 until the first drop-off).</p>
+        <p class="hint" x-show="ownCargoNonZeroRows().length && ownCargoZeroCount() > 0"
+           x-text="ownCargoZeroCount() + ' other monitored cargo type(s) have 0 deliveries so far.'"></p>
+        <p class="empty" x-show="!ownCargoNonZeroRows().length">No freight delivered yet in this run (the monitor reads 0 until the first drop-off).</p>
       </div>
     </section>
     <section class="panel" x-show="!industryNote()" x-data="{ industryOpen: false }">

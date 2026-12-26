@@ -78,7 +78,8 @@
             <input id="auth-key" type="password" autocomplete="off" spellcheck="false"
                    x-model="catalogKey" :placeholder="authPanel().placeholder" />
             <div class="actions">
-              <span class="save-why" x-show="!canSaveKey()" x-text="keySaveHint()"></span>
+              <span :class="authPanel().badgeCls === 'ok' ? 'key-stored-hint' : 'save-why'"
+                    x-show="!canSaveKey()" x-text="keySaveHint()"></span>
               <button type="button" id="save-key" class="btn" :disabled="!canSaveKey()"
                       @click="saveKey()" x-text="savingKey ? $ui.term('provider.key.saving', 'Saving…') : $ui.term('provider.key.save', 'Save key')"></button>
             </div>

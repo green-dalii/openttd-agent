@@ -434,7 +434,7 @@
           const rows = this.timelineRows();
           if (!rows.length) return "";
           const head = window.TimelineView.headline(rows[0]);
-          return head.goal || "";
+          return window.LiveView.stripMarkdown(head.goal || "");
         },
 
         /** Telemetry snapshots repeat the tail of the step list; keep one of each. */
@@ -660,7 +660,14 @@
         },
         latestPhase() {
           const last = this.stages.length ? this.stages[this.stages.length - 1] : null;
-          return (last && last.note ? String(last.note).split(":")[0].slice(0, 40) : "—");
+          if (!last) return this.runState() === "running" ? "running" : "—";
+          if (last.phase) return String(last.phase).slice(0, 40);
+          const note = last.note ? String(last.note).trim() : "";
+          const afterDate = note.replace(/^\d{4}-\d{2}-\d{2}\s*[:—-]\s*/, "").trim();
+          if (afterDate && !/^\d{4}-\d{2}-\d{2}$/.test(afterDate)) {
+            return window.LiveView.stripMarkdown(afterDate).slice(0, 40);
+          }
+          return this.runState() === "running" ? "running" : "—";
         },
         tokenSummary() {
           const rows = this.turnRows();

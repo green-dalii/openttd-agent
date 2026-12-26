@@ -451,6 +451,21 @@
           .filter((t) => t.value > 0);
       },
 
+      /** Normalized segments for the compact horizontal token stacked bar (#128). */
+      tokenBarSegments() {
+        const slices = this.tokenSlices();
+        const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+        if (total <= 0) return [];
+        return slices.map((slice) => ({
+          label: slice.label,
+          value: slice.value,
+          color: slice.color,
+          pct: Math.max(1, (slice.value / total) * 100),
+          pctText: `${Math.round((slice.value / total) * 100)}%`,
+          text: U.fmtTok(slice.value),
+        }));
+      },
+
       /**
        * Comparison table rows. `delta` is right-hand run minus left-hand run, so
        * a positive Δ on Cash is an improvement while a positive Δ on cost or
@@ -507,6 +522,27 @@
         if (f === "tool") return all.filter((x) => x.kind === "tool");
         if (f === "failed") return all.filter((x) => x.kind === "tool" && x.ok === false);
         return all;
+      },
+
+      /** Group filtered steps by turn (newest turn first) so long runs stay scannable (#128). */
+      stepGroups() {
+        const map = new Map();
+        for (const step of this.steps()) {
+          const turn = Number.isFinite(Number(step.turn)) ? Number(step.turn) : 0;
+          let g = map.get(turn);
+          if (!g) {
+            g = { turn, count: 0, failures: 0, tokens: 0, durationMs: 0, steps: [] };
+            map.set(turn, g);
+          }
+          g.count += 1;
+          if (step.kind === "tool" && step.ok === false) g.failures += 1;
+          if (step.usage && Number.isFinite(Number(step.usage.totalTokens))) g.tokens += Number(step.usage.totalTokens);
+          if (Number.isFinite(Number(step.durationMs))) g.durationMs += Number(step.durationMs);
+          g.steps.push(step);
+        }
+        return [...map.values()]
+          .sort((a, b) => b.turn - a.turn)
+          .map((g, i) => ({ ...g, isLatest: i === 0 }));
       },
 
       /* ------------------------------ actions ------------------------------ */

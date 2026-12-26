@@ -113,6 +113,7 @@
     { id: "waiting", label: "Waiting", align: "num" },
     { id: "income", label: "Income / day", align: "num" },
     { id: "profit", label: "Profit YTD", align: "num" },
+    { id: "action", label: "", align: "left" },
   ];
 
   /** 可排序的列（`endpoints` 是文本，排序无意义）。 */
@@ -1760,14 +1761,22 @@
       },
 
       cargoRows() {
-        return (Array.isArray(this.cargoTotals) ? this.cargoTotals : []).map((c) => {
+        const list = Array.isArray(this.cargoTotals) ? this.cargoTotals : [];
+        const maxProd = list.reduce((m, c) => Math.max(m, Number(c && c.produced) || 0), 0);
+        return list.map((c) => {
           const pct = this.cargoSharePct(c.produced, c.transported);
+          const prod = Number(c && c.produced) || 0;
+          const trans = Number(c && c.transported) || 0;
+          const trackPct = maxProd > 0 ? Math.min(100, (prod / maxProd) * 100) : 0;
+          const fillPct = maxProd > 0 ? Math.min(100, (trans / maxProd) * 100) : 0;
           return {
             key: String(c.label),
             label: String(c.label),
             name: this.cargoName(c.label),
             produced: U.fmtInt(c.produced),
             transported: U.fmtInt(c.transported),
+            trackPct,
+            fillPct,
             share: pct === null ? "—" : `${pct}%`,
             sharePct: pct,
             shareHint: "share of the industry's last-month production that was transported — all companies, not just this one",
@@ -2021,8 +2030,45 @@
           key: String(x.label),
           name: this.cargoName(x.label),
           label: String(x.label),
+          rawAmount: Number(x.amount) || 0,
           amount: U.fmtInt(x.amount),
         }));
+      },
+
+      ownCargoNonZeroRows() {
+        return this.ownCargoRows().filter((r) => r.rawAmount > 0);
+      },
+
+      ownCargoZeroCount() {
+        return this.ownCargoRows().filter((r) => r.rawAmount <= 0).length;
+      },
+
+      /** Compact live cost & KV-cache hit strip surfaced in the main run view (#127). */
+      costCacheStrip() {
+        const t = this.telemetry || {};
+        const u = (t.usage && t.usage.total) || {};
+        const input = Number(u.input);
+        const output = Number(u.output);
+        const cacheRead = Number(u.cacheRead);
+        const cacheWrite = Number(u.cacheWrite);
+        const total = Number(u.totalTokens);
+        const hasUsage = Number.isFinite(total) && total > 0;
+        const promptDenom =
+          (Number.isFinite(input) ? input : 0) +
+          (Number.isFinite(cacheRead) ? cacheRead : 0) +
+          (Number.isFinite(cacheWrite) ? cacheWrite : 0);
+        const hitPct =
+          hasUsage && promptDenom > 0 && Number.isFinite(cacheRead)
+            ? `${Math.round((cacheRead / promptDenom) * 100)}%`
+            : "—";
+        const costKnown = t.brain ? t.brain.costKnown : undefined;
+        const costTotal = u.cost && typeof u.cost.total === "number" ? u.cost.total : null;
+        return [
+          { k: "Tokens", v: hasUsage ? U.fmtTok(total) : "—", h: hasUsage ? `in ${U.fmtTok(input || 0)} · out ${U.fmtTok(output || 0)}` : "no calls yet" },
+          { k: "Cache hit", v: hitPct, h: hasUsage ? `read ${U.fmtTok(cacheRead || 0)} · write ${U.fmtTok(cacheWrite || 0)}` : "prompt prefix reuse" },
+          { k: "Cost", v: costTotal === null ? "—" : U.fmtCostKnown(costTotal, costKnown), h: costKnown === false ? "no price table" : "estimated USD" },
+          { k: "Retries / Faults", v: `${U.fmtInt((t.totals && t.totals.retries) || 0)} / ${U.fmtInt((t.totals && t.totals.faults) || 0)}`, h: "transport & runtime issues" },
+        ];
       },
 
       /**
@@ -2412,7 +2458,7 @@
           state: this.runControl ? this.runState() : t.sessionId ? "running" : "idle",
           brain: this.brainLabel(),
           lastDecision: t.lastActivityAt ? U.fmtAgo(t.lastActivityAt) : "",
-          intent: lastMsg ? String(lastMsg.text).slice(0, 400) : "no decision recorded yet",
+          intent: lastMsg ? stripMarkdown(String(lastMsg.text)).slice(0, 320) : "no decision recorded yet",
           action: lastTool
             ? `${lastTool.tool || "tool"}${lastTool.ok === false ? " (failed)" : ""} — ${lastTool.summary || ""}`
             : "—",
@@ -2748,7 +2794,20 @@
     return out;
   }
 
+  /** Strip raw Markdown emphasis/code markers from model-authored short text (#127). */
+  function stripMarkdown(raw) {
+    if (raw === null || raw === undefined) return "";
+    return String(raw)
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\*\*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   window.LiveView = {
+    stripMarkdown: stripMarkdown,
     decisionMarkers: decisionMarkers,
     upsertStageView: upsertStageView,
     create: create,
