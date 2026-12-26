@@ -28,5 +28,5 @@ function readVersion(): string {
 	}
 }
 
-/** The application version (e.g. "0.6.0"). Never throws. */
+/** The application version (e.g. "0.7.0"). Never throws. */
 export const APP_VERSION: string = readVersion();

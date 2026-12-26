@@ -1,6 +1,6 @@
 {
   "name": "openttd-agent",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "description": "LLM agent framework that autonomously plays and self-evolves inside OpenTTD via Admin Port + in-game Bridge GS/Executor AI",
   "type": "module",
