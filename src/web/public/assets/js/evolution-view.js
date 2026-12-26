@@ -463,6 +463,15 @@ window.EvolutionView = (function () {
        * 只有一个点时，读者会把那个点读成「在涨 / 在跌」⇒ 那是编造的趋势
        * （同一个规则见 `common.js::tooFewToTrend`）。
        */
+      /**
+       * Keep discrete run charts readable: fewer than 3 points renders compact
+       * benchmark rows instead of a huge empty line plot (#131).
+       */
+      isLowSample(count) {
+        const n = Number(count);
+        return !Number.isFinite(n) || n < 3;
+      },
+
       acrossGamesTooFewToTrend() {
         return U.tooFewToTrend(this.metrics().length);
       },

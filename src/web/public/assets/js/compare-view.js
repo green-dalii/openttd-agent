@@ -617,21 +617,22 @@
     }
     return runs.map((r) => {
       const perDay = typeof r.deliveredPerGameDay === "number" ? r.deliveredPerGameDay : null;
-      return {
+        // A non-zero single run or excluded run must not stretch a misleading 100% bar;
+        // real zeros still return nonZero: false so empty-track contracts stay intact.
+        const eligible = !r.excluded && runs.filter((x) => !x.excluded).length >= 2;
+        const showBar = perDay !== null && (perDay === 0 || eligible);
+        return {
         id: String(r.id ?? ""),
         model: String(r.model ?? ""),
         seed: Number(r.seed ?? 0),
         backend: r.backend ? String(r.backend) : "",
         excluded: r.excluded ? exclusionText(r.excluded) || "" : "",
         perDay,
-        // A missing reading gets **no bar**; a real zero gets an empty track
-        // (the bar's minimum width would paint a dot that says "a little").
         perDayBar:
-          perDay === null
+          !showBar
             ? null
             : { value: perDay, ratio: max > 0 ? perDay / max : 0, nonZero: perDay !== 0 },
-        // The template's three accessors (the bar's geometry lives in one place).
-        perDayBarPct: perDay === null || max <= 0 ? 0 : (perDay / max) * 100,
+        perDayBarPct: !showBar || max <= 0 ? 0 : (perDay / max) * 100,
         perDayBarFillClass: perDay === null || perDay === 0 ? "bar-fill is-zero" : "bar-fill",
         perDayBarTitle:
           perDay === null
@@ -845,6 +846,12 @@
       },
       runRows() {
         return runRows(this.payload);
+      },
+      /** Elevate Plan a comparison when fewer than 2 comparable models exist (#130). */
+      planIsPrimary() {
+        const rows = this.modelRows();
+        const comparableModels = rows.filter((m) => m.runs > 0).length;
+        return comparableModels < 2;
       },
       modelNames() {
         return modelNames(this.payload);

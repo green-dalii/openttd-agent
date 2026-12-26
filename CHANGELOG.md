@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Fixed & Changed
+- **Dashboard 深度审查与系统性重构（`#129`、`#130`、`#131`）**：修复 WebSocket 首包背压丢弃 `telemetry`（`MAX_WS_BUFFERED_BYTES` 提至 8 MB、去重发送并在 `onSnapshot` 直接消费嵌入 `telemetry`/`sessionId`）；`Run` 页补齐三态生命周期（`cold_start` / `active` / `finished_review`，消除结束局重叠新手引导与假冻结警报）、多年负权益 `companyValue=1` 提示、`formatPhaseLabel` 安全截断、`costCacheStrip` 读取 `u.costTotal`；`Replay` 单步成本继承局级 `costKnown` 并新增 `Operating / day`；`growthVerdictCard` 在无 CI 时不再误报“区间含 0”；修复中文 `Reason` 误译与 `not recorded` 被吞、`knob.backend.harness` 错译；`History` 新增顶部双子视图切换（默认 `Runs & Replay`、一键 `Evolution & Memory`）与 3 行精简局卡片；`Configure` 移除重复顶部条与冗余预览按钮、内联展示服务端默认值；`Compare` 统一顶栏右锚点并在低样本时置顶 `Plan a comparison`；缩放控件移出绘图区避免遮挡点，Hero 主图新增零基线与 `Operating`/`Delivered` 切换及决策点悬停提示；升级 3 级暗色表面层级与中文字体栈。
+
 ### Fixed
 
 - **Dashboard polish Round 1 & Round 2 (#127, #128):** fix the `Route detail` 4-column shift (restore `r.vehicles`, add explicit `action` column, add `TABLE_MISMATCH` guard to `dashboard:smoke`); strip raw Markdown from `Now` goal text and stop rendering dates under `PHASE`; de-emphasize disabled primary buttons during active runs; remove duplicate `showing money` text; add a live `Cost & Cache` strip (`Cache hit %`) and relocate chart zoom controls to top-right; switch `Cargo — last month` to stacked bullet bars and collapse zero-delivery rows in `Freight delivered by this company`; calm the `KEY STORED` hint in `Configure`; group `History` agent steps by turn (`isLatest` expanded by default), add a per-run token stacked bar, single-line truncate `Savegame` paths, standardize `compare.html` title, add the 4-axis empty-state guide and align `Plan a comparison` controls, soften panel borders, and update `locales.js`.

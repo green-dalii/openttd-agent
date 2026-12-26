@@ -34,20 +34,8 @@
     <div class="group intro"><h2>Configure</h2><div class="rule"></div>
       <span class="dim">provider, model, and the knobs of the next run</span></div>
 
-<section class="headline-strip" id="next-run-summary" aria-label="what the next run would use">
-    <template x-for="t in summaryTiles()" :key="t.k">
-      <div class="hl-item">
-        <span class="hl-k" x-text="t.k"></span>
-        <span class="hl-v hl-v-model" x-text="t.v"></span>
-        <span class="hl-h" x-show="t.hint" x-text="t.hint"></span>
-      </div>
-    </template>
-  </section>
-
-    <!-- Two-column workspace (2026-12-23 v3): the form on the left, the
-         server-resolved next run always visible on the right. The old page
-         spread the same fields across four panels and left a tall empty
-         column next to the credentials block. -->
+    <!-- Two-column workspace: form on the left, server-resolved next run sticky on the right.
+         Redundant top headline strip removed (#130) so each resolved value appears once. -->
     <section class="cfg-grid">
       <div class="cfg-main">
         <section class="panel">
@@ -152,7 +140,7 @@
              that looks enabled and explains nothing is indistinguishable from a bug
              (this was a real reported failure - see MEMORY.md B8). -->
         <span class="save-why" x-show="!saveReady()" x-text="saveHint()"></span>
-        <button type="button" id="save" class="primary" :disabled="!saveReady()"
+        <button type="button" id="save" class="btn" :disabled="!saveReady()"
                 @click="save()" x-text="saving ? 'Saving…' : 'Save configuration'"></button>
         <button type="button" id="clear-key" class="danger" :disabled="!canClearKey()"
                 @click="clearKey()">Clear stored key</button>
@@ -201,21 +189,16 @@
           <!-- The hint is a real text line (not a placeholder): placeholders
                cannot be translated by the runtime i18n observer, disappear
                while typing, and were English in the Chinese interface. -->
-          <p class="hint" x-show="f.hint" x-text="f.hint"></p>
+          <p class="hint" x-show="knobDefaultHint(f)" x-text="knobDefaultHint(f)"></p>
         </div>
       </template>
       </div>
       <div class="actions">
-        <button type="button" class="btn sm" :disabled="previewing" @click="refreshPreview()">
-          <span x-show="!previewing">Preview</span>
-          <span x-show="previewing">Resolving…</span>
-        </button>
-        <!-- 空选择时按钮禁用，并把原因写在旁边：一个看起来可点却没反应的按钮
-             等于 bug（MEMORY B8）。 -->
         <button type="button" class="btn sm primary" :disabled="!canStart()" @click="startRun()">
           <span x-show="!runBusy">Start with these settings</span>
           <span x-show="runBusy">Starting…</span>
         </button>
+        <span class="dim" x-show="previewing">Resolving…</span>
         <span class="save-why" x-show="startBlockedReason()" x-text="startBlockedReason()"></span>
         <span class="form-msg" :class="runMsg.kind" x-text="runMsg.text"></span>
       </div>

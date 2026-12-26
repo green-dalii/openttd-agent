@@ -42,6 +42,8 @@
         detailError: "",
         compareOpen: false,
         evSearch: "",
+        /** Sub-view tab on History (#130): default to single-run Replay. */
+        historyTab: "runs",
         /** How the runs are grouped (B6): the server owns the keys. */
         groupBy: "model",
         /** The groups the server sent for `groupBy`. */
@@ -236,6 +238,37 @@
         checkpoints() { return (this.meta().checkpoints || []).slice().reverse(); },
         archiveEvents() { return (this.data && this.data.events) || []; },
         stepsAll() { return ((this.data && this.data.telemetry) || {}).steps || []; },
+
+        /** Cost string for one step, inheriting run-level costKnown when omitted on the step (#129). */
+        stepCostText(step) {
+          if (!step || !step.usage) return "";
+          const u = step.usage;
+          const runUsage = this.metaUsage();
+          const brain = (this.meta().telemetry && this.meta().telemetry.brain) || null;
+          const known =
+            u.costKnown !== undefined
+              ? u.costKnown
+              : runUsage.costKnown !== undefined
+                ? runUsage.costKnown
+                : brain
+                  ? brain.costKnown
+                  : undefined;
+          const reason = u.costUnknownReason || runUsage.costUnknownReason || (brain && brain.costUnknownReason) || null;
+          return U.fmtCostKnown(u.costTotal, known, reason);
+        },
+
+        /** Format structured step body safely (never raw Markdown asterisks/JSON plan blob). */
+        stepDisplayText(step) {
+          const raw = step && typeof step.text === "string" ? step.text.trim() : "";
+          if (!raw) return "";
+          if (raw.startsWith("{") && raw.endsWith("}")) {
+            try {
+              const obj = JSON.parse(raw);
+              if (obj && typeof obj.plan === "string") return obj.plan;
+            } catch { /* plain text */ }
+          }
+          return raw;
+        },
 
         /** Success-rate tooltip; only meaningful once something completed. */
         successTitle() {

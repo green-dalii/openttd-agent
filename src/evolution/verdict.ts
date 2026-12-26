@@ -267,8 +267,10 @@ export function growthVerdictCard(args: {
 		id,
 		text:
 			args.verdict === "not determinable"
-				? "the interval includes 0 => this design cannot decide"
-				: `the interval excludes 0 => the trend is ${args.verdict}`,
+				? args.ci === null
+					? "not enough comparable runs to compute a trend"
+					: "the interval includes 0 — this design cannot decide"
+				: `the interval excludes 0 — the trend is ${args.verdict}`,
 		value: args.slope,
 		ci: args.ci,
 		requiredN: args.requiredN,

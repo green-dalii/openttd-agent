@@ -30,11 +30,28 @@
     </div>
   </header>
 
-  <main>    <div class="group intro"><h2>History</h2><div class="rule"></div>
-      <span class="dim">every <code>--watch</code> / <code>--agent</code> run is archived here</span></div>
+  <main>
+    <!-- Top sub-view switcher (#130): default to single-run Replay, one click to Evolution & Memory. -->
+    <div class="history-top">
+      <div class="seg history-tabs" role="tablist" aria-label="History view">
+        <button type="button" role="tab" class="seg-item" :class="{ active: historyTab === 'runs' }"
+                :aria-selected="historyTab === 'runs'" @click="historyTab = 'runs'">
+          <span>Runs &amp; Replay</span>
+          <span class="tab-badge" x-text="totals().count"></span>
+        </button>
+        <button type="button" role="tab" class="seg-item" :class="{ active: historyTab === 'evolution' }"
+                :aria-selected="historyTab === 'evolution'" @click="historyTab = 'evolution'">
+          <span>Evolution &amp; Memory</span>
+          <span class="tab-badge" x-text="metrics.length"></span>
+        </button>
+      </div>
+      <span class="dim history-top-note" x-text="collisionNote()" x-show="collisionNote()"></span>
+    </div>
 
-<!-- 结论带：与 Live 页同一形态（一条数据带）。原为四张卡片，
-         与下方训练图、记忆判决重复呈现同一批中位数（2026-12-22 第二轮）。 -->
+    <div class="history-evo-view" x-show="historyTab === 'evolution'" x-cloak>
+    <div class="group intro"><h2>Evolution &amp; Memory</h2><div class="rule"></div>
+      <span class="dim">cross-game ledger, memory A/B arms, and distilled experience</span></div>
+
     <section class="headline-strip" id="conclusion" x-show="metrics.length" aria-label="conclusion">
       <template x-for="k in conclusionKpis()" :key="k.k">
         <div class="hl-item">
@@ -44,7 +61,6 @@
         </div>
       </template>
     </section>
-    <p class="hint" x-show="collisionNote()" x-text="collisionNote()"></p>
 
     <!-- ===================== ① Memory: is it working? =====================
          判决卡 + 两臂对照表 + （有配对时的）逐轴判决与配对差点图。
@@ -434,8 +450,9 @@
       </ol>
     </details>
     </section>
+    </div><!-- /.history-evo-view -->
 
-<div class="sec">
+<div class="sec" x-show="historyTab === 'runs'">
     <div class="group"><h2>Runs</h2><div class="rule"></div>
       <span class="dim">every game, and the one you are looking at</span></div>
 
@@ -475,45 +492,24 @@
               <span class="pick-group-label" x-show="s.pairHead" x-text="pairHeader(s.pair)"></span>
               <div class="pick-main">
                 <span class="pick-name" x-text="s.id"></span>
-                <!-- The arm: in a paired experiment it is a first-class citizen. -->
                 <template x-if="armOf(s)">
                   <span class="badge" :class="armOf(s).cls" x-text="armOf(s).label"></span>
                 </template>
                 <span class="badge" :class="statusInfo(s.status).cls"
                       :title="statusInfo(s.status).title" x-text="s.status"></span>
-                <span class="badge" x-text="s.mode"></span>
-                <span class="badge ok" x-show="isBuilt(s)">built</span>
-                <span class="badge warn" x-show="isIncomplete(s)">incomplete</span>
-                <!-- 结局类来自账本（B5 闭集）；页面只上色，不改写词表。 -->
                 <template x-if="outcomeBadge(s)">
                   <span class="badge" :class="outcomeBadge(s).tone" x-text="outcomeBadge(s).label"></span>
                 </template>
               </div>
-              <div class="pick-sub">
-                <span x-text="`seed ${s.seed} · ${s.companyName || '—'} · `"></span>
-                <span x-text="s.endedAt ? $fmt.duration(s.endedAt - s.startedAt) : 'running'"></span>
-                <span x-text="` · ${$fmt.ago(s.startedAt)}`"></span><br />
-                <span x-text="runSummary(s)"></span>
+              <div class="pick-metrics">
+                <span class="pm-item"><span class="pm-k">Deliv</span> <strong x-text="cardMetrics(s).delivered"></strong></span>
+                <span class="pm-item"><span class="pm-k">Op/d</span> <strong x-text="cardMetrics(s).operating"></strong></span>
+                <span class="pm-item"><span class="pm-k">Cash</span> <strong x-text="cardMetrics(s).cash"></strong></span>
               </div>
-              <!-- 2026-09-25 用户："/sessions 统计信息过少，缺少关键信息，也缺少存档位置"。
-                   列表是**索引**：交付量 / 窗口 / 是否有效样本 / 存档位置必须在这里就
-                   看得见，否则判断"哪一局值得点开"得点开每一局（见 sessions-view.js runFacts）。 -->
-              <div class="pick-facts">
-                <!-- 标签与读数**分开放**（2026-12-13 真机）：挤在一个文本节点里
-                     ⇒ i18n 翻不了标签（它只认整段文本）⇒ 中文界面上是
-                     「model MiniMax-M3.1-Flash」⇒ 标签自己走词条。 -->
-                <template x-for="f in runFacts(s)" :key="f.k">
-                  <span class="fact" :class="f.tone" :title="f.title || $ui.term(f.k, f.k) + ': ' + f.v">
-                    <span x-text="$ui.term(f.k, f.k)"></span>
-                    <span x-text="f.v"></span>
-                  </span>
-                </template>
-                <template x-for="c in manifestChips(s)" :key="'mc-' + c.k">
-                  <span class="fact" :class="c.tone" :title="c.title || $ui.term(c.k, c.k) + ': ' + c.v">
-                    <span x-text="$ui.term(c.k, c.k)"></span>
-                    <span x-text="c.v"></span>
-                  </span>
-                </template>
+              <div class="pick-sub">
+                <span x-text="`${(s.llm && s.llm.model) || (s.manifest && s.manifest.servedModel) || '—'} · seed ${s.seed} · `"></span>
+                <span x-text="s.endedAt ? $fmt.duration(s.endedAt - s.startedAt) : 'running'"></span>
+                <span x-text="` · ${$fmt.ago(s.startedAt)}`"></span>
               </div>
             </li>
           </template>
@@ -550,12 +546,12 @@
             </p>
           </template>
           <p class="hint" x-show="conclusionNote()" x-text="conclusionNote()"></p>
-          <section class="kpis" style="margin-bottom:12px">
+          <section class="headline-strip replay-strip" style="margin-bottom:14px">
             <template x-for="t in conclusionTiles()" :key="t.k">
-              <div class="kpi">
-                <div class="kpi-k" x-text="t.k"></div>
-                <div class="kpi-v" x-text="t.v"></div>
-                <div class="kpi-hint" x-show="t.hint" x-text="t.hint"></div>
+              <div class="hl-item">
+                <div class="hl-k" x-text="t.k"></div>
+                <div class="hl-v" x-text="t.v"></div>
+                <div class="hl-h" x-show="t.hint" x-text="t.hint"></div>
               </div>
             </template>
           </section>
@@ -700,6 +696,7 @@
       <div class="panel-head"><h2>Agent steps
           <span class="dim" x-text="`(${steps().length}/${stepsAll().length})`"></span></h2>
         <div class="actions">
+          <input class="filter step-search" type="search" placeholder="Search steps or turn…" x-model="stepSearch" />
           <div x-ref="stepFilter"></div>
           <label class="check">
             <input type="checkbox" :checked="stepRaw" @change="stepRaw = $event.target.checked" />
@@ -707,7 +704,7 @@
           </label>
         </div>
       </div>
-      <div class="step-groups">
+      <div class="step-groups scroll-y tall">
         <template x-for="g in stepGroups()" :key="'sg-' + g.turn">
           <details class="step-group" :open="g.isLatest">
             <summary class="step-group-head">
@@ -726,12 +723,12 @@
                     <span class="step-title" x-text="stepTitle(s)"></span>
                     <span class="dim" x-show="s.durationMs !== undefined" x-text="$fmt.duration(s.durationMs)"></span>
                     <span class="dim" x-show="s.usage"
-                          x-text="s.usage ? `${$fmt.tok(s.usage.totalTokens)} tok · ${$fmt.costKnown(s.usage.costTotal, s.usage.costKnown)}` : ''"></span>
+                          x-text="s.usage ? `${$fmt.tok(s.usage.totalTokens)} tok · ${stepCostText(s)}` : ''"></span>
                   </div>
                   <template x-if="s.thinking">
                     <details class="think"><summary>reasoning</summary><pre x-text="s.thinking"></pre></details>
                   </template>
-                  <div class="step-text" x-show="s.text" x-text="s.text"></div>
+                  <div class="step-text" x-show="s.text" x-text="stepDisplayText(s)"></div>
                   <template x-if="stepRaw && s.args !== undefined">
                     <details open><summary>args</summary><pre x-text="JSON.stringify(s.args, null, 2)"></pre></details>
                   </template>

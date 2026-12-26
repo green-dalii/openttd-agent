@@ -637,7 +637,7 @@ for (const path of PAGE_URLS) {
       wsCount: window.__wsCount ?? null,
       // **条形必须真的有宽度**（2026-12-09 用户审计）：条形是这一轮新增的
       // 读数形式 ⇒ 宽度为 0 的条 = 数据没接上（读者看到一条空轨道）。
-      bars: [...document.querySelectorAll('.bar-fill')].map((b) => {
+      bars: [...document.querySelectorAll('.bar-fill')].filter((b) => b.offsetParent !== null).map((b) => {
         const r = b.getBoundingClientRect();
         return { w: Math.round(r.width), h: Math.round(r.height) };
       }),

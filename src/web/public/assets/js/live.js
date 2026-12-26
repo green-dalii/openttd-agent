@@ -247,6 +247,12 @@
                 }
               }
               if (s.memory) this.memory = s.memory;
+              if (s.sessionId) this.sessionId = s.sessionId;
+              // Initial WS snapshot embeds full telemetry; ingest it directly so
+              // the UI never shows "not configured / 0 turns" if a separate frame is skipped.
+              if (s.telemetry && typeof s.telemetry === "object") {
+                this.applyTelemetry(s.telemetry, true);
+              }
             },
             onEvent: (ev) => {
               if (this.evPaused) return;
@@ -495,12 +501,18 @@
         /** The executor's own error line: separate from the control note so both translate. */
         executorErrorInfo() {
           const err = this.executorErrorText();
-          if (!err) return { show: false, when: "", text: "" };
+          if (!err) return { show: false, when: "", text: "", code: "", tone: "err" };
           const at = Number(this.executorError && this.executorError.at);
+          const refitMatch = /^refit_retired(\d+)$/i.exec(err);
+          const human = refitMatch
+            ? `Refit skipped because route #${refitMatch[1]} was already retired`
+            : err;
           return {
             show: true,
             when: Number.isFinite(at) && at > 0 ? U.fmtAgo(at) : "",
-            text: err,
+            text: human,
+            code: refitMatch ? err : "",
+            tone: this.finishedReview() ? "idle" : "err",
           };
         },
 
@@ -536,26 +548,21 @@
           const labels = this.cashLabels();
           const el = this.$refs.cashChart;
           if (!el) return;
+          const isMoneyMetric = this.cashMetric !== "delivered";
+          const fmt = isMoneyMetric ? U.fmtMoney : U.fmtInt;
+          const axisFmt = isMoneyMetric ? U.fmtMoneyAxis : U.fmtInt;
           this.$nextTick(() => {
             if (!this.$refs.cashChart) return;
             C.line(el, {
-              series, labels, format: U.fmtMoney, axisFormat: U.fmtMoneyAxis,
-              area: series.length === 1, height: this.chartHeight(320), // 固定高度
-              // 区间读数的单位与标签：x 是**采样序号**，标签是月；读数给日精度，
-              // 因为"我现在看的是哪一段"需要比轴标签更细的一层（单位写 points，
-              // 不写 days —— 两个采样点可以同一天，叫"天"就是编造单位）。
+              series, labels, format: fmt, axisFormat: axisFmt,
+              area: series.length === 1,
+              zeroBaseline: isMoneyMetric,
+              height: this.chartHeight(320), // 固定高度
               rangeUnit: "points",
               rangeLabel: (i) => this.cashRangeLabel(i),
-              // The x axis's name (the legend's x cell shows it at rest and the
-              // hovered game's date on hover).
               xTitle: U.term("chart.x.gameDay", "game day"),
-              // `key` 标识"这张图画的是什么"：切换指标时 format 都是函数，
-              // ucharts 的复用判断只能靠这个键，否则会把 cost 画成 money。
               key: "cash:" + this.cashMetric,
-              // 决策标记：每次决策在曲线上的一根竖线（x = 采样序号）。
-              // 标记放在**配置**里 ⇒ 新决策只重画竖线，不重建图（保住读者的缩放）。
               markers: this.decisionMarkers(),
-              // 无障碍：名字是这一节的标题，描述是图下的那句操作说明。
               labelledBy: "cash-heading",
               describedBy: "cash-note",
             });
@@ -661,13 +668,10 @@
         latestPhase() {
           const last = this.stages.length ? this.stages[this.stages.length - 1] : null;
           if (!last) return this.runState() === "running" ? "running" : "—";
-          if (last.phase) return String(last.phase).slice(0, 40);
+          if (last.phase) return window.LiveView.formatPhaseLabel(String(last.phase));
           const note = last.note ? String(last.note).trim() : "";
-          const afterDate = note.replace(/^\d{4}-\d{2}-\d{2}\s*[:—-]\s*/, "").trim();
-          if (afterDate && !/^\d{4}-\d{2}-\d{2}$/.test(afterDate)) {
-            return window.LiveView.stripMarkdown(afterDate).slice(0, 40);
-          }
-          return this.runState() === "running" ? "running" : "—";
+          const formatted = window.LiveView.formatPhaseLabel(note);
+          return formatted || (this.runState() === "running" ? "running" : "—");
         },
         tokenSummary() {
           const rows = this.turnRows();

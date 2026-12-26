@@ -460,6 +460,49 @@
    * The marker x is the **sample index** the caller computed (the curve's x axis
    * is the sample index; the caller maps the decision's game date onto it).
    */
+  /** Zero baseline reference line plugin for signed money/profit curves (#131). */
+  function zeroBaselinePlugin(enabled) {
+    return {
+      hooks: {
+        draw: function (u) {
+          if (!enabled) return;
+          const sc = u.scales && u.scales.y;
+          if (!sc || !Number.isFinite(sc.min) || !Number.isFinite(sc.max)) return;
+          if (sc.min > 0 || sc.max < 0) return;
+          const y = Math.round(u.valToPos(0, "y", true)) + 0.5;
+          if (!Number.isFinite(y)) return;
+          const ctx = u.ctx;
+          ctx.save();
+          ctx.strokeStyle = "rgba(179, 193, 204, 0.35)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(u.bbox.left, y);
+          ctx.lineTo(u.bbox.left + u.bbox.width, y);
+          ctx.stroke();
+          ctx.restore();
+        },
+      },
+    };
+  }
+
+  /** Hover helper: return nearest decision marker within tolerance (#131). */
+  function hoverMarker(markers, idx, maxDist) {
+    if (!Array.isArray(markers) || !markers.length || !Number.isFinite(idx)) return null;
+    const tol = Number.isFinite(maxDist) ? maxDist : 2;
+    let best = null;
+    let bestD = Infinity;
+    for (const m of markers) {
+      if (!m || !Number.isFinite(Number(m.x))) continue;
+      const d = Math.abs(Number(m.x) - idx);
+      if (d <= tol && d < bestD) {
+        best = m;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
   function decisionMarkerPlugin() {
     return {
       hooks: {
@@ -631,30 +674,18 @@
       // cursor. Enabling it replaces both the custom tooltip this project used to
       // hand-write and the page's separate colour key.
       legend: { show: true, live: true },
-      // 决策标记（可选）：调用方把标记放进 chartCfg，插件每次 draw 时读最新的。
-      plugins: [decisionMarkerPlugin()],
+      // 决策标记 + 零基线参考线（可选）：新决策只重画竖线，不重建图。
+      plugins: [decisionMarkerPlugin(), zeroBaselinePlugin(c.zeroBaseline === true)],
       scales: { x: { time: false } },
       axes: [
         {
           ...axis,
-          // 竖直网格线在**放大后**变成噪声（2026-09-25 真机截图：107/400 个点的视野里
-          // 挤了 ~20 根线、只留下 2 个标签，读者既定位不到时间、也被线挡住曲线）。
-          // 而且它们的职责已经被**区间读数**接管了：“我现在看的是哪一段”写在图下方，
-          // 不需要靠一堆竖线去猜。横向网格线留着——读 y 值靠它。
-          //
-          // 键名是 `grid`（已对 vendored uPlot 1.6.32 核过：`grid:` 出现在轴默认值里；
-          // `splits` 是**刻度概念**（`scale.splits`），写在轴上会让 uPlot 的配置合并
-          // 走偏——实测症状是 x 轴 `values` 回调收到非数组，图表直接抛异常）。
           grid: { show: false },
-          // x ticks read as the caller's labels (game dates), not indices.
-          // 相邻重复的标签留空白：服务端每几秒推一个点，而游戏日期只按**月**变，
-          // 于是同一根月标签会连着出现两三次（真机截图：`1950-07, 1950-07, 1950-08, …`）。
-          // 重复的刻度不提供任何信息，只是噪声。
+          // Only label integer sample indices; skip fractional ticks on sparse discrete charts (#131).
           values: (_u, vals) => {
             let prev = null;
             return vals.map((v) => {
-              // With **real** x values the label is looked up by the value
-              // (the seed); with index x it is looked up by the index.
+              if (!Number.isInteger(v)) return "";
               const key = labels[v];
               const s = key === undefined ? "" : String(key);
               if (s === prev) return "";
@@ -694,7 +725,10 @@
             return (u, v) => valFn(u, v === null || v === undefined ? latest : v);
           })(legendValue(fmt)),
           ...(showArea
-            ? { fill: hexA(s.color || colours[i % colours.length], 0.12) }
+            ? {
+                fill: hexA(s.color || colours[i % colours.length], 0.12),
+                ...(c.zeroBaseline === true ? { fillTo: 0 } : {}),
+              }
             : {}),
           ...(s.muted === true ? { dash: [4, 4] } : {}),
         })),
@@ -1327,7 +1361,7 @@
         b.type = "button";
         b.textContent = label;
         b.title = title;
-        b.setAttribute("aria-label", title);
+        if (typeof b.setAttribute === "function") b.setAttribute("aria-label", title);
         b.addEventListener("click", fn);
         bar.appendChild(b);
         return b;
@@ -1342,7 +1376,9 @@
         resetZoom(el);
       });
       ctrlReset.set(el, reset);
-      host.appendChild(bar);
+      // Place zoom controls in a dedicated top toolbar row so they never obscure data points (#131).
+      if (host.firstChild && typeof host.insertBefore === "function") host.insertBefore(bar, host.firstChild);
+      else host.appendChild(bar);
       host.__chartCtrl = bar;
       host.addEventListener("dblclick", function () {
         resetZoom(el);
@@ -1584,8 +1620,25 @@
             const list = built.labels || [];
             const label = Number.isFinite(idx) && list[idx] !== undefined ? String(list[idx]) : "";
             setLegendX(el, label, built.xTitle);
-            // No point selected ⇒ the legend must still read as a readout:
-            // every series shows its **latest** value (uPlot wrote "--").
+            const hit = hoverMarker(u.__markers, idx, 2);
+            const hostEl = el && el.parentElement;
+            if (hostEl && hostEl.__chartCtrl) {
+              let tip = hostEl.__chartMarkerTip;
+              if (!tip && typeof document !== "undefined") {
+                tip = document.createElement("span");
+                tip.className = "chart-marker-tip";
+                hostEl.__chartCtrl.insertBefore(tip, hostEl.__chartCtrl.firstChild);
+                hostEl.__chartMarkerTip = tip;
+              }
+              if (tip) {
+                if (hit) {
+                  tip.textContent = `${hit.turn != null ? "T" + hit.turn + " · " : ""}${hit.label || "decision"}`;
+                  tip.hidden = false;
+                } else {
+                  tip.hidden = true;
+                }
+              }
+            }
             if (!Number.isFinite(idx)) writeLatestValues(el, built);
           }],
         }),
@@ -1709,6 +1762,7 @@
     stackedLowerBounds: stackedLowerBounds,
     stackedUpperBounds: stackedUpperBounds,
     toStackedAreaData: toStackedAreaData,
+    hoverMarker: hoverMarker,
     // Exposed for tests: the chart's text equivalent (no DOM).
     chartSummaryText: chartSummaryText,
   };

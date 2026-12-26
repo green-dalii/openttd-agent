@@ -117,6 +117,21 @@
         return KNOB_FIELDS;
       },
 
+      /** Inline server-resolved default next to each knob field (#130). */
+      knobDefaultHint(field) {
+        const p = this.preview;
+        if (!field) return "";
+        if (!p) return field.hint || "";
+        const val = p[field.key];
+        if (val === undefined || val === null || val === "") {
+          if (field.key === "gameDays") return "default: no horizon";
+          if (field.key === "tokenLimit" || field.key === "costLimit") return "default: no cap";
+          return field.hint || "";
+        }
+        const display = field.options ? this.knobOptionLabel(field.key, String(val)) : String(val);
+        return `default: ${display}`;
+      },
+
       /** The label of the "keep the server's setting" option (one place). */
       blankLabel() {
         return BLANK_LABEL;

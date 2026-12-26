@@ -374,6 +374,6 @@ window.I18nTerms = {
 	"knob.thinkingLevel.high": "高",
 	"knob.thinkingLevel.xhigh": "很高",
 	"knob.thinkingLevel.max": "最高",
-	"knob.backend.agent": "agent 驱动",
-	"knob.backend.harness": "只跑脚本",
+	"knob.backend.agent": "agent 后端（回退）",
+	"knob.backend.harness": "harness（默认）",
 };

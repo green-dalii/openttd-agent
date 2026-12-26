@@ -69,6 +69,8 @@
   /** Cash-chart metric order for the switch. */
   const CASH_METRICS = [
     { id: "money", label: "Cash" },
+    { id: "operating", label: "Operating" },
+    { id: "delivered", label: "Delivered" },
     { id: "loan", label: "Loan" },
     { id: "income", label: "Income" },
   ];
@@ -382,6 +384,16 @@
        * Deliberately free of cost metrics — the old page mixed `Tokens used` into
        * this strip, which confused an outcome with an expense.
        */
+      companyValueHint(economy, companyInfo) {
+        if (this.companyValueKnown(economy && economy.companyValue)) return undefined;
+        const year = Number(this.date && this.date.year);
+        const startYear = Number(companyInfo && companyInfo.inauguratedYear);
+        if (Number.isFinite(year) && Number.isFinite(startYear) && year > startYear) {
+          return "negative or minimal net equity (OpenTTD reports 1)";
+        }
+        return "not reported until the first year ends";
+      },
+
       resultKpis() {
         // The run's own score (server-computed; null = not measured).
         const scoreFact = (key) => {
@@ -412,7 +424,7 @@
           {
             k: "Value (last yr)",
             v: this.companyValueKnown(e.companyValue) ? U.fmtMoney(e.companyValue) : "—",
-            hint: this.companyValueKnown(e.companyValue) ? undefined : "not reported until the first year ends",
+            hint: this.companyValueHint(e, c.info),
           },
           { k: "Loan", v: U.fmtMoney(e.loan) },
           {
@@ -514,10 +526,16 @@
        *   - 已经有一局在跑：引导会与真实读数抢版面；
        *   - 启动失败：错误卡是此刻唯一值得读的东西，引导会让它被埋掉。
        */
+      /** True when a run finished (runState=idle) yet its final snapshot is still on screen. */
+      finishedReview() {
+        return Boolean(this.runControl) && this.runState() === "idle" && !this.coldStart();
+      },
+
       startGuide() {
         const n = this.notice();
         const runState = (this.run && this.run.state) || "idle";
-        const show = Boolean(this.runControl) && runState === "idle" && n.show && n.kind !== "err";
+        // Only show the 3-step cold-start guide when there is NO run data on screen.
+        const show = Boolean(this.runControl) && runState === "idle" && this.coldStart() && n.show && n.kind !== "err";
         if (!show) return { show: false, steps: [] };
         return {
           show: true,
@@ -635,15 +653,25 @@
         return ids
           .map((id, idx) => {
             const c = this.companies[id] || {};
-            // 图例必须是**稳定**的字符串。执行器把相位写进公司名（`EX rd s4 r27 …`），
-            // 于是"公司名"每秒变好几次——把它当图例，图例就在闪，还会让图表每帧重建
-            //（ucharts 的形状签名曾包含系列名）。相位本身在别处已经可见（Now / 公司卡）。
             const rawName = (c.info && c.info.name) || "";
             const stableName = /^EX\b/.test(rawName.trim()) ? "" : rawName.trim();
+            const hist = c.history || [];
+            const metric = this.cashMetric;
+            const data = hist.map((h) => {
+              if (metric === "operating") {
+                const v = h.operatingProfit ?? h.income;
+                return v === undefined || v === null ? null : num(v);
+              }
+              if (metric === "delivered") {
+                const v = h.deliveredCargo ?? h.delivered;
+                return v === undefined || v === null ? null : num(v);
+              }
+              return num(h[metric]);
+            });
             return {
               name: stableName || `Company ${id}`,
               color: U.pickColor ? U.pickColor(idx) : "#f2a93b",
-              data: (c.history || []).map((h) => num(h[this.cashMetric])),
+              data,
             };
           })
           .filter((s) => s.data.length);
@@ -651,13 +679,31 @@
 
       /** 现金图端点值（当前值大字标注在图头；缺历史 → —，不编 0）。 */
       cashNowText() {
+        if (this.cashMetric === "delivered") {
+          const sc = this.score;
+          if (sc && Number.isFinite(Number(sc.delivered))) return U.fmtInt(Number(sc.delivered));
+        }
         const first = Object.values(this.companies || {})[0] || {};
         const h = (first.history || []);
         const last = h[h.length - 1];
-        if (!last || typeof last[this.cashMetric] !== "number") return "—";
-        // money, loan and income are all €/£ amounts; the old branch printed
-        // loan/income as a bare integer ("300000") in the header.
+        if (!last) return "—";
+        if (this.cashMetric === "operating") {
+          const v = last.operatingProfit ?? last.income;
+          return typeof v === "number" && Number.isFinite(v) ? U.fmtMoney(v) : "—";
+        }
+        if (this.cashMetric === "delivered") {
+          const v = last.deliveredCargo ?? last.delivered;
+          return typeof v === "number" && Number.isFinite(v) ? U.fmtInt(v) : "—";
+        }
+        if (typeof last[this.cashMetric] !== "number") return "—";
         return U.fmtMoney(last[this.cashMetric]);
+      },
+
+      /** Rolling-window indicator when history hits the server's 400-point buffer cap. */
+      cashWindowNote() {
+        const h = this.primaryHistory();
+        if (h.length >= 400) return "latest 400 samples (rolling window)";
+        return "";
       },
 
       /** Axis labels: game dates, so the curve is readable without a legend. */
@@ -908,6 +954,23 @@
             profitHint: profitKnown ? undefined : "not readable (GS could not read it)",
             /** 建好但没车：这是"已建未运营"状态，视觉上要能一眼分辨。 */
             idle: vehicles === 0,
+            /** Quick visual health dot for the Routes table (#130). */
+            statusTone:
+              vehicles === 0
+                ? "idle"
+                : (Number.isFinite(perDayRaw) && perDayRaw < 0) || (Number.isFinite(profitRaw) && profitRaw !== -1 && profitRaw < 0)
+                  ? "bad"
+                  : isFreight && deliveredKnown && deliveredRaw === 0
+                    ? "warn"
+                    : "ok",
+            statusTitle:
+              vehicles === 0
+                ? "idle — no vehicles assigned"
+                : (Number.isFinite(profitRaw) && profitRaw !== -1 && profitRaw < 0)
+                  ? "losing money year-to-date"
+                  : isFreight && deliveredKnown && deliveredRaw === 0
+                    ? "running with 0 attributed deliveries"
+                    : "running",
             /* 排序用的原始数值（null = 无值）。模板不碰这些。 */
             _job: job,
             _delivered: deliveredKnown ? deliveredRaw : null,
@@ -1123,6 +1186,8 @@
        * 只报"停/跑"两种状态，等于把"agent 自己停的"和"人按的"混为一谈。
        */
       controlNote(nowMs) {
+        // Finished runs are historical reviews, never stalled/disconnected live processes.
+        if (this.finishedReview()) return "";
         const r = this.run || {};
         const c = this.control || {};
         const now = Number.isFinite(nowMs) ? nowMs : Date.now();
@@ -1433,6 +1498,15 @@
           Number.isFinite(budget) && budget > 0 && Number.isFinite(answers) && answers >= budget;
         const date = this.date;
         const dateText = date ? `${date.year}-${String(date.month || 1).padStart(2, "0")}-${String(date.day || 1).padStart(2, "0")}` : "—";
+        if (this.finishedReview()) {
+          const tiles = [
+            { k: "World", v: "ended", state: "idle", hint: "showing the final snapshot of the last run" },
+            { k: "Agent", v: lastAgent ? U.fmtAgo(lastAgent) : "—", state: "idle", hint: "last recorded assistant message or tool call" },
+            { k: "Game date", v: dateText, state: "idle", hint: "world calendar at end of run" },
+            { k: "Decisions", v: actionText(action), state: budgetSpent ? "warn" : "idle", hint: "answers the model gave, out of the decision budget" },
+          ];
+          return { state: "idle", tiles, action: "", rate };
+        }
         const tiles = [
           {
             k: "World",
@@ -2062,11 +2136,16 @@
             ? `${Math.round((cacheRead / promptDenom) * 100)}%`
             : "—";
         const costKnown = t.brain ? t.brain.costKnown : undefined;
-        const costTotal = u.cost && typeof u.cost.total === "number" ? u.cost.total : null;
+        const costTotal =
+          typeof u.costTotal === "number"
+            ? u.costTotal
+            : u.cost && typeof u.cost.total === "number"
+              ? u.cost.total
+              : null;
         return [
           { k: "Tokens", v: hasUsage ? U.fmtTok(total) : "—", h: hasUsage ? `in ${U.fmtTok(input || 0)} · out ${U.fmtTok(output || 0)}` : "no calls yet" },
           { k: "Cache hit", v: hitPct, h: hasUsage ? `read ${U.fmtTok(cacheRead || 0)} · write ${U.fmtTok(cacheWrite || 0)}` : "prompt prefix reuse" },
-          { k: "Cost", v: costTotal === null ? "—" : U.fmtCostKnown(costTotal, costKnown), h: costKnown === false ? "no price table" : "estimated USD" },
+          { k: "Cost", v: costTotal === null && costKnown !== false ? "—" : U.fmtCostKnown(costTotal ?? 0, costKnown), h: costKnown === false ? "no price table" : "estimated USD" },
           { k: "Retries / Faults", v: `${U.fmtInt((t.totals && t.totals.retries) || 0)} / ${U.fmtInt((t.totals && t.totals.faults) || 0)}`, h: "transport & runtime issues" },
         ];
       },
@@ -2353,6 +2432,7 @@
           };
         }
         if (hasReal) return { show: false, kind: "", title: "", body: "", canStart: false, hint: "" };
+        if (this.finishedReview()) return { show: false, kind: "", title: "", body: "", canStart: false, hint: "" };
 
         const idle = this.runControl && runState === "idle";
         if (idle) {
@@ -2411,17 +2491,27 @@
         };
       },
 
-      /** 这局为何结束（supervisor 的 endReason，idle 时才说；completed 不打扰）。 */
+      /** 这局为何结束（supervisor 的 endReason，或 finished_review 态的简洁总结条）。 */
       runEndInfo() {
         void this.localeTick;
         const r = this.run;
         const id = r && r.state === "idle" ? r.endReason : null;
-        if (!id || id === "completed") return { show: false, text: "" };
-        const fallback =
-          id === "rate_limited"
-            ? "This run ended: provider quota exhausted — start a new run when the quota recovers."
-            : "This run ended: the model connection kept failing — start a new run once it is back.";
-        return { show: true, text: U.term(`runEnd.${id}`, fallback) };
+        if (id && id !== "completed") {
+          const fallback =
+            id === "rate_limited"
+              ? "This run ended: provider quota exhausted — start a new run when the quota recovers."
+              : "This run ended: the model connection kept failing — start a new run once it is back.";
+          return { show: true, text: U.term(`runEnd.${id}`, fallback), reviewHref: this.runSessionId() ? `/sessions?run=${encodeURIComponent(this.runSessionId())}` : "/sessions" };
+        }
+        if (this.finishedReview()) {
+          const sid = this.runSessionId();
+          return {
+            show: true,
+            text: U.term("runEnd.completed", "Last run ended — showing its final snapshot."),
+            reviewHref: sid ? `/sessions?run=${encodeURIComponent(sid)}` : "/sessions",
+          };
+        }
+        return { show: false, text: "", reviewHref: "" };
       },
 
       /** Run-control state for the header pills and buttons. */
@@ -2806,8 +2896,20 @@
       .trim();
   }
 
+  /** Format a compact, never-mid-parenthesis phase/checkpoint label (#129). */
+  function formatPhaseLabel(raw) {
+    const clean = stripMarkdown(raw).replace(/^\d{4}-\d{2}-\d{2}\s*[:—-]\s*/, "").trim();
+    if (!clean || /^\d{4}-\d{2}-\d{2}$/.test(clean)) return "";
+    const sum = /(\d+)\s+decisions?,\s*(\d+)\s+tool calls?/i.exec(clean);
+    if (sum) return `${sum[1]} decisions · ${sum[2]} calls`;
+    if (clean.length <= 44) return clean;
+    const cut = clean.slice(0, 44).replace(/\([^)]*$/, "").replace(/\s+\S*$/, "").trim();
+    return (cut || clean.slice(0, 40)).replace(/[,;:\-–—]+$/, "") + "…";
+  }
+
   window.LiveView = {
     stripMarkdown: stripMarkdown,
+    formatPhaseLabel: formatPhaseLabel,
     decisionMarkers: decisionMarkers,
     upsertStageView: upsertStageView,
     create: create,

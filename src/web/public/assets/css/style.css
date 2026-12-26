@@ -7,14 +7,14 @@
  *       colours outside :root except the handful of chart/tag palettes below.
  */
 :root {
-  /* surfaces */
-  --bg: #0a0d12;
-  --bg-sunken: #070a0e;
-  --panel: #11171e;
-  --panel-2: #161f28;
-  --panel-3: #1b2531;
-  --line: #1c2833;
-  --line-strong: #2c3c49;
+  /* surfaces — 3-tier dark depth system v4 (#131) */
+  --bg: #090c10;
+  --bg-sunken: #06090d;
+  --panel: #10161e;
+  --panel-2: #161f2a;
+  --panel-3: #1c2836;
+  --line: #1b2733;
+  --line-strong: #2d3f50;
   /* text */
   --ink: #e7eef4;
   --ink-dim: #b3c1cc;
@@ -50,7 +50,7 @@
   --sp-4: 16px;
   --sp-5: 24px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -172,8 +172,8 @@ main { padding: 22px 24px 96px; max-width: 1420px; margin: 0 auto;
 .group + * { margin-top: 0; }
 
 /* ------------------------------ panels ------------------------------ */
-.panel { background: var(--panel); border: 1px solid rgba(255, 255, 255, .06); border-radius: var(--r-lg);
-  padding: 16px 20px; box-shadow: 0 1px 0 rgba(255, 255, 255, .02) inset; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid rgba(255, 255, 255, .07); border-radius: var(--r-lg);
+  padding: 16px 20px; box-shadow: 0 1px 0 rgba(255, 255, 255, .035) inset, 0 8px 24px rgba(0, 0, 0, .22); min-width: 0; }
 .panel > h2, .panel-head h2 { font-size: 13px; font-weight: 600; letter-spacing: 0;
   text-transform: none; color: var(--ink); }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 14px;
@@ -480,8 +480,10 @@ canvas.kpi-spark { background: none; height: 26px; margin-top: 4px; }
   padding-left: 4px !important; }
 .u-legend tr.u-series:first-child td.u-value { display: none; }
 .u-legend tr.u-series:first-child th { min-width: 0; }
-.chart-ctrl { position: absolute; top: 8px; bottom: auto; right: 8px; z-index: 5; display: flex; gap: 4px;
-  opacity: .65; transition: opacity .15s ease; }
+.chart-ctrl { position: static; display: flex; justify-content: flex-end; align-items: center; gap: 4px;
+  margin-bottom: 6px; opacity: .85; transition: opacity .15s ease; }
+.chart-marker-tip { margin-right: auto; font-size: 11px; font-family: var(--mono); color: var(--accent);
+  background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .chart-box:hover .chart-ctrl, .chart-box.chart-zoomed .chart-ctrl { opacity: 1; }
 .chart-ctrl button { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center;
   justify-content: center; cursor: pointer; font-size: 13px; line-height: 1;
@@ -539,7 +541,7 @@ canvas.kpi-spark { background: none; height: 26px; margin-top: 4px; }
 .health { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 760px) { .health { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .health-tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
-  padding: 10px 14px; display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding: 8px 13px; display: flex; flex-direction: column; gap: 1px; min-width: 0;
   border-top: 2px solid var(--line-strong); }
 .health-tile.ok { border-top-color: var(--pos); }
 .health-tile.warn { border-top-color: var(--warn); }
@@ -965,8 +967,35 @@ details.panel[open] .oc-summary::after { content: "▾"; }
 
 .health-action-err { border-left-color: var(--neg); display: flex; flex-wrap: wrap; gap: 4px 8px;
   align-items: baseline; color: var(--ink-dim); }
+.health-action-err.is-ended { border-left-color: var(--line-strong); color: var(--muted); }
 .health-action-err strong { color: var(--ink); font-weight: 600; }
 .health-action-err .dim { font-size: 11px; }
+.err-code { font-size: 10.5px; color: var(--muted); background: rgba(255,255,255,.04); }
+.health-tile.idle { border-top-color: var(--line-strong); }
+.run-end-banner { border-left-color: var(--line-strong); }
+.run-end-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.run-end-actions { display: inline-flex; gap: 8px; align-items: center; }
+.status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: middle; background: var(--faint); }
+.status-dot.dot-ok { background: var(--pos); }
+.status-dot.dot-warn { background: var(--warn); }
+.status-dot.dot-bad { background: var(--neg); }
+.status-dot.dot-idle { background: var(--faint); }
+.history-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.history-tabs .seg-item { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; font-size: 12.5px; }
+.tab-badge { font-size: 10.5px; font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: 999px;
+  background: rgba(255,255,255,.08); color: var(--ink-dim); }
+.history-evo-view { display: flex; flex-direction: column; gap: 16px; }
+.replay-strip { grid-template-columns: minmax(118px, 1.35fr) repeat(6, minmax(0, 1fr)); }
+.replay-strip .hl-item { padding: 10px 10px 10px 0; overflow: hidden; }
+.replay-strip .hl-item:not(:first-child) { padding-left: 10px; }
+.replay-strip .hl-k { font-size: 9.5px; letter-spacing: .06em; }
+.replay-strip .hl-v { font-size: 18px; }
+.pick-metrics { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 5px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.pm-item { display: inline-flex; align-items: baseline; gap: 4px; color: var(--ink); }
+.pm-k { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.step-search { max-width: 190px; padding: 4px 9px; font-size: 11.5px; }
+.cmp-workspace { display: flex; flex-direction: column; gap: 16px; }
+.cmp-workspace.plan-first .cmp-plan { order: -1; }
 
 /* Keep the Now rail the same height as the chart beside it (the row's empty
    gap under the chart was 60px before 2026-12-23). */

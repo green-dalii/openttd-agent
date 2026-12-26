@@ -309,6 +309,10 @@
       data: s.data || null,
       compareData: s.compareData || null,
       compareWith: s.compareWith || null,
+      /** Sub-view tab on History (#130): default to single-run Replay. */
+      historyTab: "runs",
+      /** Optional search text inside Agent steps (#130). */
+      stepSearch: "",
       onlyDone: Boolean(s.onlyDone),
       stepFilter: "all",
       stepRaw: false,
@@ -514,14 +518,20 @@
         return rows.map(([key, a, b, d]) => ({ key, a, b, delta: d }));
       },
 
-      /** Filtered agent steps (LLM / tools / failures). */
+      /** Filtered agent steps (LLM / tools / failures / search). */
       steps() {
         const all = ((this.data && this.data.telemetry) || {}).steps || [];
         const f = this.stepFilter;
-        if (f === "message") return all.filter((x) => x.kind === "message");
-        if (f === "tool") return all.filter((x) => x.kind === "tool");
-        if (f === "failed") return all.filter((x) => x.kind === "tool" && x.ok === false);
-        return all;
+        let out = all;
+        if (f === "message") out = all.filter((x) => x.kind === "message");
+        else if (f === "tool") out = all.filter((x) => x.kind === "tool");
+        else if (f === "failed") out = all.filter((x) => x.kind === "tool" && x.ok === false);
+        const q = String(this.stepSearch || "").trim().toLowerCase();
+        if (!q) return out;
+        return out.filter((x) => {
+          const hay = `${x.turn ?? ""} ${x.tool || ""} ${x.model || ""} ${x.summary || ""} ${x.text || ""}`.toLowerCase();
+          return hay.includes(q);
+        });
       },
 
       /** Group filtered steps by turn (newest turn first) so long runs stay scannable (#128). */
@@ -728,6 +738,7 @@
           rowSeed !== metaSeed;
         const ledgerRow = mismatched ? null : row;
         const delivered = ledgerRow && Number.isFinite(ledgerRow.deliveredRun) ? Number(ledgerRow.deliveredRun) : null;
+        const opPerDay = ledgerRow && Number.isFinite(ledgerRow.operatingProfitPerDay) ? Number(ledgerRow.operatingProfitPerDay) : null;
         const days = ledgerRow && Number.isFinite(ledgerRow.simulatedDays) ? Number(ledgerRow.simulatedDays) : null;
         const rate = delivered !== null && days !== null && days > 0 ? delivered / days : null;
         const totals = meta.totals || {};
@@ -746,14 +757,19 @@
               : "",
           tiles: [
             {
+              k: "Operating / day",
+              v: opPerDay === null ? "not measured" : `${U.fmtMoney(opPerDay)}/d`,
+              hint: "primary economic axis",
+            },
+            {
               k: "Delivered",
               v: delivered === null ? "not measured" : U.fmtInt(delivered),
-              hint: "cargo + passengers in the run window",
+              hint: rate === null ? "cargo + passengers in window" : `${rate.toFixed(2)} / game day`,
             },
             {
               k: "Game days",
               v: days === null ? "not measured" : U.fmtInt(days),
-              hint: rate === null ? "rate not measured" : `${rate.toFixed(2)} delivered / game day`,
+              hint: "",
             },
             { k: "Cash", v: U.fmtMoney(outcome.money), hint: "" },
             {
@@ -825,6 +841,23 @@
         const ok = cls === "delivered";
         const dim = cls === "unknown" || cls === "action_budget_spent";
         return { label, tone: bad ? "bad" : ok ? "ok" : dim ? "dim" : "warn" };
+      },
+
+      /** Clean 3-line summary metrics for the compact left-hand run card (#130). */
+      cardMetrics(session) {
+        const item = session || {};
+        const o = item.outcome || {};
+        const row = (Array.isArray(this.metrics) ? this.metrics : []).find((m) => m && m.id === item.id) || null;
+        const deliv = o.deliveredRun !== undefined && o.deliveredRun !== null
+          ? U.fmtInt(o.deliveredRun)
+          : row && Number.isFinite(row.deliveredRun)
+            ? U.fmtInt(row.deliveredRun)
+            : "—";
+        const op = row && Number.isFinite(row.operatingProfitPerDay)
+          ? `${U.fmtMoney(row.operatingProfitPerDay)}/d`
+          : "—";
+        const cash = o.money !== undefined && o.money !== null ? U.fmtMoney(o.money) : "—";
+        return { delivered: deliv, operating: op, cash };
       },
 
       /** 训练面板（委托给模块级纯函数）。 */

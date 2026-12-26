@@ -406,11 +406,12 @@ export class WebServer {
 			ws.on("pong", () => this.alive.set(ws, true));
 			if (this.clients.size === 1) this.onFirstClient?.();
 			// Send full snapshot immediately.
-			this.send(ws, { type: "snapshot", data: this.getSnapshot() });
-			// Also push the current telemetry as a first-class frame. A client that
-			// connects between two decisions would otherwise see nothing until the
-			// next activity, even though the data already exists server-side.
-			if (this.telemetryHook) {
+			const snap = this.getSnapshot();
+			this.send(ws, { type: "snapshot", data: snap });
+			// Avoid sending a second multi-MB telemetry frame when snapshot already embeds it.
+			const snapshotHasTelemetry =
+				snap !== null && typeof snap === "object" && "telemetry" in snap && (snap as { telemetry?: unknown }).telemetry != null;
+			if (this.telemetryHook && !snapshotHasTelemetry) {
 				this.send(ws, { type: "telemetry", data: this.telemetryHook() });
 			}
 			ws.on("message", () => {
@@ -1109,7 +1110,7 @@ export class WebServer {
 }
 
 const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
-const MAX_WS_BUFFERED_BYTES = 2 * 1024 * 1024;
+const MAX_WS_BUFFERED_BYTES = 8 * 1024 * 1024;
 const WS_HEARTBEAT_MS = 30_000;
 const MUTATING_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 const SIMPLE_CSRF_CONTENT_TYPES = new Set([

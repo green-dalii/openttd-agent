@@ -91,10 +91,14 @@
       </div>
     </section>
 
-    <!-- 这局已结束且不是正常结束：说清原因与下一步（重新开局），不让冻结的旧会话冒充"还在跑"。 -->
-    <section class="notice" x-show="runEndInfo().show">
-      <div class="notice-body">
+    <!-- 这局已结束：克制的结束态横幅，提供下一步操作（开始新一局 / 在 History 中复盘）。 -->
+    <section class="notice info run-end-banner" x-show="runEndInfo().show">
+      <div class="notice-body run-end-row">
         <strong x-text="runEndInfo().text"></strong>
+        <span class="run-end-actions">
+          <a class="btn sm" x-show="runEndInfo().reviewHref" :href="runEndInfo().reviewHref">Review in History</a>
+          <button type="button" class="btn sm primary" x-show="runControl && runState() === 'idle'" @click="startRun('agent')">Start new run</button>
+        </span>
       </div>
     </section>
 
@@ -149,10 +153,11 @@
         </div>
       </template>
       <div class="health-action" x-show="runHealth().action" x-text="runHealth().action"></div>
-      <div class="health-action health-action-err" x-show="executorErrorInfo().show">
+      <div class="health-action health-action-err" :class="executorErrorInfo().tone === 'idle' ? 'is-ended' : ''" x-show="executorErrorInfo().show">
         <strong>The executor raised an error</strong>
         <span class="dim" x-show="executorErrorInfo().when" x-text="executorErrorInfo().when"></span>
         <span x-text="executorErrorInfo().text"></span>
+        <code class="err-code" x-show="executorErrorInfo().code" x-text="executorErrorInfo().code"></code>
       </div>
     </section>
     <!-- ================== ① THE CURVE ==================
@@ -180,8 +185,8 @@
       </div>
       <div class="chart-box"><div id="chart" x-ref="cashChart" x-effect="drawCash()"></div></div>
       <div class="legend" id="cash-note">
-        <span class="lg dim" x-text="'showing ' + cashMetric"></span>
-        <span class="lg dim">dashed lines mark decisions</span> · <span class="lg dim">drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset</span>
+        <span class="lg dim" x-show="cashWindowNote()" x-text="cashWindowNote()"></span>
+        <span class="lg dim">dashed lines mark decisions · drag across the time axis to zoom · shift+drag to pan · double-click or ⟲ to reset</span>
       </div>
     </section>
       </div>
@@ -301,7 +306,7 @@
           <tbody>
             <template x-for="r in routesSorted()" :key="r.key">
               <tr :class="r.idle ? 'route-idle' : ''">
-                <td x-text="'#' + r.job"></td>
+                <td class="mono"><span class="status-dot" :class="'dot-' + r.statusTone" :title="r.statusTitle"></span><span x-text="'#' + r.job"></span></td>
                 <td x-text="r.endpoints" :title="r.endpointsHint || ''"></td>
                 <td x-text="r.cargo" :title="r.cargoHint || ''"></td>
                 <td class="num" :class="r.deliveredHint ? 'dim' : ''" :title="r.deliveredHint || ''">
@@ -447,19 +452,15 @@
       </div>
     </section>
     <section class="panel" x-show="!industryNote()" x-data="{ industryOpen: false }">
-      <div class="panel-head">
-        <h2>Industry detail</h2>
-        <div class="actions">
-          <span class="dim">
-            <span x-text="industrySampleNote()"></span> ·
-            <span>produced and transported share one scale within this table</span>
-          </span>
-          <!-- 按需全量：观测面只带取样（载荷不涨）；要全图时问游戏要一次。 -->
-          <button type="button" class="btn sm" x-show="industryExpandable()"
-                  x-text="industryExpandLabel()" @click="expandAllIndustries()"></button>
+        <div class="panel-head">
+          <h2>Industry detail</h2>
+          <div class="actions">
+            <span class="dim" x-text="industrySampleNote()"></span>
+            <button type="button" class="btn sm" x-show="industryOpen && industryExpandable()"
+                    x-text="industryExpandLabel()" @click="expandAllIndustries()"></button>
+            <button type="button" class="btn sm" @click="industryOpen = !industryOpen" x-text="industryOpen ? 'Hide' : 'Show'"></button>
+          </div>
         </div>
-          <button type="button" class="btn sm" @click="industryOpen = !industryOpen" x-text="industryOpen ? 'Hide' : 'Show'"></button>
-      </div>
       <div x-show="industryOpen" x-cloak>
       <p class="empty" x-show="industryExpandNote" x-text="industryExpandNote"></p>
       <table>
@@ -1065,7 +1066,7 @@
               <tbody>
                 <template x-for="r in drawerRouteRows()" :key="r.key">
                   <tr :class="r.idle ? 'route-idle' : ''">
-                    <td x-text="'#' + r.job"></td>
+                    <td class="mono"><span class="status-dot" :class="'dot-' + r.statusTone" :title="r.statusTitle"></span><span x-text="'#' + r.job"></span></td>
                     <td x-text="r.endpoints"></td>
                     <td x-text="r.cargo"></td>
                     <td class="num" x-text="r.vehicles"></td>

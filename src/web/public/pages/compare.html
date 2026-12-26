@@ -8,11 +8,16 @@
   <link rel="stylesheet" href="/assets/css/style.css">
 </head>
 <body>
+<div x-data="compare">
   <header>
     <div class="brand" data-brand="compare"></div>
+    <div class="runbar">
+      <div class="item"><span class="lbl">Models</span><span class="val" x-text="modelRows().length || '0'">0</span></div>
+      <div class="item"><span class="lbl">Runs</span><span class="val" x-text="runRows().length || '0'">0</span></div>
+    </div>
   </header>
 
-  <main x-data="compare">
+  <main>
     <div class="group"><h2>Compare</h2><div class="rule"></div>
       <span class="dim">same worlds, different models — every number computed by the server</span></div>
 
@@ -52,6 +57,7 @@
          before any panel, so "compare two models" is one click away (audit P0-4).
          It used to live inside the paired-comparison panel, which made the whole
          comparison a dead end until you scrolled down. -->
+    <div class="cmp-workspace" :class="planIsPrimary() ? 'plan-first' : ''">
     <section class="panel cmp-picker" x-show="!loading && !error && hasRuns()">
       <div class="panel-head">
         <h2>Compare two models</h2>
@@ -566,7 +572,9 @@
         </table>
       </div>
     </section>
+    </div><!-- /.cmp-workspace -->
   </main>
+</div>
 
   <script type="module" src="/assets/js/esm/bootstrap.js"></script>
   <script src="/assets/vendor/alpinejs/alpine.min.js" defer></script>

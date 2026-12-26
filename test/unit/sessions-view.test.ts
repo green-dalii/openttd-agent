@@ -705,11 +705,12 @@ describe("sessions 列表：runFacts（不必点开就能判断一局值不值�
 	});
 });
 
-/** 模板必须真的把 runFacts 渲染出来（"算了但没渲染"是本页最常见的失败形状）。 */
+/** 模板必须真的把关键索引事实渲染出来（紧凑 3 行卡片，避免重复徽章汤）。 */
 describe("sessions 模板：索引事实被渲染", () => {
-	it("列表项里有 runFacts 的渲染点", () => {
+	it("列表项里有紧凑关键指标的渲染点", () => {
 		const html = readFileSync(join(PUBLIC_DIR, "pages/sessions.html"), "utf8");
-		expect(html).toMatch(/x-for="f in runFacts\(s\)"/);
+		expect(html).toContain("cardMetrics(s)");
+		expect(html).toContain('class="pick-metrics"');
 	});
 });
 
